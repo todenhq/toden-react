@@ -15,6 +15,8 @@ import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { poaNamePolicy, poaOfferedKinds, stepAfterProofOfAddress } from '../lib/post-capture';
 import { poaCountryOf, poaOfferedCountries } from '../lib/poa-country-gate';
 import { lastContactStep } from '../lib/contact-steps';
+import { backToStepAction } from '../lib/capture-back';
+import { captureLegBackStep } from '../lib/liveness-step';
 import { hasSupportingDocumentsStep, verifiedIdsFromState } from '../lib/supporting-documents';
 import type { AnyCountry, PoaDocumentType } from '../types/config';
 import { useText } from '../i18n';
@@ -75,13 +77,8 @@ export function ProofOfAddressStep() {
       ? 'supporting-documents'
       : config.scope === 'address'
         ? lastContactStep(config)
-        : config.enableSelfie !== false
-        ? 'liveness'
-        : state.selectedIdType &&
-            config.getIdTypeDefinition(state.selectedIdType)?.requiresDocumentCapture === false
-          ? 'id-input'
-          : 'document-capture';
-    dispatch({ type: 'SET_STEP', payload: backTo });
+        : captureLegBackStep(config, state);
+    dispatch(backToStepAction(backTo, config, state));
   };
 
   const handleContinue = () => {

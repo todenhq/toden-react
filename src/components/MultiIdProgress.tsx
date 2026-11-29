@@ -16,7 +16,9 @@ export function MultiIdProgress({
   slots,
 }: {
   plan: MultiIdPlan;
-  slots: Array<{ idType: string }>;
+  /** The committed IDs by position; an ID reopened by Go back leaves a gap
+   *  (undefined) at its own place, with the IDs held behind it after. */
+  slots: ReadonlyArray<{ idType: string } | undefined>;
 }) {
   const config = useVerificationConfig();
   const t = useText();

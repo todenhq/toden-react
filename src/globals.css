@@ -441,6 +441,15 @@
 .verification-root .rounded-full, .verification-root.rounded-full { border-radius: 3.40282e+38px; }
 .verification-root .rounded-none, .verification-root.rounded-none { border-radius: 0; }
 
+/* The flow and the phone gate are full-screen sheets below xl and a centred
+   window from xl up (ui/dialog.tsx: `rounded-none xl:rounded-2xl`). The
+   rounded-none rule above outranks Tailwind's layered xl: variant, which left
+   the desktop window square-cornered; this restores the variant at the same
+   specificity, after it. */
+@media (width >= 80rem) {
+  .verification-root .xl\:rounded-2xl, .verification-root.xl\:rounded-2xl { border-radius: var(--verification-radius-2xl, 1rem); }
+}
+
 /* ─── Reduced motion ──────────────────────────────────────────────────────────
    The SDK is a full-screen identity flow on someone else's device, so honouring
    the OS motion preference is not optional. Two tiers rather than a blanket

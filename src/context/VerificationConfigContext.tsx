@@ -221,6 +221,8 @@ export interface VerificationConfigValue {
   phoneVerification?: PhoneVerificationConfig;
   /** Extra-info questionnaire shown before submission (compliance declarations). */
   questionnaire?: QuestionnaireConfig;
+  /** The bank account step (lib/bank-account.ts). */
+  bankAccount?: import('../lib/bank-account').WorkflowBankAccountConfig;
   /**
    * A reviewer sent this attempt back to redo specific steps.
    *
@@ -260,6 +262,13 @@ export interface VerificationConfigValue {
    * the attempt (lib/handoff-parent.ts).
    */
   ensureHandoffParent?: (retry?: boolean) => Promise<string | undefined>;
+  /**
+   * Starts this mount's attempt session once more when the flow opened
+   * without one, for the submission to name (lib/submit-session.ts). Supplied
+   * by Verification; absent in a preview and on a hosted page, whose session
+   * token is the attempt.
+   */
+  ensureSubmitSession?: () => Promise<string | null>;
   /**
    * The hosted session's own token (hosted mounts only).
    *
@@ -569,6 +578,7 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
       config.previewMode,
       config.previewTrustAttribution,
       config.ensureHandoffParent,
+      config.ensureSubmitSession,
       config.consent,
       config.texts,
       config.language,
@@ -576,6 +586,7 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
       config.emailVerification,
       config.phoneVerification,
       config.questionnaire,
+      config.bankAccount,
       config.proofOfAddress,
       config.supportingDocuments,
       config.addressCollection,

@@ -10,6 +10,7 @@ import {
 	captureProblemMessages,
 	captureProblemSides,
 	captureRetakeLabel,
+	hasWrongCountry,
 	type CaptureProblem,
 	type CaptureSide,
 } from "../lib/document-capture-check";
@@ -17,7 +18,9 @@ import {
 // The review footer when the capture check found a photo the verification could
 // not read. Retaking is the primary action; a face or barcode detector can
 // miss, so continuing with the photos as they are stays one tap away. A cut-off
-// document offers no way past: the verification would fail it.
+// document offers no way past: the verification would fail it. Nor does a
+// document from another country; changing the country is then the primary
+// action where the flow offers more than one (2026-11-27).
 
 export function DocumentCaptureWarning({
 	problems,
@@ -25,6 +28,8 @@ export function DocumentCaptureWarning({
 	isBusy,
 	onRetake,
 	onContinueAnyway,
+	countryName = "",
+	onChangeCountry,
 }: {
 	problems: CaptureProblem[];
 	/** Photos picked from the device are replaced, not retaken. */
@@ -32,9 +37,14 @@ export function DocumentCaptureWarning({
 	isBusy: boolean;
 	onRetake: (side: CaptureSide) => void;
 	onContinueAnyway: () => void;
+	/** The selected country's name, for the wrong-country sentence. */
+	countryName?: string;
+	/** Back to the country choice; absent when the flow offers one country only. */
+	onChangeCountry?: () => void;
 }) {
 	const t = useText();
 	const sides = captureProblemSides(problems);
+	const changeCountry = hasWrongCountry(problems) ? onChangeCountry : undefined;
 	const RetakeIcon = uploadOnly ? ImageUp : RotateCcw;
 
 	return (
@@ -44,18 +54,24 @@ export function DocumentCaptureWarning({
 				<AlertTitle>{t("uploadDocument.check.title")}</AlertTitle>
 				<AlertDescription>
 					<ul className='space-y-1'>
-						{captureProblemMessages(problems, t).map((message) => (
+						{captureProblemMessages(problems, t, countryName).map((message) => (
 							<li key={message}>{message}</li>
 						))}
 					</ul>
 				</AlertDescription>
 			</Alert>
 
+			{changeCountry && (
+				<Button className='w-full' onClick={changeCountry} disabled={isBusy}>
+					{t("uploadDocument.check.changeCountry")}
+				</Button>
+			)}
+
 			<div className={cn("grid gap-2", sides.length > 1 && "grid-cols-2")}>
 				{sides.map((side, index) => (
 					<Button
 						key={side}
-						variant={index === 0 ? "default" : "outline"}
+						variant={index === 0 && !changeCountry ? "default" : "outline"}
 						className='w-full gap-2'
 						onClick={() => onRetake(side)}
 						disabled={isBusy}>

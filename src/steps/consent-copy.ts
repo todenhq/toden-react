@@ -13,6 +13,7 @@ import {
   ImageUp,
   Lock,
   MapPinHouse,
+  Landmark,
 } from '../components/icons';
 import { defaultText } from '../i18n/translate';
 import { businessKey } from '../i18n/business-variants';
@@ -21,6 +22,7 @@ import { hasEmailVerificationStep, hasPhoneVerificationStep } from '../lib/conta
 import { hasActiveQuestionnaire } from '../lib/questionnaire';
 import { hasAddressCollectionStep, hasProofOfAddressStep } from '../lib/post-capture';
 import { mayAskSupportingDocuments } from '../lib/supporting-documents';
+import { hasBankAccountStep } from '../lib/bank-account';
 import { documentCaptureMethods } from '../lib/document-capture-methods';
 import {
   hasApplicantVerification,
@@ -55,6 +57,8 @@ const STEP_SECONDS: Record<string, number> = {
   'welcome.process.addressMap': 45,
   'welcome.process.proofOfAddress': 60,
   'welcome.process.supportingDocuments': 60,
+  'welcome.process.bankAccount': 45,
+  'welcome.process.bankAccount.business': 45,
   'welcome.process.questions': 60,
   'welcome.process.contactScope': 60,
   'welcome.process.contactEmail': 45,
@@ -199,6 +203,10 @@ export function consentProcessSteps(config: VerificationConfigValue, c: CopyCase
   }
   if (scope !== 'address' && hasAddressCollectionStep(config.addressCollection)) {
     steps.push(step(MapPinHouse, 'welcome.process.addressMap'));
+  }
+  // Where the person (or the business) is paid: the bank account step (lib/bank-account.ts).
+  if (hasBankAccountStep(config)) {
+    steps.push(step(Landmark, isBusiness ? 'welcome.process.bankAccount.business' : 'welcome.process.bankAccount'));
   }
   // The step-order predicate, not a raw fields check: a questionnaire with
   // questions but enabled: false never runs, so it must not be promised.

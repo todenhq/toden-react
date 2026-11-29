@@ -6,6 +6,7 @@
 // Extracted from SubmittedStep per the 200-line rule.
 // ---------------------------------------------------------------------------
 
+import { bankAccountSubmission } from '../lib/bank-account';
 import { withRetry } from '../lib/retry';
 import { businessProductsForCountry } from '../lib/business';
 import { businessDocumentsPayload } from '../lib/business-document-groups';
@@ -127,6 +128,8 @@ export async function submitBusinessApplication({
         ...(Object.keys(state.questionnaireAnswers).length > 0
           ? { questionnaire: state.questionnaireAnswers }
           : {}),
+        // The company's bank account, in the country picked on the step (lib/bank-account.ts).
+        ...bankAccountSubmission(config.bankAccount, state.bankAccount),
         // Contact-verification proof tokens (the applicant's email/phone OTP).
         ...(state.contact.emailToken || state.contact.phoneToken
           ? {

@@ -9,6 +9,7 @@ import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { stepAfterCapture } from '../lib/post-capture';
 import { multiIdPlan } from '../lib/multi-id';
+import { captureLegIdType, livenessRunsFor } from '../lib/liveness-step';
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { validateIdNumber } from '../utils/validators';
 import type { AnyCountry } from '../types/config';
@@ -57,14 +58,9 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
 
   const handleContinue = () => {
     if (!isFormValid) return;
-    // Skip liveness when the org has it disabled for this ID — go straight
-    // to the submission step.
-    const features = state.selectedIdType
-      ? config.getIdTypeFeatures(resolvedCountry, state.selectedIdType)
-      : null;
-    const skipLiveness =
-      config.enableSelfie === false ||
-      (features ? !features.livenessCheck : config.enableLiveness === false);
+    // Skip liveness when the org has it disabled for this ID: go straight on
+    // to the steps after the capture. Back reads the same rule.
+    const skipLiveness = !livenessRunsFor({ ...config, country: resolvedCountry }, captureLegIdType(state));
     const afterRun = skipLiveness ? stepAfterCapture(config, verifiedIdsFromState(state, config)) : 'liveness';
     // Multi-ID: this slot is done — commit its evidence and move to the next
     // slot's picker, or on to liveness after the last slot.

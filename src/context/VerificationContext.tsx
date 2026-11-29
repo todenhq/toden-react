@@ -13,6 +13,65 @@ import { IDLE_SELFIE_UPLOAD } from '../lib/selfie-upload-wait';
 // Initial state
 // ---------------------------------------------------------------------------
 
+type MultiIdSlotState = VerificationState['multiIdSlots'][number];
+
+/** The working capture with no ID document: both sides' photos, recordings and
+ *  upload ids cleared. The selfie, Proof of Address and address photo belong to
+ *  the run, not to an ID, and are kept. */
+function withoutDocument(state: VerificationState): Partial<VerificationState> {
+  return {
+    documentFrontImage: null,
+    documentBackImage: null,
+    documentFrontVideoBlob: null,
+    documentBackVideoBlob: null,
+    mediaIds: {
+      ...state.mediaIds,
+      documentFront: undefined,
+      documentBack: undefined,
+      documentFrontVideo: undefined,
+      documentBackVideo: undefined,
+    },
+  };
+}
+
+/** The working capture with one side's photo, recording and upload ids cleared. */
+function withoutSide(state: VerificationState, side: 'front' | 'back'): Partial<VerificationState> {
+  return side === 'front'
+    ? {
+        documentFrontImage: null,
+        documentFrontVideoBlob: null,
+        mediaIds: { ...state.mediaIds, documentFront: undefined, documentFrontVideo: undefined },
+      }
+    : {
+        documentBackImage: null,
+        documentBackVideoBlob: null,
+        mediaIds: { ...state.mediaIds, documentBack: undefined, documentBackVideo: undefined },
+      };
+}
+
+/** A committed ID pulled back into the working capture, with what it captured:
+ *  changing or retaking an ID must not mean re-photographing a document that is
+ *  still perfectly good. Exactly its documents, so nothing of another ID stays. */
+function reopenedSlot(state: VerificationState, slot: MultiIdSlotState): Partial<VerificationState> {
+  return {
+    status: 'idle',
+    error: null,
+    selectedIdType: slot.idType,
+    idNumber: slot.idNumber ?? '',
+    documentFrontImage: slot.documentFrontImage ?? null,
+    documentBackImage: slot.documentBackImage ?? null,
+    documentFrontVideoBlob: slot.documentFrontVideoBlob ?? null,
+    documentBackVideoBlob: slot.documentBackVideoBlob ?? null,
+    mediaIds: {
+      ...state.mediaIds,
+      documentFront: slot.documentFront,
+      documentBack: slot.documentBack,
+      documentFrontVideo: undefined,
+      documentBackVideo: undefined,
+    },
+  };
+}
+
 export const initialVerificationState: VerificationState = {
   currentStep: 'consent',
   openingStep: 'consent',
@@ -21,12 +80,14 @@ export const initialVerificationState: VerificationState = {
   sessionId: null,
   sessionCancelled: null,
   sessionDeclined: null,
+  sessionRepeat: null,
   resumedApplication: null,
   selectedCountry: null,
   countryAutoPicked: false,
   selectedIdType: null,
   multiIdSlotIndex: 0,
   multiIdSlots: [],
+  multiIdHeldSlots: [],
   documentFrontImage: null,
   documentBackImage: null,
   mediaIds: {},
@@ -47,6 +108,7 @@ export const initialVerificationState: VerificationState = {
   livenessVideoBlob: null,
   contact: { emailToken: null, emailAddress: null, phoneToken: null, phoneNumber: null, expired: [] },
   questionnaireAnswers: {},
+  bankAccount: null,
   poaDocumentType: null,
   poaFileName: null,
   poaCountry: null,
@@ -62,6 +124,12 @@ export const initialVerificationState: VerificationState = {
 // Reducer
 // ---------------------------------------------------------------------------
 
+/** Whether the run already ended on a server refusal: the first end wins, so a
+ *  later one never rewords the screen under the applicant. */
+function ended(state: VerificationState): boolean {
+  return state.sessionCancelled !== null || state.sessionDeclined !== null || state.sessionRepeat !== null;
+}
+
 export function verificationReducer(state: VerificationState, action: VerificationAction): VerificationState {
   switch (action.type) {
     case 'OPEN_MODAL':
@@ -73,12 +141,15 @@ export function verificationReducer(state: VerificationState, action: Verificati
     // Idempotent: the first message wins, so a later refusal cannot reword the
     // screen under the applicant.
     // The first end wins too: a session refused as declined is not later
-    // reworded as cancelled, nor the reverse.
+    // reworded as cancelled, nor the reverse, and a refused repeat likewise.
     case 'SET_SESSION_CANCELLED':
-      return state.sessionCancelled || state.sessionDeclined ? state : { ...state, sessionCancelled: action.payload };
+      return ended(state) ? state : { ...state, sessionCancelled: action.payload };
 
     case 'SET_SESSION_DECLINED':
-      return state.sessionCancelled || state.sessionDeclined ? state : { ...state, sessionDeclined: action.payload };
+      return ended(state) ? state : { ...state, sessionDeclined: action.payload };
+
+    case 'SET_SESSION_REPEAT':
+      return ended(state) ? state : { ...state, sessionRepeat: action.payload };
 
     case 'SET_RESUMED_APPLICATION':
       return { ...state, resumedApplication: action.payload };
@@ -259,13 +330,28 @@ export function verificationReducer(state: VerificationState, action: Verificati
         countryAutoPicked: action.type === 'SET_COUNTRY_AUTO',
         selectedIdType: changed ? null : state.selectedIdType,
         ...(changed && state.multiIdSlots.length > 0
-          ? { multiIdSlots: [], multiIdSlotIndex: 0, idNumber: '' }
+          ? { multiIdSlots: [], multiIdHeldSlots: [], multiIdSlotIndex: 0, idNumber: '' }
           : {}),
       };
     }
 
+    // Another ID's photos, recordings and number are not this one's. A new
+    // capture replaces a side before it uploads, but a number-only ID uploads
+    // nothing, so picked in place of a photographed one it was committed (and
+    // submitted) with that document; and a document ID picked after a
+    // number-only one carried its number. The same ID picked again keeps them.
     case 'SELECT_ID_TYPE':
-      return { ...state, selectedIdType: action.payload };
+      return state.selectedIdType === action.payload
+        ? state
+        : {
+            ...state,
+            selectedIdType: action.payload,
+            ...withoutDocument(state),
+            idNumber: '',
+            // A different ID for a reopened slot can change what the IDs after
+            // it may be, so they are walked again.
+            multiIdHeldSlots: [],
+          };
 
     // Multi-ID: commit the current slot's evidence and move on — to the next
     // slot's picker, or to liveness after the last. The run-level state
@@ -274,6 +360,7 @@ export function verificationReducer(state: VerificationState, action: Verificati
     case 'COMMIT_MULTI_ID_SLOT':
       return {
         ...state,
+        // A reopened ID goes back in front of the IDs held behind it.
         multiIdSlots: [
           ...state.multiIdSlots,
           {
@@ -291,8 +378,10 @@ export function verificationReducer(state: VerificationState, action: Verificati
             documentFrontVideoBlob: state.documentFrontVideoBlob,
             documentBackVideoBlob: state.documentBackVideoBlob,
           },
+          ...state.multiIdHeldSlots,
         ],
-        multiIdSlotIndex: state.multiIdSlotIndex + 1,
+        multiIdHeldSlots: [],
+        multiIdSlotIndex: state.multiIdSlotIndex + 1 + state.multiIdHeldSlots.length,
         currentStep: action.payload.nextStep,
         selectedIdType: null,
         idNumber: '',
@@ -312,27 +401,37 @@ export function verificationReducer(state: VerificationState, action: Verificati
     // Multi-ID: back INTO the previous verification — pop it and restore what
     // was captured, so changing an earlier ID does not mean re-doing work that
     // is still perfectly good.
+    // Stepping back past a reopened ID walks the IDs after it again, so the
+    // held ones are dropped.
     case 'UNCOMMIT_MULTI_ID_SLOT': {
       const last = state.multiIdSlots[state.multiIdSlots.length - 1];
       if (!last) return state;
       return {
         ...state,
+        ...reopenedSlot(state, last),
         multiIdSlots: state.multiIdSlots.slice(0, -1),
-        multiIdSlotIndex: Math.max(state.multiIdSlotIndex - 1, 0),
+        multiIdHeldSlots: [],
+        multiIdSlotIndex: Math.max(state.multiIdSlots.length - 1, 0),
         currentStep: action.payload.step,
-        status: 'idle',
-        error: null,
-        selectedIdType: last.idType,
-        idNumber: last.idNumber ?? '',
-        documentFrontImage: last.documentFrontImage ?? null,
-        documentBackImage: last.documentBackImage ?? null,
-        documentFrontVideoBlob: last.documentFrontVideoBlob ?? null,
-        documentBackVideoBlob: last.documentBackVideoBlob ?? null,
-        mediaIds: {
-          ...state.mediaIds,
-          documentFront: last.documentFront,
-          documentBack: last.documentBack,
-        },
+      };
+    }
+
+    // Multi-ID: Go back after a refusal that named THIS ID's photo. Only the
+    // refused side is cleared, so the capture opens on its camera for that
+    // side; the IDs after it are held, committed, until it is committed again.
+    case 'REOPEN_MULTI_ID_SLOT': {
+      const { index, side, step } = action.payload;
+      const slot = state.multiIdSlots[index];
+      if (!slot) return state;
+      const reopened = { ...state, ...reopenedSlot(state, slot) };
+      return {
+        ...reopened,
+        ...(side === 'front' ? withoutSide(reopened, 'front') : {}),
+        ...(side === 'back' ? withoutSide(reopened, 'back') : {}),
+        multiIdSlots: state.multiIdSlots.slice(0, index),
+        multiIdHeldSlots: state.multiIdSlots.slice(index + 1),
+        multiIdSlotIndex: index,
+        currentStep: step,
       };
     }
 
@@ -503,6 +602,11 @@ export function verificationReducer(state: VerificationState, action: Verificati
       else next[action.payload.key] = action.payload.value;
       return { ...state, questionnaireAnswers: next };
     }
+
+    // ── Bank account ────────────────────────────────────────────────────────
+
+    case 'SET_BANK_ACCOUNT':
+      return { ...state, bankAccount: action.payload };
 
     // ── Proof of Address ────────────────────────────────────────────────────
 

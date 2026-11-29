@@ -2,7 +2,7 @@
 
 import { configScope, unsupportedScopeConfig } from '../lib/scope';
 import { hasSupportingDocumentsStep, verifiedIdsFor } from '../lib/supporting-documents';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { buildThemeVars, resolveOverlayColor } from '../lib/theme';
 import { applyConfiguredTheme } from '../lib/apply-theme';
 import { ThemeVarsContext } from '../lib/theme-context';
@@ -25,6 +25,8 @@ import { useLivenessLight } from './use-liveness-light';
 import { Button } from './ui/button';
 import { SessionCancelledScreen, useReportCancellation } from './SessionCancelledScreen';
 import { SessionDeclinedScreen, useReportDecline } from './SessionDeclinedScreen';
+import { SessionRepeatScreen, useReportRepeat } from './SessionRepeatScreen';
+import { repeatRefusalKeys } from '../lib/repeat-refusal';
 import { sessionDeclinedCopy } from '../lib/session-declined';
 import { useReportUnsupportedScope } from './unsupported-scope';
 import { useText } from '../i18n';
@@ -37,6 +39,7 @@ import { hasProofOfAddressStep, hasAddressCollectionStep, poaCountryAccepted } f
 import { hasEmailVerificationStep, hasPhoneVerificationStep } from '../lib/contact-steps';
 import { isBusinessFlow } from '../lib/business';
 import { multiIdPlan } from '../lib/multi-id';
+import { captureLegIdType, livenessRunsFor } from '../lib/liveness-step';
 import { MultiIdProgress } from './MultiIdProgress';
 import { buildStepOrder, getStepPosition, resolveNarrowedStep } from '../lib/step-order';
 import { keptIdType } from '../lib/resubmit';
@@ -56,6 +59,9 @@ import type { VerificationStep } from '../types/config';
 import { PoweredBy } from './PoweredBy';
 import { VisuallyHidden } from './VisuallyHidden';
 import { VerificationErrorBoundary } from './VerificationErrorBoundary';
+import { LeaveConfirm } from './LeaveConfirm';
+import { LeaveQuestionOpenContext } from './leave-question';
+import { asksBeforeLeaving, closeRequest, progressResumable } from '../lib/leave-confirm';
 
 import { ApplicantRoleStep } from '../steps/ApplicantRoleStep';
 import { BusinessDetailsStep } from '../steps/BusinessDetailsStep';
@@ -70,6 +76,8 @@ import { DocumentCaptureStep } from '../steps/DocumentCaptureStep';
 import { LivenessStep } from '../steps/LivenessStep';
 import { NfcStep } from '../steps/NfcStep';
 import { QuestionnaireStep } from '../steps/QuestionnaireStep';
+import { BankAccountStep } from '../steps/BankAccountStep';
+import { hasBankAccountStep } from '../lib/bank-account';
 import { PreviewCapturePlaceholder } from '../steps/PreviewCapturePlaceholder';
 import { SubmittedStep } from '../steps/SubmittedStep';
 import { CompletedStep } from '../steps/CompletedStep';
@@ -212,6 +220,8 @@ function CurrentStep({
       return <AddressReviewStep />;
     case 'questionnaire':
       return <QuestionnaireStep />;
+    case 'bank-account':
+      return <BankAccountStep />;
     case 'submitted':
       // A rehydrated session is already submitted — SubmittedStep submits on
       // mount, so routing a returning applicant through it would file their
@@ -268,15 +278,11 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   const hasDocCapture = selectedDef ? selectedDef.requiresDocumentCapture : true;
   // A combined layout picks the country on the ID-type step, so no step of its own.
   const hasCountrySelect = (config.countries?.length ?? 0) > 1 && !countryOnIdStep(config);
-  const livenessFeatures = state.selectedIdType
-    ? config.getIdTypeFeatures(config.country, state.selectedIdType)
-    : null;
   // The selfie/liveness step is present only when Presence Intelligence is on
   // (`enableSelfie !== false`). With it on, the server feature flag (or the
-  // legacy `enableLiveness` prop) decides whether liveness gestures run.
-  const hasLiveness =
-    config.enableSelfie !== false &&
-    (livenessFeatures ? livenessFeatures.livenessCheck : config.enableLiveness !== false);
+  // legacy `enableLiveness` prop) decides whether liveness gestures run. On a
+  // multi-ID flow, once every ID is committed, that is the LAST ID's flag.
+  const hasLiveness = livenessRunsFor(config, captureLegIdType(state));
   const hasQuestionnaire = hasActiveQuestionnaire(config.questionnaire);
   // On full flows the accepted-country list gates the whole step (recomputed
   // as the effective country changes on multi-region flows). The address
@@ -326,12 +332,52 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   // Declined by the server (lib/session-declined.ts): terminal the same way.
   const declined = configError || cancelled ? null : state.sessionDeclined;
   useReportDecline(declined, config.onError, (d) => sessionDeclinedCopy(d, (key) => t(key)).description);
-  const blocked = configError !== null || cancelled !== null || declined !== null;
+  // Refused as a repeat (lib/repeat-refusal.ts): already verified, or still
+  // being checked, on this workflow. Terminal the same way.
+  const repeat = configError || cancelled || declined ? null : state.sessionRepeat;
+  useReportRepeat(repeat, config.onError, (r) => r.message ?? t(repeatRefusalKeys(r.code).description));
+  const blocked = configError !== null || cancelled !== null || declined !== null || repeat !== null;
   // An error screen the applicant saw, by code (drop-off insights).
-  const shownError = configError ? 'config_error' : cancelled ? 'session_cancelled' : declined ? 'session_declined' : state.error?.code ?? null;
+  const shownError = configError ? 'config_error' : cancelled ? 'session_cancelled' : declined ? 'session_declined' : repeat ? repeat.code : state.error?.code ?? null;
   useEffect(() => {
     if (open && shownError) recordJourneyEvent('error_shown', shownError);
   }, [open, shownError]);
+
+  // "Leave verification?" (lib/leave-confirm.ts): the header X, a full-screen
+  // camera's X, Escape and the overlay all ask first mid-flow; Leave closes as
+  // the X always did. Nothing under the question changes while it is up.
+  const [askingLeave, setAskingLeave] = useState(false);
+  // Answered with Leave: the modal is closing, and nothing timed underneath
+  // (the liveness check, the document camera's shutter) may start again on
+  // its way out (components/leave-question.ts).
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!open) setAskingLeave(false);
+    else setLeaving(false);
+  }, [open]);
+  const asksLeave = asksBeforeLeaving({
+    step: state.currentStep,
+    ended: blocked,
+    previewMode: config.previewMode,
+    disableClose,
+  });
+  // Leave closes once, however quickly it is pressed again (onClose fires once).
+  const leftRef = useRef(false);
+  const requestClose = useCallback(() => {
+    const request = closeRequest({ closable: !dismissBlocked, asks: asksLeave, asking: askingLeave });
+    if (request === 'ask') {
+      leftRef.current = false;
+      setLeaving(false);
+      setAskingLeave(true);
+    } else if (request === 'leave') closeByApplicant();
+  }, [dismissBlocked, asksLeave, askingLeave, closeByApplicant]);
+  const leave = useCallback(() => {
+    if (leftRef.current) return;
+    leftRef.current = true;
+    setLeaving(true);
+    setAskingLeave(false);
+    closeByApplicant();
+  }, [closeByApplicant]);
 
   // Apply the configured initial light/dark mode — 'system' follows (and
   // tracks) the device preference. Runs on mount (and if the prop changes);
@@ -381,6 +427,8 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
       };
     })(),
     hasQuestionnaire,
+    // The bank account step; the applicant picks the account's country on it.
+    hasBankAccount: hasBankAccountStep(config),
     // Present only on a session a reviewer sent back. Narrows the order to the
     // steps they ticked, so somebody fixing one blurry photo is not walked
     // through the whole flow again.
@@ -462,13 +510,14 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
     <BackAvailableContext.Provider value={backAvailable}>
     <CaptureLightContext.Provider value={setLightOverride}>
     <ImmersiveCaptureContext.Provider value={setImmersive}>
-    <ImmersiveCloseContext.Provider value={dismissBlocked ? null : closeByApplicant}>
+    <ImmersiveCloseContext.Provider value={dismissBlocked ? null : requestClose}>
     <LivenessCameraContext.Provider value={reportCameraShown}>
+    <LeaveQuestionOpenContext.Provider value={askingLeave || leaving}>
     {/* The builder preview is one pane of a larger page. A modal dialog traps
         focus and takes it on mount, which pulled the caret out of whichever
         builder field the author was typing in. Real flows keep both. */}
     <ModalSurfaceContext.Provider value={surface}>
-    <Dialog modal={!config.previewMode} open={open} onOpenChange={(isOpen) => { if (!isOpen && !dismissBlocked) closeByApplicant(); }}>
+    <Dialog modal={!config.previewMode} open={open} onOpenChange={(isOpen) => { if (!isOpen) requestClose(); }}>
       <DialogContent
         ref={setSurface}
         onOpenAutoFocus={(event) => { if (config.previewMode) event.preventDefault(); }}
@@ -506,7 +555,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
             // switched back to dark mid-step.
             showThemeToggle={forceLight ? false : showThemeToggle}
             dismissBlocked={dismissBlocked}
-            onClose={closeByApplicant}
+            onClose={requestClose}
             fullScreen={fullScreen}
             fullscreen={fullscreen}
             onToggleExpand={() => setExpanded((f) => !f)}
@@ -529,7 +578,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
                 ? 'overflow-hidden'
                 : 'overflow-y-auto p-6',
               !immersive && fullscreen && 'xl:mx-auto xl:w-full xl:max-w-2xl',
-            )} key={configError ? 'config-error' : cancelled ? 'session-cancelled' : declined ? 'session-declined' : state.currentStep}>
+            )} key={configError ? 'config-error' : cancelled ? 'session-cancelled' : declined ? 'session-declined' : repeat ? 'session-repeat' : state.currentStep}>
               {configError ? (
                 <ConfigErrorScreen message={configError} onClose={closeByApplicant} />
               ) : cancelled ? (
@@ -538,12 +587,21 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
                 <SessionCancelledScreen message={cancelled.message} onClose={disableClose ? undefined : closeByApplicant} />
               ) : declined ? (
                 <SessionDeclinedScreen declined={declined} onClose={disableClose ? undefined : closeByApplicant} />
+              ) : repeat ? (
+                <SessionRepeatScreen repeat={repeat} onClose={disableClose ? undefined : closeByApplicant} />
               ) : (
                 <>
                   {/* Not over the full-screen selfie camera: it has no
                       padded body for the strip to sit in. */}
                   {plan && !(immersive && state.currentStep === 'liveness') && ['id-type', 'id-input', 'document-capture', 'liveness'].includes(state.currentStep) && (
-                    <MultiIdProgress plan={plan} slots={state.multiIdSlots} />
+                    <MultiIdProgress
+                      plan={plan}
+                      slots={
+                        state.multiIdHeldSlots.length > 0
+                          ? [...state.multiIdSlots, undefined, ...state.multiIdHeldSlots]
+                          : state.multiIdSlots
+                      }
+                    />
                   )}
                   {/* A step the reviewer narrowed away is never rendered, not
                       even for the frame before the skip lands — the applicant
@@ -560,9 +618,18 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
               Dropped in immersive capture, where the camera owns the surface. */}
           {!immersive && <PoweredBy />}
         </div>
+        {asksLeave && (
+          <LeaveConfirm
+            open={askingLeave}
+            resumable={progressResumable(state.sessionId)}
+            onStay={() => setAskingLeave(false)}
+            onLeave={leave}
+          />
+        )}
       </DialogContent>
     </Dialog>
     </ModalSurfaceContext.Provider>
+    </LeaveQuestionOpenContext.Provider>
     </LivenessCameraContext.Provider>
     </ImmersiveCloseContext.Provider>
     </ImmersiveCaptureContext.Provider>

@@ -1,5 +1,6 @@
 "use client";
 
+import { bankAccountSubmission } from '../lib/bank-account';
 import { configScope, isScopedBusiness, SCOPE_ID_TYPES } from '../lib/scope';
 import { useEffect, useRef, useState } from "react";
 import { useVerificationContext } from "../context/VerificationContext";
@@ -16,13 +17,15 @@ import {
 	withSilentCaptureMetadata,
 } from "./submit-helpers";
 import { contactStepFor, expiredContactChannels } from "./contact-recovery";
-import { recoveryStepFor, serverRefusalOf } from "../lib/submit-recovery";
+import { recoveryStepFor, serverRefusalOf, type RefusedIdCheck } from "../lib/submit-recovery";
+import { goBackAfterRefusalAction } from "../lib/capture-back";
 import { sessionEndAction } from "../lib/session-cancelled";
 import type { VerificationStep } from "../types/config";
 import { multiIdWireSlots } from "../lib/multi-id";
 import { keepsIdEvidence } from "../lib/resubmit";
 import { submitBusinessApplication } from "./submit-business";
 import { submissionRequestId } from "../lib/resumed-application";
+import { sessionForSubmit } from "../lib/submit-session";
 import { KeyPeopleAwaitList } from "./KeyPeopleAwaitList";
 import { toAwaitRows } from "./CompletedStep";
 import { KeyPeoplePending } from "./KeyPeoplePending";
@@ -53,6 +56,8 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 	// Where Go back lands after a refusal (lib/submit-recovery.ts); null when
 	// going back cannot help.
 	const [recoverTo, setRecoverTo] = useState<VerificationStep | null>(null);
+	// The ID a refused photo belongs to on a multi-ID run, when the server names it.
+	const [refusedIdCheck, setRefusedIdCheck] = useState<RefusedIdCheck | null>(null);
 
 	// Increment to trigger a (re-)submission; starts at 0 to fire on mount.
 	const [submitTrigger, setSubmitTrigger] = useState(0);
@@ -124,19 +129,19 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 	// Business (KYB) APPLICATION — registry details + documents/key-people/
 	// applicant extras, then (fire-and-forget) the applicant's own individual
 	// verification. Extracted to submit-business.ts per the 200-line rule.
-	async function submitBusiness(requestId: string): Promise<void> {
+	async function submitBusiness(requestId: string, sessionId: string | null): Promise<void> {
 		// A replay of an application that already committed is answered from
 		// the row that exists, whatever the restored form still holds.
 		if (!state.resumedApplication && !state.business.registrationNumber.trim()) {
 			dispatch({ type: "SET_ERROR", payload: new VerificationError("unknown", t("result.error.missingRegistrationNumber")) });
 			return;
 		}
-		const result = await submitBusinessApplication({ config, state, requestId, onRetry });
+		const result = await submitBusinessApplication({ config, state: { ...state, sessionId }, requestId, onRetry });
 		setInvitesExpected((result.keyPeopleInvites?.length ?? 0) > 0);
 		finishSubmit(result.verificationId, requestId);
 	}
 
-	async function submitIndividual(requestId: string): Promise<void> {
+	async function submitIndividual(requestId: string, sessionId: string | null): Promise<void> {
 		// Multi-ID: everything was committed per slot; ONE submission carries all
 		// the checks (the server judges it by the workflow's pass policy). The
 		// primary (first) slot fills the single-ID fields.
@@ -234,7 +239,7 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 					// Multi-ID: the committed slots, in pick order — ONE submission.
 					...(multiSlots ? { idChecks: multiIdWireSlots(multiSlots) } : {}),
 					// Resumable session this attempt belongs to (dropped if not ours).
-					...(state.sessionId ? { sessionId: state.sessionId } : {}),
+					...(sessionId ? { sessionId } : {}),
 					// Flow attribution — validated server-side, dropped if stale.
 					...(config.workflowId ? { workflowId: config.workflowId } : {}),
 					// The liveness method that ran — per-method billing for
@@ -279,6 +284,8 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 					...(Object.keys(state.questionnaireAnswers).length > 0
 						? { questionnaire: state.questionnaireAnswers }
 						: {}),
+					// The bank account step: only when the flow asked and the person named one, in the country they picked.
+					...bankAccountSubmission(config.bankAccount, state.bankAccount),
 					// Contact-verification proof tokens (email/phone OTP steps).
 					...(state.contact.emailToken || state.contact.phoneToken
 						? {
@@ -343,8 +350,11 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 			generateRequestId(business ? 'kyb' : 'kyc'),
 		);
 		try {
-			if (business) await submitBusiness(requestId);
-			else await submitIndividual(requestId);
+			// A session that failed when the flow opened is tried once more, so the
+			// submission can name it (lib/submit-session.ts).
+			const sessionId = await sessionForSubmit(state.sessionId, config.ensureSubmitSession, config);
+			if (business) await submitBusiness(requestId, sessionId);
+			else await submitIndividual(requestId, sessionId);
 		} catch (err) {
 			setRetryInfo(null);
 			// The session was cancelled or declined: no Try again or Go back can
@@ -380,6 +390,7 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 			setRecoverTo(
 				refusal ? recoveryStepFor(refusal.code, stepOrder, { mediaKey: refusal.mediaKey }) : null,
 			);
+			setRefusedIdCheck(refusal?.idCheck ?? null);
 			dispatch({ type: "SET_ERROR", payload: mapToVerificationError(err, "verify", t) });
 		}
 	}
@@ -391,7 +402,7 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 		recoverTo && state.error && state.error.code !== "upload_failed" && state.error.code !== "network_error"
 			? () => {
 					dispatch({ type: "CLEAR_ERROR" });
-					dispatch({ type: "SET_STEP", payload: recoverTo });
+					dispatch(goBackAfterRefusalAction(recoverTo, config, state, refusedIdCheck));
 				}
 			: undefined;
 

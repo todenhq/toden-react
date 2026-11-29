@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkflowBankAccountConfig } from '../lib/bank-account';
 import React from 'react';
 import { VerificationProvider } from '../context/VerificationContext';
 import { HostedLifecycle, HostedSessionSync } from './HostedSessionSync';
@@ -176,6 +177,7 @@ export function HostedFlow({
         emailVerification={snap.emailVerification as EmailVerificationConfig | undefined}
         phoneVerification={snap.phoneVerification as PhoneVerificationConfig | undefined}
         questionnaire={snap.questionnaire as QuestionnaireConfig | undefined}
+        bankAccount={snap.bankAccount as WorkflowBankAccountConfig | undefined}
         proofOfAddress={snap.proofOfAddress as ProofOfAddressConfig | undefined}
         supportingDocuments={snap.supportingDocuments as SupportingDocumentsConfig | undefined}
         addressCollection={snap.addressCollection as AddressCollectionConfig | undefined}

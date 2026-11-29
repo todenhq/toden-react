@@ -53,7 +53,7 @@ export function idComposite(country: string, idType: string): string {
 
 /**
  * The documents to ask for. `verifiedIds` are `"CC/idType"` composites: one for
- * an ordinary submission, one per committed slot on a multi-ID run.
+ * an ordinary submission, one per ID on a multi-ID run (verifiedIdsFor).
  *
  * An empty result means the step does not render — which is the point of the
  * per-document scoping. A document that exists only because the person used a
@@ -102,7 +102,13 @@ export function resolveSupportingDocuments(
   return out;
 }
 
-/** The composites this attempt has committed — one per ID, multi-ID included. */
+/**
+ * The composites this attempt verifies: one per ID, multi-ID included. On a
+ * multi-ID run that is every committed slot AND the ID still being captured:
+ * the step after the last ID is decided before that ID is committed, so
+ * leaving it out would drop a document asked for only because of it. Once
+ * committed, the picked ID is cleared, so it is never counted twice.
+ */
 export function verifiedIdsFor(input: {
   country: string | null | undefined;
   idType: string | null | undefined;
@@ -110,8 +116,7 @@ export function verifiedIdsFor(input: {
 }): string[] {
   const country = input.country;
   if (!country) return [];
-  const slots = input.multiIdSlots ?? [];
-  const ids = slots.length > 0 ? slots.map((s) => s.idType) : input.idType ? [input.idType] : [];
+  const ids = [...(input.multiIdSlots ?? []).map((s) => s.idType), ...(input.idType ? [input.idType] : [])];
   return [...new Set(ids.map((id) => idComposite(country, id)))];
 }
 
@@ -156,12 +161,14 @@ export function verifiedIdsFromState(
     selectedCountry?: string | null;
     selectedIdType?: string | null;
     multiIdSlots?: Array<{ idType: string }>;
+    /** IDs held behind one reopened by Go back (context/types.ts). */
+    multiIdHeldSlots?: ReadonlyArray<{ idType: string }>;
   },
   config: { country?: string | null },
 ): string[] {
   return verifiedIdsFor({
     country: state.selectedCountry ?? config.country,
     idType: state.selectedIdType,
-    multiIdSlots: state.multiIdSlots,
+    multiIdSlots: [...(state.multiIdSlots ?? []), ...(state.multiIdHeldSlots ?? [])],
   });
 }

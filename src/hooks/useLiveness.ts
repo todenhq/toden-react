@@ -48,6 +48,7 @@ import {
 import { readyPauseShare, readyPauseStep } from '../liveness/ready-pause';
 import { isDirectionChallenge } from '../liveness/types';
 import { recordJourneyEvent } from '../lib/step-log';
+import { ChallengeDeadline, questionResume } from '../liveness/question-pause';
 
 /** A head held the wrong way this long (about a second) is shown the way again. */
 const WRONG_WAY_FRAMES = 30;
@@ -160,6 +161,12 @@ export interface UseLivenessOptions {
    * or a failure leaves the SDK's own pick in place, with no plan named.
    */
   requestDirectionPlan?: (plan: PlanRequest) => Promise<DirectionPlan | null>;
+  /**
+   * "Leave verification?" is up over the step (components/leave-question.ts):
+   * nothing timed runs until it is answered, and Keep going restarts the
+   * current challenge in full (liveness/question-pause.ts). Defaults false.
+   */
+  paused?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +209,7 @@ export function useLiveness({
   faceWindowRef,
   faceRef,
   requestDirectionPlan,
+  paused = false,
 }: UseLivenessOptions): UseLivenessReturn {
   const [state, setState] = useState<LivenessState>({ phase: 'loading' });
   // The workflow's copy, read through a ref: the detector loop and setPhase are
@@ -272,8 +280,14 @@ export function useLiveness({
   // (e.g. still smiling, head still turned) from the previous gesture.
   const cooldownFramesRef = useRef<number>(0);
 
-  // Challenge timeout
-  const challengeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Challenge timeout, which "Leave verification?" stops (liveness/question-pause.ts).
+  const deadlineRef = useRef(new ChallengeDeadline());
+  // "Leave verification?" is up: the advance to the next challenge it held,
+  // and the flash sequence it cut (by its session), which runs again from the
+  // start once it is answered.
+  const pausedRef = useRef(false);
+  const heldAdvanceRef = useRef<(() => void) | null>(null);
+  const flashCutRef = useRef<number | null>(null);
 
   // Flash (screen-reflection) challenge
   const [flashColor, setFlashColor] = useState<string | null>(null);
@@ -517,12 +531,7 @@ export function useLiveness({
   // Challenge timeout timer
   // -----------------------------------------------------------------------
 
-  const clearChallengeTimer = useCallback(() => {
-    if (challengeTimerRef.current) {
-      clearTimeout(challengeTimerRef.current);
-      challengeTimerRef.current = null;
-    }
-  }, []);
+  const clearChallengeTimer = useCallback(() => deadlineRef.current.clear(), []);
 
   const startChallengeTimer = useCallback(
     (seconds: number) => {
@@ -531,11 +540,12 @@ export function useLiveness({
       const prompt = trackerRef.current?.current?.config.type;
       if (prompt) promptsRef.current.shown(prompt, performance.now());
       challengeClockRef.current = { startedAt: performance.now(), seconds };
-      challengeTimerRef.current = setTimeout(() => {
+      // Under "Leave verification?" this starts nothing: Keep going does.
+      deadlineRef.current.start(seconds * 1000, () => {
         if (!mountedRef.current) return;
         stopRecording();
         setPhase({ phase: 'failed', reason: 'timeout' });
-      }, seconds * 1000);
+      });
     },
     [clearChallengeTimer, setPhase, stopRecording],
   );
@@ -619,8 +629,9 @@ export function useLiveness({
     setChallenges([...tracker.all]);
     setPhase({ phase: 'challenge_passed', index: tracker.currentIndex });
 
-    // After a delay (800ms flash + 1000ms cooldown), advance to next challenge or capture
-    setTimeout(() => {
+    // After a delay (800ms flash + 1000ms cooldown), advance to next challenge
+    // or capture; under "Leave verification?" the advance waits for Keep going.
+    const advance = () => {
       if (!mountedRef.current) return;
 
       // Reset detection buffers for next challenge
@@ -653,6 +664,10 @@ export function useLiveness({
         capturingNoFaceRef.current = 0;
         setPhase({ phase: 'capturing' });
       }
+    };
+    setTimeout(() => {
+      if (pausedRef.current) heldAdvanceRef.current = advance;
+      else advance();
     }, 1800);
   };
 
@@ -663,7 +678,7 @@ export function useLiveness({
     const tracker = trackerRef.current;
     const entry = tracker?.current;
     const video = videoRef.current;
-    if (!entry || entry.config.type !== 'flash' || flashRunningRef.current || !video) return;
+    if (!entry || entry.config.type !== 'flash' || flashRunningRef.current || !video || pausedRef.current) return;
 
     flashRunningRef.current = true;
     setFlashing(true);
@@ -685,6 +700,14 @@ export function useLiveness({
       .then((result) => {
         flashRunningRef.current = false;
         setFlashing(false);
+        // Cut by "Leave verification?": it measured nothing, and runs again
+        // from the start (not as its retry) once the question is answered.
+        if (flashCutRef.current === session) {
+          flashCutRef.current = null;
+          setFlashColor(null);
+          if (!pausedRef.current && phaseRef.current === 'challenge') maybeStartFlash();
+          return;
+        }
         const mode = config?.mode ?? 'gestures';
         const outcome = flashOutcome(result, mode, flashRetriesRef.current);
         recordLivenessSignals({
@@ -835,6 +858,8 @@ export function useLiveness({
       const box = faceBoxOf(landmarks);
       faceRef.current = box ? { box, at: Date.now() } : null;
     }
+    // "Leave verification?" is up: no frame is judged, and the ring holds.
+    if (pausedRef.current) return;
     updateLivenessProgress();
 
     const tracker = trackerRef.current;
@@ -1276,6 +1301,72 @@ export function useLiveness({
       mountedRef.current = false;
     };
   }, []);
+
+  // -----------------------------------------------------------------------
+  // "Leave verification?" (liveness/question-pause.ts)
+  // -----------------------------------------------------------------------
+
+  useEffect(() => {
+    if (paused) {
+      if (pausedRef.current) return;
+      pausedRef.current = true;
+      heldAdvanceRef.current = null;
+      deadlineRef.current.pause();
+      stopSpeaking();
+      lastSpokenRef.current = '';
+      // A running flash measures nothing from here: cut it.
+      if (flashRunningRef.current) {
+        flashCutRef.current = flashSessionRef.current;
+        flashSessionRef.current++;
+        setFlashColor(null);
+      }
+      return;
+    }
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    deadlineRef.current.resume();
+    const held = heldAdvanceRef.current;
+    heldAdvanceRef.current = null;
+    const tracker = trackerRef.current;
+    switch (questionResume({ phase: phaseRef.current, nextHeld: held !== null })) {
+      case 'restart-challenge': {
+        // The current challenge again, with a full clock and cleared windows,
+        // as a second face leaving does; its line is said again.
+        const current = tracker?.current;
+        if (!tracker || !current) return;
+        nodHistoryRef.current = [];
+        holdFramesRef.current = 0;
+        blinkStateRef.current = createBlinkState();
+        directionFramesRef.current = 0;
+        wrongWayFramesRef.current = 0;
+        prevFaceSigRef.current = null;
+        multiFacePausedRef.current = false;
+        cooldownFramesRef.current = 15;
+        setPhase({ phase: 'challenge', index: tracker.currentIndex, challenge: current.config, timeRemaining: current.config.timeoutSeconds });
+        startChallengeTimer(current.config.timeoutSeconds);
+        // A cut flash still settling starts again itself, once it has.
+        if (flashCutRef.current === null) maybeStartFlash();
+        return;
+      }
+      case 'next-challenge':
+        held?.();
+        return;
+      case 'restart-capture':
+        // The shutter's wait starts again.
+        positionStableRef.current = 0;
+        capturingSinceRef.current = performance.now();
+        capturingNoFaceRef.current = 0;
+        capturingGuidanceRef.current = null;
+        setPhase({ phase: 'capturing' });
+        return;
+      case 'restart-ready':
+        readyAtRef.current = null;
+        return;
+      case 'nothing':
+        return;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused]);
 
   // -----------------------------------------------------------------------
   // Retry

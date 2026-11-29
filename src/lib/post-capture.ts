@@ -9,13 +9,14 @@ import type {
 } from '../types/config';
 import type { SubjectType, WorkflowBusinessConfig } from '../types/business';
 import { hasActiveQuestionnaire } from './questionnaire';
+import { hasBankAccountStep, type BankAccountNavConfig } from './bank-account';
 import { hasSupportingDocumentsStep } from './supporting-documents';
 import { isBusinessFlow } from './business';
 import { addressFlowOptions, addressFlowSteps, addressVendorsStubbed } from '../steps/address/flow-steps';
 
 /** The slice the address entry/exit resolution reads — the callers pass the
  *  whole config context, so these ride along for free. */
-interface AddressFlowFacts {
+export interface AddressFlowFacts {
   addressCollection?: AddressCollectionConfig;
   serverConfig?: {
     addressSearch?: boolean;
@@ -136,7 +137,7 @@ export function poaCountryAccepted(
 
 /**
  * The facts the supporting-documents step needs: the flow's request list, and
- * the IDs this attempt has actually committed.
+ * the IDs this attempt verifies (verifiedIdsFor).
  *
  * `verifiedIds` is REQUIRED on the chain helpers below rather than optional,
  * deliberately. The requested list is resolved PER ID, so an omitted argument
@@ -171,8 +172,9 @@ export function stepAfterCapture(
     proofOfAddress?: ProofOfAddressConfig;
     questionnaire?: QuestionnaireConfig;
   } & AddressFlowFacts &
-    SupportingDocumentFacts,
-  /** `"CC/idType"` composites this attempt has committed (verifiedIdsFor). */
+    SupportingDocumentFacts &
+    BankAccountNavConfig,
+  /** `"CC/idType"` composites this attempt verifies (verifiedIdsFor). */
   verifiedIds: string[],
 ): Extract<
   VerificationStep,
@@ -181,6 +183,7 @@ export function stepAfterCapture(
   | 'address-book'
   | 'address-search'
   | 'address-collection'
+  | 'bank-account'
   | 'questionnaire'
   | 'submitted'
 > {
@@ -203,10 +206,11 @@ export function stepAfterSupportingDocuments(
   config: {
     proofOfAddress?: ProofOfAddressConfig;
     questionnaire?: QuestionnaireConfig;
-  } & AddressFlowFacts,
+  } & AddressFlowFacts &
+    BankAccountNavConfig,
 ): Extract<
   VerificationStep,
-  'proof-of-address' | 'address-book' | 'address-search' | 'address-collection' | 'questionnaire' | 'submitted'
+  'proof-of-address' | 'address-book' | 'address-search' | 'address-collection' | 'bank-account' | 'questionnaire' | 'submitted'
 > {
   if (hasProofOfAddressStep(config.proofOfAddress)) return 'proof-of-address';
   return stepAfterProofOfAddress(config);
@@ -219,11 +223,29 @@ export function stepAfterSupportingDocuments(
  * owner.
  */
 export function stepAfterProofOfAddress(
-  config: { questionnaire?: QuestionnaireConfig } & AddressFlowFacts,
-): Extract<VerificationStep, 'address-book' | 'address-search' | 'address-collection' | 'questionnaire' | 'submitted'> {
+  config: { questionnaire?: QuestionnaireConfig } & AddressFlowFacts & BankAccountNavConfig,
+): Extract<VerificationStep, 'address-book' | 'address-search' | 'address-collection' | 'bank-account' | 'questionnaire' | 'submitted'> {
   if (hasAddressCollectionStep(config.addressCollection)) {
     return addressEntryStep(config) as Extract<VerificationStep, 'address-book' | 'address-search' | 'address-collection'>;
   }
-  if (hasActiveQuestionnaire(config.questionnaire)) return 'questionnaire';
-  return 'submitted';
+  return stepAfterAddress(config);
+}
+
+/**
+ * The step after the address section (or after Proof of Address when the flow
+ * has no address step): the bank account step when offered, then the
+ * questionnaire, then submission. A person's flow only.
+ */
+export function stepAfterAddress(
+  config: { questionnaire?: QuestionnaireConfig } & BankAccountNavConfig,
+): Extract<VerificationStep, 'bank-account' | 'questionnaire' | 'submitted'> {
+  if (hasBankAccountStep(config)) return 'bank-account';
+  return stepAfterBankAccount(config);
+}
+
+/** The step after the bank account step: the questionnaire, then submission. */
+export function stepAfterBankAccount(
+  config: { questionnaire?: QuestionnaireConfig },
+): Extract<VerificationStep, 'questionnaire' | 'submitted'> {
+  return hasActiveQuestionnaire(config.questionnaire) ? 'questionnaire' : 'submitted';
 }

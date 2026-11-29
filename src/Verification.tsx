@@ -19,6 +19,7 @@ import { configureSpeech } from './liveness/speech';
 import { mergeWorkflowConfig, overlayApplicantWorkflow } from './lib/workflow-merge';
 import { documentCaptureNeedsCamera } from './lib/document-capture-methods';
 import { safeReportError } from './lib/errors';
+import { closeOnce } from './lib/leave-confirm';
 import { isDesktopDevice } from './lib/device';
 import { confirmMobileDevice, type DeviceClassResult } from './lib/device-class';
 import { useSessionProgress } from './hooks/useSessionProgress';
@@ -220,6 +221,7 @@ function VerificationInner({
   emailVerification,
   phoneVerification,
   questionnaire,
+  bankAccount,
   proofOfAddress,
   supportingDocuments,
   addressCollection,
@@ -281,6 +283,7 @@ function VerificationInner({
     ...(success ? { success: success as Record<string, unknown> } : {}),
     ...(texts ? { texts } : {}),
     ...(questionnaire ? { questionnaire: questionnaire as { fields: unknown[] } } : {}),
+    ...(bankAccount ? { bankAccount } : {}),
     ...(emailVerification ? { emailVerification } : {}),
     ...(phoneVerification ? { phoneVerification } : {}),
     ...(proofOfAddress ? { proofOfAddress } : {}),
@@ -292,7 +295,7 @@ function VerificationInner({
     ...(userData ? { userData } : {}),
     ...(businessPrefill ? { businessPrefill } : {}),
     ...(assetsBasePath ? { assetsBasePath } : {}),
-  }), [country, workflowId, idTypes, countries, idSelectionLayout, multiId, enableSelfie, enableDocumentCapture, allowDocumentUpload, allowDocumentScan, documentReview, documentAudio, livenessAudio, enableLiveness, livenessMode, flashSequenceLength, maxLivenessAttempts, livenessBrightScreen, livenessGestureGuide, livenessGestureSet, livenessDirectionCount, selfieReview, deviceIntelligence, deviceHandoff, consentStep, silentCapture, biometric, requireMobileDevice, voiceGuidance, showThemeToggle, progressStyle, fullScreen, disableClose, appearance, consent, success, texts, emailVerification, phoneVerification, questionnaire, proofOfAddress, supportingDocuments, addressCollection, nfc, metadata, userId, userData, businessPrefill, assetsBasePath]);
+  }), [country, workflowId, idTypes, countries, idSelectionLayout, multiId, enableSelfie, enableDocumentCapture, allowDocumentUpload, allowDocumentScan, documentReview, documentAudio, livenessAudio, enableLiveness, livenessMode, flashSequenceLength, maxLivenessAttempts, livenessBrightScreen, livenessGestureGuide, livenessGestureSet, livenessDirectionCount, selfieReview, deviceIntelligence, deviceHandoff, consentStep, silentCapture, biometric, requireMobileDevice, voiceGuidance, showThemeToggle, progressStyle, fullScreen, disableClose, appearance, consent, success, texts, emailVerification, phoneVerification, questionnaire, bankAccount, proofOfAddress, supportingDocuments, addressCollection, nfc, metadata, userId, userData, businessPrefill, assetsBasePath]);
 
   // Pre-load MediaPipe Face Mesh model as soon as the SDK mounts and apply the
   // voice-guidance config (enabled + language) for the spoken liveness prompts.
@@ -410,6 +413,44 @@ function VerificationInner({
     scope: string; failed: boolean; promise: Promise<StartSessionResponse | null>;
   } | null>(null);
 
+  // One /session/start for this scope.
+  const mintSession = useCallback((): Promise<StartSessionResponse> => {
+    const input = {
+      externalUserId: userId ?? metadata?.userId,
+      workflowId,
+      // Anonymous mounts resume by device: without a userId the server
+      // has nothing else to find the previous attempt by, and every
+      // relaunch minted a fresh session.
+      deviceRef: persistentDeviceId(),
+      // What this browser is, sent up front: the dashboard's in-progress
+      // row shows Device and Source from the moment the SDK loads.
+      device: collectWebDeviceMetadata() as unknown as Record<string, unknown>,
+    };
+    // A prop-configured mount records its flow on the attempt, so a phone
+    // session bound to it walks the same flow. A workflow mount sends
+    // none: the server takes the published workflow.
+    const template = workflowId ? undefined : handoffRootTemplate(handoffSnapshotRef.current);
+    // Collapsed at MODULE scope, not just per instance: StrictMode remounts
+    // the component with fresh refs, so the per-instance guard in beginSession
+    // still let each launch mint TWO sessions: the flow adopted one and the
+    // other sat on the org's list forever as a "Not started" ghost. Both mounts
+    // now share one in-flight request (and therefore one session).
+    return startSessionOnce(sessionScope, async () => {
+      if (!template) return sessionApiRef.current.startSession(input);
+      try {
+        return await sessionApiRef.current.startSession({ ...input, config: template });
+      } catch (err) {
+        // The server could not read the flow as sent. Starting matters more
+        // than recording it: the attempt starts as it always has, and the
+        // phone's session is then created on its own.
+        if (err instanceof VerificationApiError && err.statusCode === 400) {
+          return sessionApiRef.current.startSession(input);
+        }
+        throw err;
+      }
+    });
+  }, [metadata, sessionScope, userId, workflowId]);
+
   const beginSession = useCallback((retry = false): Promise<StartSessionResponse | null> => {
     if (previewMode || apiKey.startsWith(HANDOFF_TOKEN_PREFIX)) return Promise.resolve(null);
     const current = startRef.current;
@@ -420,40 +461,7 @@ function VerificationInner({
     };
     entry.promise = (async () => {
       try {
-        const input = {
-          externalUserId: userId ?? metadata?.userId,
-          workflowId,
-          // Anonymous mounts resume by device: without a userId the server
-          // has nothing else to find the previous attempt by, and every
-          // relaunch minted a fresh session.
-          deviceRef: persistentDeviceId(),
-          // What this browser is, sent up front: the dashboard's in-progress
-          // row shows Device and Source from the moment the SDK loads.
-          device: collectWebDeviceMetadata() as unknown as Record<string, unknown>,
-        };
-        // A prop-configured mount records its flow on the attempt, so a phone
-        // session bound to it walks the same flow. A workflow mount sends
-        // none: the server takes the published workflow.
-        const template = workflowId ? undefined : handoffRootTemplate(handoffSnapshotRef.current);
-        // Collapsed at MODULE scope, not just per instance: StrictMode remounts
-        // the component with fresh refs, so the per-instance guard above still
-        // let each launch mint TWO sessions — the flow adopted one and the other
-        // sat on the org's list forever as a "Not started" ghost. Both mounts now
-        // share one in-flight request (and therefore one session).
-        const started = await startSessionOnce(sessionScope, async () => {
-          if (!template) return sessionApiRef.current.startSession(input);
-          try {
-            return await sessionApiRef.current.startSession({ ...input, config: template });
-          } catch (err) {
-            // The server could not read the flow as sent. Starting matters more
-            // than recording it: the attempt starts as it always has, and the
-            // phone's session is then created on its own.
-            if (err instanceof VerificationApiError && err.statusCode === 400) {
-              return sessionApiRef.current.startSession(input);
-            }
-            throw err;
-          }
-        });
+        const started = await mintSession();
         // The mount moved to another key or user while this was out: the
         // answer belongs to an attempt nobody is looking at any more.
         if (sessionScopeRef.current !== sessionScope) return started;
@@ -474,20 +482,39 @@ function VerificationInner({
       } catch (err) {
         entry.failed = true;
         // Resuming is a convenience; verifying is not conditional on it. The one
-        // refusal that DOES stop the flow is a cancelled or declined session:
+        // refusals that DO stop the flow are a cancelled or declined session, or
+        // a refused repeat (lib/repeat-refusal.ts):
         // the applicant must not be walked into captures the server will refuse.
         const failure = classifySessionStartFailure(err);
         if (failure.kind === 'cancelled') {
           dispatch({ type: 'SET_SESSION_CANCELLED', payload: { message: failure.message } });
         } else if (failure.kind === 'declined') {
           dispatch({ type: 'SET_SESSION_DECLINED', payload: failure.declined });
+        } else if (failure.kind === 'repeat') {
+          dispatch({ type: 'SET_SESSION_REPEAT', payload: failure.repeat });
         }
         return null;
       }
     })();
     startRef.current = entry;
     return entry.promise;
-  }, [apiKey, dispatch, metadata, previewMode, sessionScope, userId, workflowId]);
+  }, [apiKey, dispatch, mintSession, previewMode, sessionScope]);
+
+  /**
+   * One more try at the session, just before a submission names it
+   * (lib/submit-session.ts): the id only, never the stored progress, which is
+   * older than what the person has entered since. Refusals are thrown for the
+   * submission to answer.
+   */
+  const ensureSubmitSession = useCallback(async (): Promise<string | null> => {
+    const started = await mintSession();
+    if (sessionScopeRef.current !== sessionScope) return null;
+    dispatch({ type: 'SET_SESSION_ID', payload: started.sessionId });
+    setUploadSessionId(started.sessionId);
+    return started.sessionId;
+  }, [dispatch, mintSession, sessionScope]);
+  // A preview starts no session, and a hosted page's token is its session.
+  const startsSessions = !previewMode && !apiKey.startsWith(HANDOFF_TOKEN_PREFIX);
 
   /**
    * The attempt a phone session is bound to (lib/handoff-parent.ts). Starts it
@@ -507,6 +534,12 @@ function VerificationInner({
     resetSilentCaptures(); // silent-capture frames belong to one verification
     seedUserData();
     onStart?.();
+    // Every open asks the server again. The page keeps one mount across runs,
+    // and reusing the first run's start reopened a session already submitted:
+    // the server never got to say "already verified", and the phone gate
+    // failed to make a link from the spent session. An attempt still in
+    // progress is resumed by the server, so nothing is duplicated.
+    startRef.current = null;
     void beginSession();
 
     // Mobile-only workflow: the flow may start ONLY on a confirmed handheld.
@@ -561,12 +594,30 @@ function VerificationInner({
     dispatch({ type: 'OPEN_MODAL' });
   }, [dispatch]);
 
+  // Refused as a repeat at the session start (lib/repeat-refusal.ts) while the
+  // "continue on your phone" gate is up: there is no phone link to make, so the
+  // gate gives way to the flow, which opens on "You're already verified"
+  // instead of "Couldn't create the link".
+  useEffect(() => {
+    if (!gateOpen || !state.sessionRepeat) return;
+    setGateOpen(false);
+    dispatch({ type: 'OPEN_MODAL' });
+  }, [gateOpen, state.sessionRepeat, dispatch]);
+
   const handleGateClose = useCallback(() => {
     setGateOpen(false);
     onClose?.();
   }, [onClose]);
 
+  // The host hears one close per opening of the flow: a close reported again
+  // before the modal has gone (a second click on the X while it animates out)
+  // is the same close (lib/leave-confirm.ts closeOnce).
+  const closeOnceRef = useRef(closeOnce());
+  useEffect(() => {
+    if (state.isOpen) closeOnceRef.current.reopen();
+  }, [state.isOpen]);
   const handleClose = useCallback(() => {
+    if (!closeOnceRef.current.take()) return;
     dispatch({ type: 'CLOSE_MODAL' });
     onClose?.();
   }, [dispatch, onClose]);
@@ -577,6 +628,7 @@ function VerificationInner({
       apiKey={apiKey}
       workflowId={workflowId}
       ensureHandoffParent={ensureHandoffParent}
+      ensureSubmitSession={startsSessions ? ensureSubmitSession : undefined}
       applicantWorkflowId={applicantWorkflowId}
       serverConfigOverride={serverConfigOverride}
       subjectType={subjectType}
@@ -623,6 +675,7 @@ function VerificationInner({
       emailVerification={emailVerification}
       phoneVerification={phoneVerification}
       questionnaire={questionnaire}
+      bankAccount={bankAccount}
       proofOfAddress={proofOfAddress}
       supportingDocuments={supportingDocuments}
       addressCollection={addressCollection}

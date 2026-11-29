@@ -115,5 +115,10 @@ export const GENERAL_ERROR_TEXTS: TextEntry[] = [
     label: 'Error: network error',
     default: 'Network error. Please check your connection and try again.',
   },
+  {
+    key: 'general.error.sessionUnavailable',
+    label: 'Error: verification could not start',
+    default: 'We could not start your verification. Check your connection and try again.',
+  },
   { key: 'general.error.unknown', label: 'Error: something went wrong', default: 'Something went wrong. Please try again.' },
 ];

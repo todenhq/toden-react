@@ -114,12 +114,12 @@ describe('the ways out', () => {
     expect(flowClose).not.toHaveBeenCalled();
   });
 
-  it('close calls the flow close', () => {
+  it('close calls the flow close and leaves the camera up (Keep going returns to it)', () => {
     const dismiss = vi.fn();
     const flowClose = vi.fn();
     photoCameraExits({ dismiss, flowClose }).close!();
     expect(flowClose).toHaveBeenCalledTimes(1);
-    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(dismiss).not.toHaveBeenCalled();
   });
 
   it('has no close when the flow close is disabled', () => {
@@ -127,11 +127,12 @@ describe('the ways out', () => {
   });
 
   it('the close is the one the modal header X calls, null when it cannot close', () => {
-    // The header X and the immersive close are one handler, which also puts
-    // the applicant's Close on the journey (drop-off insights).
+    // The header X and the immersive close are one handler: it asks "Leave
+    // verification?" mid-flow, then puts the applicant's Close on the journey
+    // (drop-off insights).
     const modal = read('components/VerificationModal.tsx');
-    expect(modal).toContain('<ImmersiveCloseContext.Provider value={dismissBlocked ? null : closeByApplicant}>');
-    expect(modal).toContain('onClose={closeByApplicant}');
+    expect(modal).toContain('<ImmersiveCloseContext.Provider value={dismissBlocked ? null : requestClose}>');
+    expect(modal).toContain('onClose={requestClose}');
     expect(read('components/PhotoCamera.tsx')).toContain('const flowClose = useImmersiveClose();');
   });
 

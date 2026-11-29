@@ -1,5 +1,6 @@
 import type { TextGroup } from '../types';
 import { GENERAL_ERROR_TEXTS } from './general-errors';
+import { GENERAL_LEAVE_TEXTS } from './general-leave';
 
 /** The modal's chrome and banners, the screens around the flow, and the general error messages. */
 export const GENERAL_TEXTS: TextGroup = {
@@ -44,6 +45,18 @@ export const GENERAL_TEXTS: TextGroup = {
       label: 'Declined session: description',
       default: 'This verification has ended. Contact the organisation that sent it if you need help.',
     },
+    { key: 'general.alreadyVerified.title', label: 'Already verified: title', default: "You're already verified" },
+    {
+      key: 'general.alreadyVerified.description',
+      label: 'Already verified: description',
+      default: "You've already completed this verification. There's nothing more to do.",
+    },
+    { key: 'general.verificationPending.title', label: 'Still being checked: title', default: "We're still checking your details" },
+    {
+      key: 'general.verificationPending.description',
+      label: 'Still being checked: description',
+      default: "Your earlier verification is still being checked, so there's no need to start again.",
+    },
     { key: 'general.errorBoundary.title', label: 'Unexpected error: title', default: 'Something went wrong' },
     {
       key: 'general.errorBoundary.description',
@@ -63,6 +76,7 @@ export const GENERAL_TEXTS: TextGroup = {
       default: 'The code has expired. Request a new one.',
     },
     ...GENERAL_ERROR_TEXTS,
+    ...GENERAL_LEAVE_TEXTS,
     { key: 'general.attribution.label', label: 'Footer: attribution label', default: 'Protected by' },
   ],
 };

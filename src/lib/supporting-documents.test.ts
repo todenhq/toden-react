@@ -98,6 +98,11 @@ describe('verifiedIdsFor', () => {
     ).toEqual([NIN, BVN]);
   });
 
+  it('counts the ID still being captured on a multi-ID run alongside the committed ones', () => {
+    // The step after the last ID is decided before that ID is committed.
+    expect(verifiedIdsFor({ country: 'NG', idType: 'bvn', multiIdSlots: [{ idType: 'nin' }] })).toEqual([NIN, BVN]);
+  });
+
   it('is empty before a country is known, so the step cannot appear early', () => {
     expect(verifiedIdsFor({ country: null, idType: 'nin' })).toEqual([]);
   });
@@ -152,6 +157,52 @@ describe('the step in the flow', () => {
       'address-collection',
     );
     expect(stepAfterSupportingDocuments({})).toBe('submitted');
+  });
+});
+
+// The capture screens work out the step after the last ID of a multi-ID run
+// before committing it: the earlier IDs sit in the slots, the last one is
+// still the picked ID. A document asked for only because of that last ID must
+// still bring its step in.
+describe('the step after the last ID on a multi-ID run', () => {
+  const PVC = idComposite('NG', 'pvc');
+  const slipFor = (composite: string) => ({
+    enabled: true,
+    types: [{ key: 'slip', label: 'Slip', required: true, idTypes: [composite] }],
+  });
+  const lastIdOpen = {
+    selectedCountry: 'NG',
+    selectedIdType: 'pvc',
+    multiIdSlots: [{ idType: 'bvn' }, { idType: 'nin' }],
+  };
+  const next = (supportingDocuments: ReturnType<typeof slipFor>, state: Parameters<typeof verifiedIdsFromState>[0] = lastIdOpen) =>
+    stepAfterCapture({ supportingDocuments }, verifiedIdsFromState(state, { country: 'NG' }));
+
+  it('asks for a document scoped to the ID picked last', () => {
+    expect(next(slipFor(PVC))).toBe('supporting-documents');
+    expect(
+      resolveSupportingDocuments(slipFor(PVC), verifiedIdsFromState(lastIdOpen, { country: 'NG' })),
+    ).toEqual([expect.objectContaining({ key: 'slip', required: true })]);
+  });
+
+  it('asks for a document scoped to an earlier ID', () => {
+    expect(next(slipFor(NIN))).toBe('supporting-documents');
+  });
+
+  it('leaves the step out when the document is scoped to an ID nobody picked', () => {
+    expect(next(slipFor(idComposite('NG', 'passport')))).toBe('submitted');
+  });
+
+  it('reads the same once the last ID is committed and the picked ID cleared', () => {
+    const committed = { selectedCountry: 'NG', selectedIdType: null, multiIdSlots: [...lastIdOpen.multiIdSlots, { idType: 'pvc' }] };
+    expect(verifiedIdsFromState(committed, { country: 'NG' })).toEqual([BVN, NIN, PVC]);
+    expect(next(slipFor(PVC), committed)).toBe('supporting-documents');
+  });
+
+  it('a single-ID attempt asks for a document scoped to its ID', () => {
+    expect(next(slipFor(PVC), { selectedCountry: 'NG', selectedIdType: 'pvc', multiIdSlots: [] })).toBe(
+      'supporting-documents',
+    );
   });
 });
 

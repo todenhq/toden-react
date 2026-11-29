@@ -32,7 +32,7 @@ export function useSessionProgress(
 
   // Derived here rather than in the effect body so the fingerprint is the effect's
   // actual dependency — the state object identity changes on every render.
-  const payload = sessionId && !state.sessionCancelled && !state.sessionDeclined ? progressFromState(state) : null;
+  const payload = sessionId && !state.sessionCancelled && !state.sessionDeclined && !state.sessionRepeat ? progressFromState(state) : null;
   const fingerprint = payload ? progressFingerprint(payload) : null;
 
   useEffect(() => {
@@ -100,7 +100,7 @@ export function urgentProgress(
   state: VerificationState,
   code: JourneyEventCode,
 ): { sessionId: string; payload: ReturnType<typeof progressFromState> } | null {
-  if (!state.sessionId || state.sessionCancelled || state.sessionDeclined) return null;
+  if (!state.sessionId || state.sessionCancelled || state.sessionDeclined || state.sessionRepeat) return null;
   const payload = progressFromState(state);
   if (payload.step === 'submitted') return null;
   if (code !== 'flow_closed' && isUntouchedProgress(payload, state.openingStep)) return null;

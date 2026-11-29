@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect, useCallback, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, RotateCcw } from '../components/icons';
 import { StepHeader } from '../components/StepHeader';
@@ -23,6 +23,7 @@ import { recordsLivenessAudio } from '../lib/liveness-audio';
 import { useImageCapture } from '../hooks/useImageCapture';
 import { useImageCompress } from '../hooks/useImageCompress';
 import { useLiveness } from '../hooks/useLiveness';
+import { LeaveQuestionOpenContext } from '../components/leave-question';
 import type { PlanRequest } from '../liveness/direction-plan';
 import { useLightLevel, type TrackedFace } from '../hooks/useLightLevel';
 import { prepareVoiceClips, primeSpeech } from '../liveness/speech';
@@ -159,6 +160,7 @@ export function LivenessStep() {
   }, [voiceAssetsUrl]);
 
   const livenessApi = config.api;
+  const leaveQuestionOpen = useContext(LeaveQuestionOpenContext);
   const requestDirectionPlan = useCallback(
     (plan: PlanRequest) => livenessApi.livenessDirections(plan),
     [livenessApi],
@@ -174,6 +176,8 @@ export function LivenessStep() {
     faceRef: trackedFaceRef,
     // Core picks the gestures of each attempt (liveness/direction-plan.ts).
     requestDirectionPlan: requestDirectionPlan,
+    // "Leave verification?" is up: nothing timed runs (liveness/question-pause.ts).
+    paused: leaveQuestionOpen,
   });
 
   const syncFaceWindow = useCallback(() => {

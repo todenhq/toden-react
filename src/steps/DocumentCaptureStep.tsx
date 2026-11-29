@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useRef, useCallback, useEffect, useMemo, useContext } from "react";
+import { LeaveQuestionOpenContext } from "../components/leave-question";
 import {
 	Upload,
 	RotateCcw,
@@ -23,6 +24,7 @@ import { useVerificationContext } from "../context/VerificationContext";
 import { useVerificationConfig } from "../context/VerificationConfigContext";
 import { stepAfterCapture } from "../lib/post-capture";
 import { multiIdPlan } from "../lib/multi-id";
+import { captureLegIdType, livenessRunsFor } from "../lib/liveness-step";
 import { useCamera } from "../hooks/useCamera";
 import { useSilentCapture } from "../hooks/useSilentCapture";
 import { DOCUMENT_FRAME_DELAY_MS } from "../lib/silent-capture";
@@ -101,6 +103,9 @@ import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { useText } from "../i18n";
 import { captureRejectedDetail, journeyUpload } from "../lib/journey";
 import { recordJourneyEvent } from "../lib/step-log";
+import { isBusinessFlow } from "../lib/business";
+import { countryOnIdStep } from "../lib/id-selection-layout";
+import type { VerificationStep } from "../types/config";
 
 // Scan phases:
 //   front         — camera open for front side
@@ -355,6 +360,9 @@ export function DocumentCaptureStep() {
 		videoRef: camera.videoRef,
 		active: cameraActive && camera.isReady && isFrontFacingStream(camera.stream),
 	});
+	// "Leave verification?" is up over the camera: the card stays found and
+	// judged, and no photo is taken until it is answered.
+	const leaveQuestionOpen = useContext(LeaveQuestionOpenContext);
 	const detection = useDocumentDetection({
 		videoRef: camera.videoRef,
 		canvasRef: detectionCanvasRef,
@@ -362,7 +370,7 @@ export function DocumentCaptureStep() {
 		// now, and a second photo must not be taken of the side just taken.
 		enabled: cameraActive && camera.isReady && !captureZoom,
 		// The photo waits for its recording; the card stays found and judged.
-		holdCapture: !recordedEnough,
+		holdCapture: !recordedEnough || leaveQuestionOpen,
 		faceRef,
 		uprightDocument: turned,
 		getVisibleRegion: (frame) => {
@@ -948,15 +956,9 @@ export function DocumentCaptureStep() {
 	// past the capture check, which uploads and checks nothing again.
 	const advance = useCallback(() => {
 		clearCaptureCheck();
-		// Skip liveness when the org has it disabled for this ID — go straight
-		// to the submission step.
-		const features =
-			state.selectedIdType ?
-				config.getIdTypeFeatures(config.country, state.selectedIdType)
-			:	null;
-		const skipLiveness =
-			config.enableSelfie === false ||
-			(features ? !features.livenessCheck : config.enableLiveness === false);
+		// Skip liveness when the org has it disabled for this ID: go straight
+		// on to the steps after the capture. Back reads the same rule.
+		const skipLiveness = !livenessRunsFor(config, captureLegIdType(state));
 		const afterRun = skipLiveness ? stepAfterCapture(config, verifiedIdsFromState(state, config)) : "liveness";
 		// Multi-ID: this slot is done — commit its evidence and move to the
 		// next slot's picker, or on to liveness after the last slot.
@@ -1113,6 +1115,23 @@ export function DocumentCaptureStep() {
 		setCaptureZoom(null);
 		detection.reset();
 		dispatch({ type: "SET_STEP", payload: "id-type" });
+	};
+
+	// A document from another country (the capture check's `country: false`):
+	// back to where the country is chosen, when the flow offers more than one.
+	// A business applicant's leg keeps its own country flow, so it is not offered there.
+	const changeCountryStep: VerificationStep | null =
+		!isBusinessFlow(config) && (config.countries?.length ?? 0) > 1
+			? countryOnIdStep(config) ? "id-type" : "country-select"
+			: null;
+	const handleChangeCountry = () => {
+		clearCaptureCheck();
+		camera.stop();
+		setCaptureZoom(null);
+		detection.reset();
+		dispatch({ type: "CLEAR_DOCUMENT_FRONT" });
+		dispatch({ type: "CLEAR_DOCUMENT_BACK" });
+		dispatch({ type: "SET_STEP", payload: changeCountryStep! });
 	};
 
 	// ---------------------------------------------------------------------------
@@ -1382,6 +1401,8 @@ export function DocumentCaptureStep() {
 							isBusy={isBusy}
 							onRetake={(side) => (side === "front" ? retakeFront() : retakeBack())}
 							onContinueAnyway={advance}
+							countryName={config.country ? regionCountryName(config.country) : ""}
+							onChangeCountry={changeCountryStep ? handleChangeCountry : undefined}
 						/>
 					: uploadError ?
 						<div className='space-y-3'>

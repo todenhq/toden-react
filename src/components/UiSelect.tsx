@@ -22,6 +22,8 @@ export interface UiSelectOption<T extends string> {
   label: string;
   /** Optional leading visual (e.g. a currency's flag). */
   icon?: React.ReactNode;
+  /** What the closed field shows instead of `icon`, when the list's is too big for the field (a bank's logo). */
+  selectedIcon?: React.ReactNode;
 }
 
 export interface UiSelectProps<T extends string> {
@@ -123,7 +125,7 @@ export function UiSelect<T extends string>({
           !selected && 'text-muted-foreground',
         )}
       >
-        {selected?.icon}
+        {selected?.selectedIcon ?? selected?.icon}
         <span className="flex-1 truncate">{selected?.label ?? placeholder}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
       </button>
@@ -157,7 +159,7 @@ export function UiSelect<T extends string>({
             )}
             {shown.map((o) => (
               <button
-                key={o.value}
+                key={`${o.value}:${o.label}`}
                 type="button"
                 role="option"
                 aria-selected={o.value === value}

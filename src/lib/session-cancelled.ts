@@ -15,6 +15,7 @@
 // declined twin (lib/session-declined.ts), import-free in the same way.
 
 import { sessionDeclinedFrom, isSessionDeclinedError, type SessionDeclined } from './session-declined';
+import { repeatRefusalFrom, type RepeatRefusal } from './repeat-refusal';
 
 /** The server's error token for a refused, cancelled session. */
 export const SESSION_CANCELLED_CODE = 'session_cancelled';
@@ -76,12 +77,18 @@ export function isCancelledStatus(status: string | null | undefined): boolean {
 export type SessionStartFailure =
   | { kind: 'cancelled'; message: string | null }
   | { kind: 'declined'; declined: SessionDeclined }
+  | { kind: 'repeat'; repeat: RepeatRefusal }
   | { kind: 'ignore' };
 
 export function classifySessionStartFailure(err: unknown): SessionStartFailure {
   if (isSessionCancelledError(err)) return { kind: 'cancelled', message: sessionCancelledMessage(err) };
   const declined = sessionDeclinedFrom(err);
-  return declined ? { kind: 'declined', declined } : { kind: 'ignore' };
+  if (declined) return { kind: 'declined', declined };
+  // Someone already verified (or still being checked) on this workflow, when it
+  // refuses repeats (lib/repeat-refusal.ts): the capture steps would only be
+  // refused at the end.
+  const repeat = repeatRefusalFrom(err);
+  return repeat ? { kind: 'repeat', repeat } : { kind: 'ignore' };
 }
 
 /**
@@ -100,7 +107,8 @@ export function progressSaveStopsFlow(err: unknown): boolean {
  */
 export type SessionEndAction =
   | { type: 'SET_SESSION_CANCELLED'; payload: { message: string | null } }
-  | { type: 'SET_SESSION_DECLINED'; payload: SessionDeclined };
+  | { type: 'SET_SESSION_DECLINED'; payload: SessionDeclined }
+  | { type: 'SET_SESSION_REPEAT'; payload: RepeatRefusal };
 
 export function sessionEndAction(
   err: unknown,
@@ -110,5 +118,7 @@ export function sessionEndAction(
     return { type: 'SET_SESSION_CANCELLED', payload: { message: sessionCancelledMessage(err) } };
   }
   const declined = sessionDeclinedFrom(err, channel);
-  return declined ? { type: 'SET_SESSION_DECLINED', payload: declined } : null;
+  if (declined) return { type: 'SET_SESSION_DECLINED', payload: declined };
+  const repeat = repeatRefusalFrom(err);
+  return repeat ? { type: 'SET_SESSION_REPEAT', payload: repeat } : null;
 }

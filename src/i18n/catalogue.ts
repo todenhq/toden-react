@@ -11,6 +11,7 @@ import { PROOF_OF_ADDRESS_TEXTS } from './groups/proofOfAddress';
 import { SUPPORTING_DOCUMENTS_TEXTS } from './groups/supportingDocuments';
 import { BUSINESS_TEXTS } from './groups/business';
 import { KEY_PEOPLE_TEXTS } from './groups/keyPeople';
+import { BANK_ACCOUNT_TEXTS } from './groups/bankAccount';
 import { QUESTIONNAIRE_TEXTS } from './groups/questionnaire';
 import { RESULT_TEXTS } from './groups/result';
 import { HANDOFF_TEXTS } from './groups/handoff';
@@ -35,6 +36,7 @@ export const TEXT_GROUPS: TextGroup[] = [
   SUPPORTING_DOCUMENTS_TEXTS,
   BUSINESS_TEXTS,
   KEY_PEOPLE_TEXTS,
+  BANK_ACCOUNT_TEXTS,
   QUESTIONNAIRE_TEXTS,
   RESULT_TEXTS,
   HANDOFF_TEXTS,

@@ -7,6 +7,7 @@ import { configScope, isScopedBusiness } from '../../lib/scope';
 import { isBusinessFlow } from '../../lib/business';
 import { defaultMapView } from '../../lib/map-tiles';
 import { addressBackStep, addressNextStep } from '../../lib/address-step-nav';
+import { backToStepAction } from '../../lib/capture-back';
 import { verifiedIdsFromState } from '../../lib/supporting-documents';
 import { deviceFixFields, uploadAddressPhoto } from '../address-helpers';
 import { addressFlowOptions, addressFlowSteps, addressVendorsStubbed, nextAddressStep, prevAddressStep } from './flow-steps';
@@ -142,13 +143,8 @@ export function useAddressFlow() {
       dispatch({ type: 'SET_STEP', payload: prev });
       return;
     }
-    const requiresCapture = state.selectedIdType
-      ? config.getIdTypeDefinition(state.selectedIdType)?.requiresDocumentCapture
-      : undefined;
-    dispatch({
-      type: 'SET_STEP',
-      payload: addressBackStep(config, requiresCapture, verifiedIdsFromState(state, config)),
-    });
+    const backTo = addressBackStep(config, state, verifiedIdsFromState(state, config));
+    dispatch(backToStepAction(backTo, config, state));
   };
 
   /** Commit: the one-shot attest fix (best-effort), then leave the flow. */

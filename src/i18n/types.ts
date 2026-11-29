@@ -42,6 +42,7 @@ export type TextStep =
   | 'address'
   | 'proofOfAddress'
   | 'supportingDocuments'
+  | 'bankAccount'
   | 'questionnaire'
   | 'keyPeople'
   | 'businessDocuments'

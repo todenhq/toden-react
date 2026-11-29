@@ -26,3 +26,15 @@ describe('bright screen during the selfie is wired', () => {
     expect(modal).toContain('showThemeToggle={forceLight ? false : showThemeToggle}');
   });
 });
+
+describe('the phone gate dims the page as the flow does', () => {
+  it('paints the configured overlay colour behind the gate, as the flow window does', () => {
+    // Without it the gate fell back to plain black at 60% while the flow used
+    // the workflow's overlay colour, so the page darkened, then lightened as
+    // "Continue on this device" swapped one window for the other.
+    const gate = read('components/DeviceHandoffGate.tsx');
+    expect(gate).toContain('resolveOverlayColor(config.appearance, isDarkTheme)');
+    expect(gate).toContain('overlayStyle={overlayColor ? { backgroundColor: overlayColor } : undefined}');
+    expect(read('components/VerificationModal.tsx')).toContain('resolveOverlayColor(config.appearance, isDarkTheme)');
+  });
+});

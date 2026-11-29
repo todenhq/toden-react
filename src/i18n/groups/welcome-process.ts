@@ -87,6 +87,12 @@ export const WELCOME_PROCESS_TEXTS: TextEntry[] = [
     default: "Upload a document showing your business's address",
   },
   { key: 'welcome.process.addressMap', label: 'Step: verify address', default: 'Verify your home address' },
+  { key: 'welcome.process.bankAccount', label: 'Step: bank account', default: 'Confirm your bank account' },
+  {
+    key: 'welcome.process.bankAccount.business',
+    label: 'Step: bank account (business)',
+    default: "Confirm the business's bank account",
+  },
   { key: 'welcome.process.questions', label: 'Step: questions', default: 'Answer a few short questions' },
   {
     key: 'welcome.process.questions.business',

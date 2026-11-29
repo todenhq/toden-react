@@ -130,7 +130,8 @@ export interface MultiIdPlan {
   minPassed: number;
   /** Which slot is being walked (clamped; equals count once every slot committed). */
   index: number;
-  /** The current slot is the final one. */
+  /** The current slot is the final one to commit: the last slot, or a slot
+   *  reopened by Go back whose later IDs are held, committed, behind it. */
   last: boolean;
   /** ID types committed so far, in order. */
   picked: string[];
@@ -141,7 +142,11 @@ export interface MultiIdPlan {
 /** The active plan, or null for ordinary flows. */
 export function multiIdPlan(
   config: MultiIdSourceConfig,
-  state: { multiIdSlotIndex: number; multiIdSlots: Array<{ idType: string }> },
+  state: {
+    multiIdSlotIndex: number;
+    multiIdSlots: Array<{ idType: string }>;
+    multiIdHeldSlots?: ReadonlyArray<{ idType: string }>;
+  },
   serverIdTypes: Array<{ country: string; idType: string }>,
 ): MultiIdPlan | null {
   const cfg = multiIdConfigFrom(config);
@@ -154,7 +159,7 @@ export function multiIdPlan(
     count: cfg.count,
     minPassed: cfg.minPassed,
     index,
-    last: index >= cfg.count - 1,
+    last: index + (state.multiIdHeldSlots?.length ?? 0) >= cfg.count - 1,
     picked,
     safeOptions: index < cfg.count ? multiIdSafeOptions(options, index, picked) : [],
   };
@@ -162,7 +167,7 @@ export function multiIdPlan(
 
 /** Which evidence step one slot's ID opens on. */
 export function multiIdEvidenceStep(
-  def: { requiresDocumentCapture: boolean } | null | undefined,
+  def: { requiresDocumentCapture?: boolean } | null | undefined,
 ): 'id-input' | 'document-capture' {
   return def && def.requiresDocumentCapture === false ? 'id-input' : 'document-capture';
 }

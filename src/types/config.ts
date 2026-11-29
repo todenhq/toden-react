@@ -116,6 +116,10 @@ export type VerificationStep =
   | 'address-collection'
   | 'address-entrance'
   | 'address-review'
+  // The bank account the person (or business) names, checked against the
+  // verified name (lib/bank-account.ts). After the address steps, before the
+  // questionnaire.
+  | 'bank-account'
   | 'questionnaire'
   | 'submitted';
 
@@ -1102,6 +1106,9 @@ export interface VerificationConfig<C extends AnyCountry = AnyCountry> {
    * delivered in `data.questionnaire` on verification webhooks.
    */
   questionnaire?: QuestionnaireConfig;
+
+  /** The bank account step (lib/bank-account.ts). Set by the workflow. */
+  bankAccount?: import('../lib/bank-account').WorkflowBankAccountConfig;
 
   /**
    * A reviewer sent this attempt back to redo specific steps.

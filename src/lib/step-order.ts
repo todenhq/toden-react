@@ -52,6 +52,8 @@ export interface StepOrderOptions {
     reused?: boolean;
   };
   hasQuestionnaire: boolean;
+  /** The bank account step (lib/bank-account.ts hasBankAccountStep). Absent = no step. */
+  hasBankAccount?: boolean;
   /**
    * A reviewer sent this back to redo specific steps.
    *
@@ -178,7 +180,7 @@ function fullStepOrder(o: StepOrderOptions): VerificationStep[] {
       ...contactSteps(o),
       // The premises address is one unit in the business section; here it
       // expands into its own steps, as on a person's flow.
-      ...businessSectionSteps(o.business, o.hasQuestionnaire, o.hasAddressCollection).flatMap((s) =>
+      ...businessSectionSteps(o.business, o.hasQuestionnaire, o.hasAddressCollection, o.hasBankAccount === true).flatMap((s) =>
         s === 'address-collection' ? addressSteps(o) : [s],
       ),
     ];
@@ -196,6 +198,8 @@ function fullStepOrder(o: StepOrderOptions): VerificationStep[] {
   if (o.hasSupportingDocuments) middle.push('supporting-documents');
   if (o.hasPoa) middle.push('proof-of-address');
   if (o.hasAddressCollection) middle.push(...addressSteps(o));
+  // Where the person is paid, once everything about who they are is captured.
+  if (o.hasBankAccount) middle.push('bank-account');
   if (o.hasQuestionnaire) middle.push('questionnaire');
   return [
     ...openingSteps(o),

@@ -1,5 +1,37 @@
 # Changelog
 
+## 4.6.0
+
+No breaking API changes. Two things to check in your integration:
+
+- `VerificationErrorCode` gains `already_verified` and `verification_pending`, and `VerificationStep` gains `'bank-account'`: check exhaustive `switch` statements on `error.code` and in `onStepChange`.
+- Closing mid-flow now asks "Leave verification?" first. The X, Escape and a click on the overlay no longer close the flow by themselves past the consent screen: `onClose` fires when the person picks Leave, and fires once per close.
+
+**Deploy note for Toden:** this needs the Toden server release that refuses repeat verifications (toden-core #774). Against an older server nothing changes. The bank account step appears only when the server serves the workflow's bank account step, which it does only while bank account verification is on for the organisation. A refused photo names its ID on a multi-ID flow only with a server that sends it; against an older server Go back reopens the last ID, as before.
+
+### Added
+
+- **An end screen for someone already verified.** A workflow can refuse a repeat for a person already verified on it, and does by default in Live. When the server refuses the start, `<Verification />` now opens on "You're already verified" (or "We're still checking your details" while the earlier verification is being checked) with one Close button, instead of walking the person through every step only to be refused at the end. A refusal at submission ends on the same screen. `onError` fires once with the new code `already_verified` or `verification_pending`, and `error.details.verificationId` names the verification that already exists, so your app can show its own state. The screen is drawn like the success screen: a badge, the heading, a short description in the SDK's own words, and one Close button at the bottom. While the earlier verification is still being checked, the badge shows an ID card with a slowly turning arc (still when reduced motion is on), and a short track shows where it is: details received, being checked, then the result. The server's own sentence is not repeated on the screen; it reaches your app as the `onError` message.
+
+- **A document from another country is stopped at the scan step.** The capture check now also reads the document's machine-readable zone. When it names a different issuing country from the one selected (a Nigerian passport while South Africa is selected), the review screen says so, with the selected country's name, and offers Change country (where the flow offers more than one) and a retake. There is no continuing past it, because the verification would decline it. The text keys are `uploadDocument.check.wrongCountry` and `uploadDocument.check.changeCountry`.
+
+- **A bank account step.** When the workflow has the bank account step, the flow asks for the account the person, or the business, is paid into, and the server checks with the bank that the account is held in the verified name (on a business flow, the registered name). It covers Nigeria, Kenya and South Africa. On a person's flow it comes after the identity and address steps and before the questionnaire; on a business flow it comes in the business section, after the company documents; on a multi-ID flow it comes once, after the last ID and the selfie, and the account goes with the one submission. The step opens on "Country of the bank account", offering the workflow's countries (all three by default) and starting on the ID's or registry's country when it is one of them; with one country offered it is shown, not picked. The bank is picked from a searchable list showing each bank's logo in a ring of its own colour, or a bank icon where there is none. The fields under it come from the server for that country and holder: the account number everywhere, and in South Africa also the account type and the holder's ID number (a person) or company registration number (a business). That number is not asked when the person's South African national ID, or a South African registry, already gives it. Each field is checked before the person can continue ("Enter the account number."), spaces and dashes are removed before sending, and changing the country clears the bank and every field. An optional step offers Skip for now. A refusal about the account at submission brings the person back to this step. In Sandbox the real bank lists are shown, and the account number's last four digits choose the answer: 0000 matches, 1111 is a close match, 2222 is someone else's, 3333 does not exist and 9999 cannot be checked. The consent screen lists the step as "Confirm your bank account" ("Confirm the business's bank account" on a business flow), and `onStepChange` reports it as `'bank-account'`. The step's words are the SDK's own and cannot be reworded in the workflow editor.
+
+- **"Leave verification?" before closing mid-flow.** The header X, a full-screen camera's own X, Escape and a click on the overlay now ask first: a bottom sheet on a phone, a dialog centred in the window on a desktop. Keep going is the default and holds the focus, Escape and a click outside the question mean Keep going too, and nothing under the question changes (the photo camera keeps running behind it). Leave closes the flow as the X used to, and `onClose` fires once. The line under the question says the person's progress is saved and they can come back to finish, or, when no session started, that it will not be saved. It does not ask on the consent screen, once submitted, on a screen that ends the flow, or with `disableClose`. While the question is up over the selfie check, the check waits: its timer stops and no frame is judged, so stopping to read the question can no longer end in "Time's up" or count against `maxLivenessAttempts`. Keep going restarts the current challenge with its full time, and Leave records no failed attempt. Over the document camera, auto-capture holds until the question is answered. The words are the SDK's own and cannot be reworded in the workflow editor.
+
+### Fixed
+
+- **Opening the flow again on the same page asks the server again.** The page kept the first run's session start for as long as it was open, so reopening the flow after a submission reused a session already submitted. The server never got to say the person was already verified, and on a computer "continue on your phone" failed with "Couldn't create the link". Every open now starts afresh; an attempt still in progress is resumed by the server, so nothing is duplicated.
+- **On a computer, a refused repeat opens its own screen.** "Continue on your phone" gave way to an error when the server refused the start. It now closes and the flow opens on "You're already verified" or "We're still checking your details".
+- **`onClose` fires once per close.** A second click on the X while the window was animating out reported the same close again. It now fires once per opening of the flow, whichever way it closes.
+- **The desktop window has a close button and rounded corners.** On a wide screen the window had no X (only Escape and a click outside), and its corners were square whatever `appearance.borderRadius` said. The X now shows on every screen size, last in the header, and the corners follow `appearance.borderRadius` again, on the "Continue on your phone" window too.
+- **"Continue on your phone" dims the page in the workflow's overlay colour.** It used plain black at 60% while the flow used `appearance.overlayColor`, so the page changed shade when the flow took over.
+- **A submission tries the session once more.** The session starts when the flow opens, and the flow carries on if that fails, so a submission could go out without one: a business application that verifies its applicant was then refused at the last step with words about a session the person never saw. The submission now tries to start the session once more, and where the flow cannot go on without one it says "We could not start your verification. Check your connection and try again." before anything is sent, reported as `network_error`.
+- **Picking a different ID drops the last one's evidence.** The earlier ID's photos, recordings and typed number stayed in the capture, so a number-only ID picked in place of a photographed one was submitted with that photo, and a document ID picked after a number-only one carried its number. Picking a different ID now clears them and keeps the selfie, Proof of Address and entrance photo; picking the same ID again keeps what it captured.
+- **On a multi-ID flow, a refused photo names its ID and Go back reopens it.** Go back after a refused document photo reopens that ID on its camera with the refused side cleared. The IDs before it stay as they were and the ones after it are kept, so Continue returns to the step after the IDs with every ID in order. A refusal that names no ID reopens the last ID.
+- **Back on a multi-ID flow never lands on a skipped selfie or an empty capture.** With the selfie switched off for the last ID, Back from the steps after the IDs (bank account, Proof of Address, supporting documents, address, questionnaire) opened a selfie that never ran; with no selfie, Back opened an empty capture screen. Back now steps into the last ID with what it captured.
+- **A supporting document asked for because of the last ID is no longer skipped.** On a multi-ID flow the step after the last ID was worked out without that ID, so a supporting document required only by its type was skipped.
+
 ## 4.5.0
 
 No breaking changes.
@@ -458,7 +490,7 @@ Such a flow declares its offering inside `countries[]`, where a country pinning
 nothing already means "every granted ID for that country", and leaves the
 top-level list unset. The merge read that unset value as "the flow did not
 define it" and kept the prop, which the config context then falls back to for any
-country pinning none of its own — so a hardcoded `['bvn','nin','passport']`
+country pinning none of its own, so a hardcoded `['bvn','nin','passport']`
 reduced a 58-country flow to three Nigerian types, on every country. The prop is
 now dropped at the merge, so a flow that sets its OWN top-level list still wins
 and single-country flows are unchanged.
@@ -474,7 +506,7 @@ name collision in this set found by comparing path data rather than names.
 ### Dark mode: the card surface is not the border's colour
 
 `--secondary` and `--border` were both `#302D53` in dark, so anything bordered
-ON a card drew its edge in the card's own colour and vanished — the
+ON a card drew its edge in the card's own colour and vanished: the
 supporting-documents dropzone lost its dashed outline and the divider above it
 disappeared. The card now takes `#0F0C2E`, the surface the React Native and
 Flutter SDKs already use against that same border, so the three agree.
@@ -483,7 +515,7 @@ Flutter SDKs already use against that same border, so the three agree.
 
 Hugeicons' `MoveLeft` is a move affordance (an arrow trailing a dot) and its
 longest true left arrow spans 13.5 of the 24-unit viewBox against Lucide's 20,
-so the glyph is drawn locally in `components/icons/glyphs.ts` — the one
+so the glyph is drawn locally in `components/icons/glyphs.ts`: the one
 deliberate exception to drawing everything from the set.
 
 ### The fullscreen toggle draws a real expand icon
@@ -514,8 +546,8 @@ Nothing in the public API changes and an existing integration needs no code edit
 
 ### Supporting documents
 
-A new step collects the artefacts an organisation holds **on file** — a NIN slip,
-a signed mandate, a bank letter — as opposed to the identity evidence the
+A new step collects the artefacts an organisation holds **on file** (a NIN slip,
+a signed mandate, a bank letter), as opposed to the identity evidence the
 verification is decided on. It sits after the identity checks and before proof of
 address, because the documents are resolved against the ID the person actually
 verified with.
@@ -573,7 +605,7 @@ else changes: the same check runs, against the same enrolment reference, and
 returns the same verdict.
 
 **Why it went rather than being deprecated.** A second component meant two code
-paths for one behaviour, and that is how the two drift — a fix or a copy change
+paths for one behaviour, and that is how the two drift: a fix or a copy change
 lands in one and not the other. Keeping a deprecated shim would have preserved
 exactly the duplication the change exists to remove. Nobody had integrated the
 component, so an outright removal costs less than a shim nobody needs.

@@ -28,6 +28,7 @@ import {
   stillFile,
 } from '../lib/photo-mode';
 import { cn } from '../lib/utils';
+import { fromAlertDialog } from '../lib/leave-confirm';
 import { VerificationError } from '../types/verification';
 
 // ─── "Take a photo" inside the SDK ──────────────────────────────────────────
@@ -95,7 +96,11 @@ export function PhotoCamera(p: PhotoCameraProps) {
   const backRef = useRef(back);
   backRef.current = back;
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => void handlePhotoCameraKey(event, () => backRef.current());
+    const onKey = (event: KeyboardEvent) => {
+      // Escape in "Leave verification?" over the camera is that question's.
+      if (fromAlertDialog(event)) return;
+      handlePhotoCameraKey(event, () => backRef.current());
+    };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);

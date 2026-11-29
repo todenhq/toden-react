@@ -1,3 +1,5 @@
+import { isBankAccountCountry, PREVIEW_BANKS, type BankAccountHolder } from '../lib/bank-account';
+import { previewBankAccountFields } from './preview-bank-fields';
 import type { VerificationApi, VerificationStatusResponse, VerifyResponse } from './api';
 import { testRegistrationNumber } from '../lib/test-registration-numbers';
 
@@ -69,6 +71,20 @@ export function withPreviewMocks(api: VerificationApi): VerificationApi {
     // worth previewing.
     async businessRegions() {
       return { regions: [] };
+    },
+    // A read like the config: the server's real list (every bank, with the
+    // fields its country needs) when it answers. Where it cannot (the public
+    // playground, the feature off for the organisation), a few real banks the
+    // preview carries, with the same fields, so the screen never shows empty.
+    async bankAccountBanks(country: string, holder: BankAccountHolder = 'person') {
+      try {
+        const served = await api.bankAccountBanks(country, holder);
+        if (served.banks?.length) return { ...served, fields: served.fields?.length ? served.fields : previewBankAccountFields(country, holder) };
+      } catch {
+        /* falls back below */
+      }
+      const banks = isBankAccountCountry(country) ? [...PREVIEW_BANKS[country]] : [];
+      return { country, banks, fields: previewBankAccountFields(country, holder) };
     },
     async businessSearch(params?: { country?: string }) {
       await delay(300);

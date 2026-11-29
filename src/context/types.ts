@@ -253,6 +253,12 @@ export interface VerificationState {
    */
   sessionDeclined: import('../lib/session-declined').SessionDeclined | null;
   /**
+   * Set when the server refused this run as a REPEAT: the person is already
+   * verified, or still being checked, on this workflow (lib/repeat-refusal.ts).
+   * Terminal like `sessionDeclined`: the modal swaps to its own screen.
+   */
+  sessionRepeat: import('../lib/repeat-refusal').RepeatRefusal | null;
+  /**
    * A KYB application whose business half already committed, resumed before
    * the applicant's own verification went through (lib/resumed-application.ts).
    * The submitting screen replays the business submission under its original
@@ -294,6 +300,15 @@ export interface VerificationState {
     documentFrontVideoBlob?: Blob | null;
     documentBackVideoBlob?: Blob | null;
   }>;
+  /**
+   * Multi-ID: the IDs committed AFTER the one reopened by Go back from a
+   * refused photo (REOPEN_MULTI_ID_SLOT), in order. They stay committed while
+   * the reopened ID is retaken, and its commit puts them back behind it, so
+   * the run returns to the step after the IDs with every ID in place. Dropped
+   * if the reopened ID is changed or the applicant steps back past it: a
+   * different pick can change what the later IDs may be. In memory only.
+   */
+  multiIdHeldSlots: VerificationState['multiIdSlots'];
 
   // Step 3 – Document capture (base64 previews for display only)
   documentFrontImage: string | null;
@@ -360,6 +375,10 @@ export interface VerificationState {
 
   // Step 4b — extra-info questionnaire answers, keyed by question key
   questionnaireAnswers: Record<string, QuestionnaireAnswerValue>;
+
+  // The bank account step's entry (lib/bank-account.ts); null until named, or
+  // when an optional step was skipped. Never saved with session progress.
+  bankAccount: import('../lib/bank-account').BankAccountEntry | null;
 
   // Step 4c — proof of address (mediaId lives in mediaIds.proofOfAddress)
   poaDocumentType: PoaDocumentType | null;
@@ -475,6 +494,7 @@ export type VerificationAction =
   | { type: 'SET_SESSION_ID'; payload: string }
   | { type: 'SET_SESSION_CANCELLED'; payload: { message: string | null } }
   | { type: 'SET_SESSION_DECLINED'; payload: import('../lib/session-declined').SessionDeclined }
+  | { type: 'SET_SESSION_REPEAT'; payload: import('../lib/repeat-refusal').RepeatRefusal }
   | { type: 'SET_RESUMED_APPLICATION'; payload: import('../lib/resumed-application').ResumedApplication | null }
   | {
       type: 'RESTORE_PROGRESS';
@@ -496,6 +516,14 @@ export type VerificationAction =
   // Multi-ID: step BACK into the last committed slot — pops it and restores its
   // evidence, so the applicant can change an ID they already did.
   | { type: 'UNCOMMIT_MULTI_ID_SLOT'; payload: { step: VerificationStep } }
+  // Multi-ID: Go back after a refusal that named one ID's photo. That ID is
+  // pulled back into the capture with `side` cleared (null: both kept), the
+  // IDs before it stay committed and the ones after it are held
+  // (multiIdHeldSlots) until it is committed again.
+  | {
+      type: 'REOPEN_MULTI_ID_SLOT';
+      payload: { index: number; side: 'front' | 'back' | null; step: VerificationStep };
+    }
   | { type: 'SET_ID_NUMBER'; payload: string }
   | { type: 'SET_USER_DATA'; payload: Partial<VerificationUserData> }
   // Business (KYB) details
@@ -533,6 +561,8 @@ export type VerificationAction =
   | { type: 'CLEAR_CONTACT_PROOFS'; payload: { channels: Array<'email' | 'phone'> } }
   // Questionnaire
   | { type: 'SET_QUESTIONNAIRE_ANSWER'; payload: { key: string; value: QuestionnaireAnswerValue | undefined } }
+  // Bank account step
+  | { type: 'SET_BANK_ACCOUNT'; payload: import('../lib/bank-account').BankAccountEntry | null }
   // Proof of Address
   | { type: 'SET_POA_DOCUMENT'; payload: { documentType?: PoaDocumentType | null; fileName: string } }
   | { type: 'SET_POA_COUNTRY'; payload: string }

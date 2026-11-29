@@ -10,6 +10,7 @@ import { VerificationApiError } from '../services/api';
 import { VerificationError, type VerificationErrorCode } from '../types/verification';
 import { isSessionCancelledError, sessionCancelledMessage } from './session-cancelled';
 import { sessionDeclinedFrom, sessionDeclinedKeys } from './session-declined';
+import { repeatRefusalFrom, repeatRefusalKeys } from './repeat-refusal';
 import { BUSINESS_DOCUMENT_LABELS } from './business-application';
 import type { BusinessDocumentKey } from '../types/business';
 import { defaultText } from '../i18n/translate';
@@ -66,6 +67,9 @@ const CODED_ERRORS: Record<string, { code: VerificationErrorCode; key: string }>
   registration_name_required: { code: 'unknown', key: 'general.error.registrationNameRequired' },
   only_test_ids_allowed: { code: 'unknown', key: 'general.error.onlyTestIdsAllowed' },
   pricing_not_configured: { code: 'unknown', key: 'general.error.pricingNotConfigured' },
+  // No session would start and this flow cannot submit without one
+  // (lib/submit-session.ts). Raised here, never by the server.
+  session_unavailable: { code: 'network_error', key: 'general.error.sessionUnavailable' },
 };
 
 /**
@@ -86,6 +90,16 @@ export function mapToVerificationError(err: unknown, context: ErrorContext, t: T
     const declined = sessionDeclinedFrom(err);
     if (declined) {
       return new VerificationError('session_declined', declined.message ?? t(sessionDeclinedKeys(declined).description));
+    }
+    // A refused repeat is final for this run too, and names the existing
+    // verification (lib/repeat-refusal.ts).
+    const repeat = repeatRefusalFrom(err);
+    if (repeat) {
+      return new VerificationError(
+        repeat.code,
+        repeat.message ?? t(repeatRefusalKeys(repeat.code).description),
+        repeat.verificationId ? { verificationId: repeat.verificationId } : undefined,
+      );
     }
     // 422 missing_documents carries the missing doc keys — name them so the
     // user knows exactly which required business documents to go back for.

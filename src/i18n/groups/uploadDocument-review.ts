@@ -62,6 +62,14 @@ export const UPLOAD_DOCUMENT_REVIEW_ENTRIES: TextEntry[] = [
   // The capture check: a photo the verification could not read.
   { key: 'uploadDocument.check.title', label: 'Check: title', default: 'Check your photos' },
   {
+    key: 'uploadDocument.check.wrongCountry',
+    label: 'Check: document from another country',
+    default: "This document isn't from {country}. Use a document issued in {country}, or change the country you picked.",
+    multiline: true,
+    placeholders: ['country'],
+  },
+  { key: 'uploadDocument.check.changeCountry', label: 'Check: change country button', default: 'Change country' },
+  {
     key: 'uploadDocument.check.notComplete',
     label: 'Check: document cut off',
     default:

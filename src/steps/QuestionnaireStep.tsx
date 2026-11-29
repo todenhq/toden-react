@@ -10,6 +10,9 @@ import { hasSupportingDocumentsStep, verifiedIdsFromState } from '../lib/support
 import { isBusinessFlow } from '../lib/business';
 import { configScope, isScopedBusiness } from '../lib/scope';
 import { lastContactStep } from '../lib/contact-steps';
+import { backToStepAction } from '../lib/capture-back';
+import { captureLegBackStep } from '../lib/liveness-step';
+import { hasBankAccountStep } from '../lib/bank-account';
 import { businessKey } from '../i18n/business-variants';
 import { nextBusinessStep, prevBusinessStep } from '../lib/business-application';
 import { QuestionField } from './QuestionnaireFields';
@@ -54,21 +57,21 @@ export function QuestionnaireStep() {
       dispatch({ type: 'SET_STEP', payload: lastContactStep(config) });
       return;
     }
+    // The bank account step sits right before the questionnaire when offered.
+    if (hasBankAccountStep(config)) {
+      dispatch({ type: 'SET_STEP', payload: 'bank-account' });
+      return;
+    }
     // Individual capture leg: the address step when it ran, else Proof of
-    // Address, else liveness, else capture.
+    // Address, else the selfie when it ran for the last ID, else capture.
     const backTo = hasAddressCollectionStep(config.addressCollection)
       ? addressReturnStep(config)
       : hasSupportingDocumentsStep(config.supportingDocuments, verifiedIdsFromState(state, config))
       ? 'supporting-documents'
       : hasProofOfAddressStep(config.proofOfAddress)
       ? 'proof-of-address'
-      : config.enableSelfie !== false
-        ? 'liveness'
-        : state.selectedIdType &&
-            config.getIdTypeDefinition(state.selectedIdType)?.requiresDocumentCapture === false
-          ? 'id-input'
-          : 'document-capture';
-    dispatch({ type: 'SET_STEP', payload: backTo });
+      : captureLegBackStep(config, state);
+    dispatch(backToStepAction(backTo, config, state));
   };
 
   const handleContinue = () => {

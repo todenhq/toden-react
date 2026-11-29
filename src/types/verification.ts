@@ -63,12 +63,20 @@ export type VerificationErrorCode =
   // The server declined this verification session (a one-time code ran out of
   // attempts on a step set to decline). Final: retrying cannot succeed.
   | 'session_declined'
+  // The workflow refuses a repeat and this person is already approved on it.
+  // `details.verificationId` names the approved verification.
+  | 'already_verified'
+  // The workflow refuses a repeat and this person's verification on it is
+  // still being checked. `details.verificationId` names it.
+  | 'verification_pending'
   | 'unknown';
 
 export interface VerificationErrorDetails {
   required?: number;
   balance?: number;
   currency?: string;
+  /** With `already_verified` / `verification_pending`: the verification that already exists. */
+  verificationId?: string;
 }
 
 /**

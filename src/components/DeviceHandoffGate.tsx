@@ -28,7 +28,7 @@ import { themeRootOrDocument, useThemeRoot } from '../lib/sdk-frame-context';
 import { useDeviceHandoff } from '../hooks/useDeviceHandoff';
 import { HANDOFF_TOKEN_PREFIX } from '../hosted/token';
 import { hasNoWebcam } from '../lib/device';
-import { buildThemeVars } from '../lib/theme';
+import { buildThemeVars, resolveOverlayColor } from '../lib/theme';
 import { applyConfiguredTheme } from '../lib/apply-theme';
 import { useIsDark } from '../lib/use-is-dark';
 import { useBrandFonts } from '../lib/use-brand-fonts';
@@ -133,6 +133,10 @@ export default function DeviceHandoffGate({
   const submittedRef = useRef(false);
   const isDarkTheme = useIsDark();
   const themeVars = buildThemeVars(config.appearance, isDarkTheme);
+  // The same backdrop as the flow's window (VerificationModal): the gate gives
+  // way to it on "Continue on this device", so a configured overlay colour
+  // must not change under the person's eyes.
+  const overlayColor = resolveOverlayColor(config.appearance, isDarkTheme);
   useBrandFonts(config.appearance);
 
   // Apply the configured initial theme ('system' follows the device),
@@ -234,6 +238,7 @@ export default function DeviceHandoffGate({
       <DialogContent
         className="verification-root"
         style={themeVars}
+        overlayStyle={overlayColor ? { backgroundColor: overlayColor } : undefined}
         onPointerDownOutside={(e) => { if (dismissBlocked) e.preventDefault(); }}
         onEscapeKeyDown={(e) => { if (dismissBlocked) e.preventDefault(); }}
       >

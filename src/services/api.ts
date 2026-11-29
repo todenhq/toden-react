@@ -227,6 +227,12 @@ export interface VerifyRequest {
   /** Extra-info questionnaire answers, validated server-side against the published definition. */
   questionnaire?: Record<string, string | number | boolean | string[]>;
   /**
+   * The bank account step's account (lib/bank-account.ts): in the ID's (or the
+   * registry's) country, at a bank from GET /bank-account/banks. Sent only when
+   * the flow asked and the person named one.
+   */
+  bankAccount?: import('../lib/bank-account').BankAccountPayload;
+  /**
    * Contact-verification proof tokens (minted by `POST /contact/check`).
    * Single-use; the server validates + claims them onto the verification —
    * an invalid/expired proof is dropped, a workflow-required missing one 422s.
@@ -730,6 +736,8 @@ export interface HandoffSessionSnapshot {
   };
   /** Extra-info questionnaire definition (compliance declarations). */
   questionnaire?: { title?: string; description?: string; fields: unknown[] };
+  /** The workflow's bank account step (lib/bank-account.ts). */
+  bankAccount?: import('../lib/bank-account').WorkflowBankAccountConfig;
   /** Proof of Address step configuration. */
   proofOfAddress?: { enabled?: boolean; documentTypes?: string[]; maxAgeDays?: number };
   /** Supporting documents held on file (per-document ID scoping). */
@@ -1033,6 +1041,14 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
       device?: Record<string, unknown>;
     }): Promise<StartSessionResponse> {
       return request('/session/start', { method: 'POST', body: JSON.stringify(input) });
+    },
+
+    /** The banks the bank account step offers in a country, with the code to send, and the fields that country needs from this holder. */
+    async bankAccountBanks(
+      country: string,
+      holder: import('../lib/bank-account').BankAccountHolder = 'person',
+    ): Promise<{ country: string; banks: Array<import('../lib/bank-account').Bank>; fields?: import('../lib/bank-account').BankAccountField[] }> {
+      return request(`/bank-account/banks?country=${encodeURIComponent(country)}&holder=${holder}`);
     },
 
     /** Registry regions for a country. Empty when it has a single register. */

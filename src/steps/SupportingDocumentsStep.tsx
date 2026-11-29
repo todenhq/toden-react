@@ -12,6 +12,7 @@ import { isPdfMime, uploadSizeError } from '../lib/upload-limits';
 import { resolveSupportingDocuments, verifiedIdsFromState } from '../lib/supporting-documents';
 import { stepAfterSupportingDocuments } from '../lib/post-capture';
 import { stepBeforeSupportingDocuments } from '../lib/supporting-documents-nav';
+import { backToStepAction } from '../lib/capture-back';
 import { useText } from '../i18n';
 import { VerificationApiError } from '../services/api';
 import { hasSignature, type SignatureDrawing } from '../lib/signature';
@@ -48,8 +49,7 @@ export function SupportingDocumentsStep() {
     verifiedIdsFromState(state, config),
   );
 
-  const goBack = () =>
-    dispatch({ type: 'SET_STEP', payload: stepBeforeSupportingDocuments(config, state) });
+  const goBack = () => dispatch(backToStepAction(stepBeforeSupportingDocuments(config, state), config, state));
   const goNext = () => {
     const next = stepAfterSupportingDocuments(config);
     dispatch(next === 'submitted' ? { type: 'SUBMIT_VERIFICATION' } : { type: 'SET_STEP', payload: next });

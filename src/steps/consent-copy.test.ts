@@ -81,3 +81,15 @@ describe('the consent steps run in the flow’s order', () => {
     expect(labels).toEqual(['Scan your ID document', 'Check that your ID is genuine', 'Take a selfie for facial verification']);
   });
 });
+
+describe('bank account step', () => {
+  it('lists the bank account where the workflow asks for one, and not otherwise', () => {
+    const labels = (config: object, isBusiness = false) =>
+      consentProcessSteps(config as VerificationConfigValue, { isBusiness, scope: null }).map((s) => s.label);
+    expect(labels({ bankAccount: { enabled: true } })).toContain('Confirm your bank account');
+    expect(labels({ bankAccount: { enabled: true } }, true)).toContain("Confirm the business's bank account");
+    expect(labels({ bankAccount: { enabled: false } })).not.toContain('Confirm your bank account');
+    // A multi-ID flow asks for it once too.
+    expect(labels({ bankAccount: { enabled: true }, multiId: { count: 2 } })).toContain('Confirm your bank account');
+  });
+});

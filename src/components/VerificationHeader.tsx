@@ -139,18 +139,6 @@ export function VerificationHeader({
         <div className="flex shrink-0 items-center gap-1">
           {showThemeToggle !== false && <ThemeToggle />}
 
-          {/* Mobile close button — hidden on submitted step or when close is disabled */}
-          {!dismissBlocked && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex xl:hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-
           {/* Expand / collapse toggle — desktop only; hidden when the flow is
               forced fullscreen */}
           {fullScreen !== true && (
@@ -161,6 +149,21 @@ export function VerificationHeader({
               aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
             >
               {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+          )}
+
+          {/* Close, on every screen size and last in the row, as on the phone
+              gate. Desktop used to offer only Escape and a click outside, which
+              nobody finds. Hidden on the submitted step or when close is
+              disabled. */}
+          {!dismissBlocked && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>

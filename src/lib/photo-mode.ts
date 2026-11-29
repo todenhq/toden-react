@@ -48,7 +48,9 @@ export function photoHint(instruction: string | null | undefined): string | null
 /**
  * The camera's two ways out. Back closes only the camera and returns to the
  * step; close is the flow's own close (what the modal header's X calls),
- * null when the flow cannot be closed, so no X is drawn.
+ * null when the flow cannot be closed, so no X is drawn. Close leaves the
+ * camera up: the flow first asks "Leave verification?", and Keep going must
+ * return to the camera as it was. Leave unmounts it with the flow.
  */
 export function photoCameraExits(p: {
   /** Hide the camera; the step underneath is unchanged. */
@@ -59,12 +61,7 @@ export function photoCameraExits(p: {
   const { dismiss, flowClose } = p;
   return {
     back: dismiss,
-    close: flowClose
-      ? () => {
-          dismiss();
-          flowClose();
-        }
-      : null,
+    close: flowClose ? () => flowClose() : null,
   };
 }
 

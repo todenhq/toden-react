@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultText } from '../i18n/translate';
 import {
   CAPTURE_CHECK_CONTINUE_ANYWAY,
   CAPTURE_CHECK_TITLE,
@@ -6,7 +7,7 @@ import {
   captureProblemMessage,
   captureProblemMessages,
   captureProblemSides,
-  captureRetakeLabel, canContinueAnyway } from './document-capture-check';
+  captureRetakeLabel, canContinueAnyway, hasWrongCountry, type DocumentCaptureCheckResult } from './document-capture-check';
 
 describe('captureCheckProblems', () => {
   it('asks only about what a detector looked for and did not find', () => {
@@ -105,5 +106,35 @@ describe('canContinueAnyway', () => {
     expect(canContinueAnyway([{ side: 'front', kind: 'no_face' }])).toBe(true);
     expect(canContinueAnyway([{ side: 'back', kind: 'no_barcode' }])).toBe(true);
     expect(canContinueAnyway([])).toBe(true);
+  });
+});
+
+// A document from another country (2026-11-27): the capture check's `country`
+// answer, from the document's machine-readable zone.
+describe('a document from another country', () => {
+  const result = (over: Partial<DocumentCaptureCheckResult>): DocumentCaptureCheckResult => ({
+    side: 'front', face: null, barcode: null, complete: null, ...over,
+  });
+
+  it('comes first, before a cut-off document, whichever side said so', () => {
+    const problems = captureCheckProblems([result({ complete: false }), result({ side: 'back', country: false })]);
+    expect(problems[0]).toEqual({ side: 'back', kind: 'wrong_country' });
+    expect(problems.map((p) => p.kind)).toContain('not_complete');
+  });
+
+  it('blocks: there is no continuing past it', () => {
+    expect(canContinueAnyway(captureCheckProblems([result({ country: false })]))).toBe(false);
+    expect(hasWrongCountry(captureCheckProblems([result({ country: false })]))).toBe(true);
+  });
+
+  it('never acts on true, null or an older server that does not say', () => {
+    expect(captureCheckProblems([result({ country: true }), result({ side: 'back', country: null })])).toEqual([]);
+    expect(captureCheckProblems([result({})])).toEqual([]);
+  });
+
+  it('names the selected country, with no em dash', () => {
+    const message = captureProblemMessage('wrong_country', defaultText, 'South Africa');
+    expect(message).toBe("This document isn't from South Africa. Use a document issued in South Africa, or change the country you picked.");
+    expect(message).not.toContain('—');
   });
 });

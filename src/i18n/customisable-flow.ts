@@ -96,6 +96,10 @@ export const FLOW_TEXTS: Record<string, TextAvailability> = {
     { ...ADDRESS, subject: 'business' },
   ),
 
+  // The bank account step's texts are catalogue keys but not listed here:
+  // the list stays at its 300 cap (user decision 2026-11-29), so the bank
+  // step keeps the SDK's wording.
+
   ...all(
     [
       'business.details.title',

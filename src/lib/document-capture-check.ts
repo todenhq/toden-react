@@ -25,9 +25,14 @@ export interface DocumentCaptureCheckResult {
   barcode: boolean | null;
   /** All four corners inside the photo. Absent from servers that do not check it. */
   complete?: boolean | null;
+  /**
+   * Issued by the selected country: false when the document's machine-readable
+   * zone names another one. The server never says which. Absent from older servers.
+   */
+  country?: boolean | null;
 }
 
-export type CaptureProblemKind = 'not_complete' | 'no_face' | 'no_barcode';
+export type CaptureProblemKind = 'wrong_country' | 'not_complete' | 'no_face' | 'no_barcode';
 
 export interface CaptureProblem {
   side: CaptureSide;
@@ -39,6 +44,7 @@ export const CAPTURE_CHECK_TITLE = 'Check your photos';
 export const CAPTURE_CHECK_CONTINUE_ANYWAY = 'Continue anyway';
 
 const MESSAGE_KEYS: Record<CaptureProblemKind, string> = {
+  wrong_country: 'uploadDocument.check.wrongCountry',
   not_complete: 'uploadDocument.check.notComplete',
   no_face: 'uploadDocument.check.noFace',
   no_barcode: 'uploadDocument.check.noBarcode',
@@ -51,6 +57,11 @@ const MESSAGE_KEYS: Record<CaptureProblemKind, string> = {
  */
 export function captureCheckProblems(results: Array<DocumentCaptureCheckResult | null>): CaptureProblem[] {
   const problems: CaptureProblem[] = [];
+  // A document from another country first, whichever side said so: no retake of
+  // the same document can fix it (2026-11-27).
+  for (const side of ['front', 'back'] as const) {
+    if (results.some((r) => r?.side === side && r.country === false)) problems.push({ side, kind: 'wrong_country' });
+  }
   for (const side of ['front', 'back'] as const) {
     for (const result of results) {
       if (!result || result.side !== side) continue;
@@ -64,19 +75,25 @@ export function captureCheckProblems(results: Array<DocumentCaptureCheckResult |
 
 /**
  * Whether the applicant may go on with the photos as they are. Never with a
- * cut-off document: that one must be taken again.
+ * cut-off document or one from another country: the verification refuses both.
  */
 export function canContinueAnyway(problems: CaptureProblem[]): boolean {
-  return !problems.some((p) => p.kind === 'not_complete');
+  return !problems.some((p) => p.kind === 'not_complete' || p.kind === 'wrong_country');
 }
 
-export function captureProblemMessage(kind: CaptureProblemKind, t: TextFn = defaultText): string {
-  return t(MESSAGE_KEYS[kind]);
+/** Whether the document is from another country than the one selected. */
+export function hasWrongCountry(problems: CaptureProblem[]): boolean {
+  return problems.some((p) => p.kind === 'wrong_country');
+}
+
+/** `country` is the selected country's name, for the wrong-country sentence. */
+export function captureProblemMessage(kind: CaptureProblemKind, t: TextFn = defaultText, country = ''): string {
+  return t(MESSAGE_KEYS[kind], kind === 'wrong_country' ? { country } : undefined);
 }
 
 /** One sentence per kind of problem, in the order found. */
-export function captureProblemMessages(problems: CaptureProblem[], t: TextFn = defaultText): string[] {
-  return [...new Set(problems.map((p) => p.kind))].map((kind) => captureProblemMessage(kind, t));
+export function captureProblemMessages(problems: CaptureProblem[], t: TextFn = defaultText, country = ''): string[] {
+  return [...new Set(problems.map((p) => p.kind))].map((kind) => captureProblemMessage(kind, t, country));
 }
 
 /** The sides to offer a retake for, front first. */

@@ -146,7 +146,7 @@ export default function VerifyButton() {
 | `onStepChange`          | `(step: VerificationStep) => void`                 | —                   | Called on each step transition.                                                                                      |
 | `onSubmit`              | `(submission: VerificationSubmission) => void`     | —                   | Called when the server accepts the verification. `status` is always `'pending'`.                                     |
 | `onError`               | `(error: VerificationError) => void`               | —                   | Called for **technical** errors only. Receives a typed [`VerificationError`](#robustness--error-handling) (a real `Error` with a `code`). Verification outcomes never come through here. |
-| `onClose`               | `() => void`                              | —                   | Called when the user closes the flow.                                                                                |
+| `onClose`               | `() => void`                              | none                | Called once when the flow closes. Mid-flow the person is asked "Leave verification?" first, so it fires on Leave.   |
 | `children`              | `ReactNode`                               | `Verify Identity`   | Trigger button label/content. Defaults to `Verify with {companyName}` when `companyName` is set, else `Verify Identity`. |
 | `className`             | `string`                                  | —                   | Trigger button classes. Merged via `tailwind-merge`, so your classes override the built-in styling.                  |
 | _other button attrs_    | `ButtonHTMLAttributes`                    | —                   | Any standard `<button>` attribute (`disabled`, `type`, `aria-*`, `style`, …) is forwarded. `onClick` is reserved by the SDK. |
@@ -214,7 +214,7 @@ The flow runs them in this order:
 ```
 consent → email-verification → phone-verification → country-select → id-type
        → id-input / document-capture → nfc → liveness → proof-of-address
-       → questionnaire → submitted
+       → bank-account → questionnaire → submitted
 ```
 
 | Prop | Shape | What it adds |
@@ -222,6 +222,7 @@ consent → email-verification → phone-verification → country-select → id-
 | `emailVerification` | `{ enabled?, required?, codeLength?, maxAttempts?, inputStyle? }` | Email OTP right after consent. `required: false` adds a "skip for now". `codeLength` 4–8 (default 6), `maxAttempts` 1–5 (default 3), `inputStyle` `'segmented'` (default) or `'text'`. |
 | `phoneVerification` | same, plus `{ channels?, defaultCountry? }` | Phone OTP. `channels` defaults to `['sms']`; add `'whatsapp'` to offer it. `defaultCountry` sets the dial code (falls back to the flow's country). |
 | `proofOfAddress` | `{ enabled?, documentTypes?, otherLabel?, maxAgeDays? }` | Upload a utility bill, bank statement, tenancy agreement, or other document. `maxAgeDays` is the recency window the server checks the document date against (default 90). |
+| `bankAccount` | `{ enabled?, required?, countries? }` | The account the person (or business) is paid into, checked with the bank against the verified name. Nigeria, Kenya and South Africa (`countries`, all three by default). `required: false` adds "Skip for now". Normally set by the workflow, and served only while bank account verification is on for your organisation. |
 | `questionnaire` | `{ enabled?, title?, description?, fields }` | Compliance declarations before submission. Each field has a stable snake_case `key` (also the webhook field name) and a `type`: `text`, `number`, `money`, `select`, `multiselect`, `boolean`, `date`. |
 | `nfc` | `{ enabled?, idTypes?, allowSkip? }` | Reads the passport/ID **chip** (eMRTD) for the strongest assurance level. |
 
@@ -510,6 +511,8 @@ import { Verification, VerificationError } from "@toden/react";
 | `upload_failed`            | A media upload failed, **after retries are exhausted**.            |
 | `camera_permission_denied` | The user denied (or the OS/browser blocks) camera access.          |
 | `feature_disabled`         | Server returned `403` (ID type / feature not enabled for the org). |
+| `already_verified`         | The workflow refuses a repeat and this person is already approved on it. The flow ends on "You're already verified". `details.verificationId` names the approval. |
+| `verification_pending`     | The workflow refuses a repeat and this person's earlier verification is still being checked. `details.verificationId` names it. |
 | `unknown`                  | Anything else.                                                      |
 
 > Voice guidance is TTS **output**, so it needs **no microphone**. The only thing

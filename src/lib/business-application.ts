@@ -16,6 +16,7 @@ import { rowMissingStake } from './key-person-stake';
 import type { VerificationStep, QuestionnaireConfig, AddressCollectionConfig } from '../types/config';
 import type { KeyPersonEntry } from '../context/types';
 import { hasActiveQuestionnaire } from './questionnaire';
+import { hasBankAccountStep, type WorkflowBankAccountConfig } from './bank-account';
 import { isValidContactEmail } from './business';
 import { defaultText } from '../i18n/translate';
 import type { TextFn } from '../i18n/types';
@@ -126,13 +127,27 @@ export function applicantCountryOptions(config: {
   return configured.length > 0 ? configured : applicantCountries(config.serverConfig.idTypes);
 }
 
+/** A step of the business section: the application's own steps, the premises, the bank account and the questionnaire. */
+export type BusinessFlowStep = BusinessSectionStep | 'questionnaire' | 'address-collection' | 'bank-account';
+
+/** The config slice the business section's navigation reads. */
+export interface BusinessNavConfig {
+  business?: WorkflowBusinessConfig;
+  questionnaire?: QuestionnaireConfig;
+  addressCollection?: AddressCollectionConfig;
+  bankAccount?: WorkflowBankAccountConfig;
+  multiId?: unknown;
+}
+
 /** The ordered business-application steps this workflow configures. */
 export function businessSectionSteps(
   business: WorkflowBusinessConfig | undefined,
   withQuestionnaire = false,
   withAddressCollection = false,
-): (BusinessSectionStep | 'questionnaire' | 'address-collection')[] {
-  const steps: (BusinessSectionStep | 'questionnaire' | 'address-collection')[] = [
+  /** The bank account step (lib/bank-account.ts): the company's account, after its paperwork. */
+  withBankAccount = false,
+): BusinessFlowStep[] {
+  const steps: BusinessFlowStep[] = [
     'business-details',
   ];
   // The premises pin follows the company details it is about — before the
@@ -145,6 +160,9 @@ export function businessSectionSteps(
   // should still have in mind when they get to naming people. Asking for
   // paperwork after that breaks the sequence in the middle.
   if (hasBusinessDocumentsStep(business)) steps.push('business-documents');
+  // Where the company is paid, once it is identified and its papers are in:
+  // the bank checks the account against the registered name.
+  if (withBankAccount) steps.push('bank-account');
   // The questionnaire BEFORE key people: its questions are about the COMPANY
   // (volumes, source of funds), so they belong with the company section — and
   // naming the directors leads into their verification, which is where the
@@ -162,19 +180,13 @@ export function businessSectionSteps(
  * the flow continues to the questionnaire (when active) or submission. Callers
  * map a 'submitted' return to `SUBMIT_VERIFICATION` (existing convention).
  */
-export function nextBusinessStep(
-  current: BusinessSectionStep | 'questionnaire' | 'address-collection',
-  config: {
-    business?: WorkflowBusinessConfig;
-    questionnaire?: QuestionnaireConfig;
-    addressCollection?: AddressCollectionConfig;
-  },
-): VerificationStep {
+export function nextBusinessStep(current: BusinessFlowStep, config: BusinessNavConfig): VerificationStep {
   if (current === 'applicant-role') return 'id-type';
   const order = businessSectionSteps(
     config.business,
     hasActiveQuestionnaire(config.questionnaire),
     config.addressCollection?.enabled === true,
+    hasBankAccountStep(config),
   );
   const next = order[order.indexOf(current) + 1];
   if (next) return next;
@@ -182,18 +194,12 @@ export function nextBusinessStep(
 }
 
 /** The step before `current` in the business application section. */
-export function prevBusinessStep(
-  current: BusinessSectionStep | 'questionnaire' | 'address-collection',
-  config: {
-    business?: WorkflowBusinessConfig;
-    questionnaire?: QuestionnaireConfig;
-    addressCollection?: AddressCollectionConfig;
-  },
-): VerificationStep {
+export function prevBusinessStep(current: BusinessFlowStep, config: BusinessNavConfig): VerificationStep {
   const order = businessSectionSteps(
     config.business,
     hasActiveQuestionnaire(config.questionnaire),
     config.addressCollection?.enabled === true,
+    hasBankAccountStep(config),
   );
   const idx = order.indexOf(current);
   const prev = idx > 0 ? order[idx - 1]! : 'consent';
