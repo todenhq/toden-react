@@ -12,7 +12,10 @@ import { ImmersiveFrame } from './ImmersiveFrame';
 import { InstructionPill, type InstructionTone } from './InstructionPill';
 import { SideRing } from './SideRing';
 import { Panel, Reassurance, StepCount } from './surfaces';
-import { RING_TRACK, WindowRing } from './WindowRing';
+import { RING_TRACK, RING_TRACK_LOADING, WindowRing } from './WindowRing';
+import { CapturedTick } from '../../components/viewfinder/CapturedTick';
+import { useText } from '../../i18n';
+import { WindowMark } from './WindowMark';
 
 // ---------------------------------------------------------------------------
 // The live liveness camera, full screen (the whole modal on a desktop): the
@@ -67,6 +70,8 @@ export interface LiveViewProps {
    * (lib/liveness-attempts.ts), shown as a small warning under the message.
    */
   failure: { message: string; note?: string | null; retryLabel: string; onRetry: () => void } | null;
+  /** No face in the window yet: the line breathes while the camera looks. */
+  searching?: boolean;
   dimRoom: boolean;
   blurs: boolean;
   onBack: () => void;
@@ -77,11 +82,13 @@ export function LiveView(p: LiveViewProps) {
   const settlingIn = p.loading || p.phase === 'loading' || p.phase === 'positioning';
   const showsCount = !p.failure && p.total > 1 && (p.phase === 'challenge' || p.phase === 'challenge_passed');
   const ringOn = !p.loading && p.phase !== 'loading' && p.phase !== 'failed';
-  const track = p.loading
-    ? 'var(--border)'
-    : p.warning || p.phase === 'failed'
-      ? 'var(--destructive)'
-      : RING_TRACK;
+  const t = useText();
+  // The bed in white, as the document camera's lines; red on a warning.
+  const track = p.warning || p.phase === 'failed' ? 'var(--destructive)' : p.loading ? RING_TRACK_LOADING : RING_TRACK;
+  // While the face is still being found the line breathes, as the document
+  // camera's corners do while it looks (2026-12-02): a still, dark picture
+  // still reads as a camera that is looking. Never on a warning.
+  const breathes = !!p.searching && !p.warning;
 
   return (
     <ImmersiveFrame
@@ -109,6 +116,8 @@ export function LiveView(p: LiveViewProps) {
           }}
         >
           <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: window.width / 2 }}>
+            {/* The Toden mark, as glass the face is seen through. */}
+            <WindowMark window={window} />
             <GestureNarrator
               gesture={p.failure ? null : p.gesture}
               respondedAtRef={p.respondedAtRef}
@@ -126,41 +135,41 @@ export function LiveView(p: LiveViewProps) {
               </div>
             )}
             {/* After every gesture, head directions included: the side turning
-                green is not enough by itself to say "done" (user, 2026-11-17). */}
-            {p.phase === 'challenge_passed' && (
-              <div className="absolute inset-0 flex items-center justify-center bg-[var(--verification-success)]/20 animate-fade-in">
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--verification-success)] animate-checkmark-pop">
-                  <svg className="h-9 w-9 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M5 13l4 4L19 7" style={{ strokeDasharray: 30, strokeDashoffset: 0 }} className="animate-checkmark" />
-                  </svg>
-                </div>
-              </div>
-            )}
-            {/* The shutter, then one pass of light down the window. */}
+                green is not enough by itself to say "done" (user, 2026-11-17).
+                The same tick a document side shows (CapturedTick, 2026-12-02):
+                it pops in, or fades in for less motion. */}
+            {p.phase === 'challenge_passed' && <CapturedTick />}
+            {/* The shutter, then the tick a document side shows (2026-12-02):
+                the selfie is taken. It replaced a pass of light down the
+                window, which looked as if the phone were examining the
+                picture. */}
             {p.phase === 'complete' && (
               <>
                 <div className="pointer-events-none absolute inset-0 bg-white animate-capture-flash" />
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-0 h-1.5 -translate-y-1/2 bg-[var(--verification-success)] opacity-0 shadow-[0_0_12px_2px_var(--verification-success)] animate-liveness-scan"
-                />
+                <CapturedTick />
               </>
             )}
           </div>
           {/* Head directions: one part of the line per side. Otherwise one
               part per stage: positioning, each step, the capture. */}
-          {ringOn && p.sides && (
-            <SideRing
-              window={window}
-              asked={p.phase === 'challenge' ? p.sides.asked : null}
-              done={p.sides.done}
-              directions={p.sides.directions}
-              track={track}
-            />
-          )}
-          {ringOn && !p.sides && (
-            <WindowRing window={window} progressRef={p.progressRef} track={track} segments={p.total + 2} />
-          )}
+          <div aria-hidden className={breathes ? 'liveness-ring-breathe absolute inset-0' : 'absolute inset-0'}>
+            {ringOn && p.sides && (
+              <SideRing
+                window={window}
+                asked={p.phase === 'challenge' ? p.sides.asked : null}
+                done={p.sides.done}
+                directions={p.sides.directions}
+                track={track}
+              />
+            )}
+            {ringOn && !p.sides && (
+              <WindowRing window={window} progressRef={p.progressRef} track={track} segments={p.total + 2} />
+            )}
+          </div>
+          {/* Said as the tick shows: the photo is taken, whatever is on screen. */}
+          <p className="sr-only" aria-live="polite">
+            {p.phase === 'complete' ? t('presence.review.captured') : ''}
+          </p>
         </div>
       )}
       above={(room) => {

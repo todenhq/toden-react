@@ -1,25 +1,27 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, FileText, RotateCcw, X } from '../components/icons';
+import { BadgeCheck, Check, FileText, RotateCcw, X, type AppIconComponent } from '../components/icons';
 import { FileViewerOverlay, isPdf, useObjectUrl } from '../components/UploadedFilePreview';
 import { cn } from '../lib/utils';
 import { useText } from '../i18n';
 import { POA_CARD, PoaFlag } from './ProofOfAddressParts';
 
-// Proof of Address after the upload: the sample page gives way to the
-// person's own document, tilted on the same pile and ticked, with what it is
-// and a way to change it. Tap the page to see it full size.
+// Proof of Address after the upload: the person's own document as a page,
+// tilted and ticked, with what it is, where it is from, and Replace / Remove
+// as the card's foot (the chip intro's soft card, 2026-12-02, as the mobile
+// SDKs). Tap the page to see it full size.
 
 /** The page once uploaded: the person's own document in the sample's place. */
 function UploadedPage({ file, label }: { file: File | null; label: string }) {
   const url = useObjectUrl(file);
   const [open, setOpen] = useState(false);
   const pdf = file ? isPdf(file) : false;
-  const page = 'relative h-[150px] w-[116px] shrink-0 -rotate-2 rounded-lg bg-white shadow-md shadow-black/10 ring-1 ring-black/5';
+  const page = 'relative h-[114px] w-[88px] shrink-0 -rotate-2 rounded-lg bg-white shadow-md shadow-black/10';
+  // Ringed in the card's own colour, so the tick sits cut out of the card.
   const badge = (
-    <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--verification-success,#0DA211)] text-white ring-4 ring-background animate-checkmark-pop">
-      <Check className="h-4 w-4" />
+    <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-surface-soft bg-[var(--verification-success,#0DA211)] text-white animate-checkmark-pop">
+      <Check className="h-3.5 w-3.5" />
     </span>
   );
 
@@ -27,7 +29,7 @@ function UploadedPage({ file, label }: { file: File | null; label: string }) {
   if (!file || !url) {
     return (
       <span className={cn(page, 'flex items-center justify-center')}>
-        <FileText className="h-8 w-8 text-gray-400" />
+        <FileText className="h-7 w-7 text-gray-400" />
         {badge}
       </span>
     );
@@ -58,6 +60,35 @@ function UploadedPage({ file, label }: { file: File | null; label: string }) {
   );
 }
 
+/** One of the card's two actions: half its foot, a glyph and a word. */
+function Action({
+  icon: Icon,
+  label,
+  danger = false,
+  onClick,
+}: {
+  icon: AppIconComponent;
+  label: string;
+  danger?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex min-h-[52px] flex-1 items-center justify-center gap-2 text-base font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none',
+        danger
+          ? 'text-[var(--verification-error,#BD1B09)] hover:bg-[color-mix(in_srgb,var(--verification-error,#BD1B09)_8%,transparent)]'
+          : 'text-primary hover:bg-primary/[0.08]',
+      )}
+    >
+      <Icon className="h-4 w-4" aria-hidden />
+      {label}
+    </button>
+  );
+}
+
 /** The card after a file: the document, what it is, and a way to change it. */
 export function PoaUploadedCard({
   pickedFile,
@@ -75,32 +106,27 @@ export function PoaUploadedCard({
   onRemove: () => void;
 }) {
   const t = useText();
-  const action =
-    'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none';
+  // One soft card: the document and what it is above a hairline, and its two
+  // actions as the card's foot, split by another (2026-12-02).
   return (
-    <div className={cn(POA_CARD, 'flex items-center gap-5 border-border px-4 pb-5 pt-5 animate-fade-in')}>
-      <UploadedPage file={pickedFile} label={typeLabel} />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-[var(--verification-success,#0DA211)]">{t('proofOfAddress.uploaded')}</p>
-        <p className="mt-1 truncate text-sm font-semibold">{fileName || typeLabel}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <PoaFlag country={country} className="h-4 w-4 shrink-0" />
-          <span className="truncate">{typeLabel}</span>
-        </p>
-        <div className="mt-3.5 flex flex-wrap gap-1.5">
-          <button type="button" onClick={onReplace} className={cn(action, 'border border-border hover:bg-muted')}>
-            <RotateCcw className="h-3.5 w-3.5" />
-            {t('proofOfAddress.replace')}
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            className={cn(action, 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive')}
-          >
-            <X className="h-3.5 w-3.5" />
-            {t('proofOfAddress.remove')}
-          </button>
+    <div className={cn(POA_CARD, 'animate-fade-in')}>
+      <div className="flex items-center gap-5 px-4 py-5">
+        <UploadedPage file={pickedFile} label={typeLabel} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--verification-success,#0DA211)]">
+            <BadgeCheck className="h-4 w-4 shrink-0" aria-hidden />
+            {t('proofOfAddress.uploaded')}
+          </p>
+          <p className="mt-1.5 line-clamp-2 break-all text-base font-semibold text-foreground">{fileName || typeLabel}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <PoaFlag country={country} className="h-4 w-4 shrink-0" />
+            <span className="truncate">{typeLabel}</span>
+          </p>
         </div>
+      </div>
+      <div className="flex divide-x divide-border border-t border-border">
+        <Action icon={RotateCcw} label={t('proofOfAddress.replace')} onClick={onReplace} />
+        <Action icon={X} label={t('proofOfAddress.remove')} danger onClick={onRemove} />
       </div>
     </div>
   );

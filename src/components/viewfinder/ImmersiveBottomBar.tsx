@@ -1,15 +1,12 @@
 import { useId } from 'react';
-import { CircleAlert, CircleCheck, Flash, FlashOff, Image, Info, Loader2, ScanLine } from '../icons';
+import { CircleAlert, CircleCheck, Flash, FlashOff, Image, Loader2, ScanLine } from '../icons';
 import type { AppIconComponent } from '../icons';
 import { cn } from '../../lib/utils';
 import { useText } from '../../i18n';
 import {
   GLASS_CLASSES,
   IMMERSIVE_GLASS,
-  SHUTTER_IDLE_COLOUR,
-  SUCCESS_COLOUR,
   WARNING_COLOUR,
-  primaryOnDark,
   type HintTone,
 } from './immersive-glass';
 import {
@@ -38,27 +35,35 @@ export const TORCH_CAPTION_OFF = 'Light';
 export const TORCH_CAPTION_ON = 'Light on';
 const UPLOAD_HINT = 'Choose a photo of your document instead of using the camera.';
 
-const TONE_ICON: Record<HintTone, AppIconComponent> = {
-  neutral: ScanLine,
-  action: Info,
+/** The glyph on the white shutter: a deep grey, quiet but clear (well over 4.5:1 on white). */
+const SHUTTER_GLYPH = 'rgba(12,14,22,0.72)';
+
+/**
+ * The icon beside an instruction, only where it adds meaning (redesign
+ * 2026-12-02): a warning when the person must fix something, a tick once the
+ * document is held. A plain instruction stands on its words alone.
+ */
+const TONE_ICON: Record<HintTone, AppIconComponent | null> = {
+  neutral: null,
+  action: null,
   ready: CircleCheck,
   warning: CircleAlert,
 };
 
 /**
- * The capture gate's live instruction, on the glass. The icon's colour carries
- * the state, so the words stay white and legible over any scene.
+ * The capture gate's live instruction, on the glass. The words always say what
+ * to do, white and legible over any scene; colour is never the only signal.
  */
 export function HintPill({
   hint,
   tone,
-  primaryColor,
   maxWidth,
   metrics,
 }: {
   hint: string;
   tone: HintTone;
-  primaryColor: string;
+  /** No longer drawn: the instruction is white on the glass (2026-12-02). */
+  primaryColor?: string;
   maxWidth: string;
   /** The inline camera's type and padding (inline-layout.ts); the full-screen camera's otherwise. */
   metrics?: { fontSize: number; lineHeight: number; paddingV: number };
@@ -66,14 +71,8 @@ export function HintPill({
   const Icon = TONE_ICON[tone];
   const lineHeight = metrics?.lineHeight ?? HINT_LINE_HEIGHT;
   const paddingV = metrics?.paddingV ?? HINT_PADDING_V;
-  const toneColour =
-    tone === 'ready'
-      ? SUCCESS_COLOUR
-      : tone === 'warning'
-        ? WARNING_COLOUR
-        : tone === 'action'
-          ? primaryOnDark(primaryColor)
-          : 'rgba(255,255,255,0.7)';
+  // Amber for a warning (the words say what is wrong too); white otherwise.
+  const toneColour = tone === 'warning' ? WARNING_COLOUR : IMMERSIVE_GLASS.text;
   return (
     <div
       role="status"
@@ -81,7 +80,7 @@ export function HintPill({
       className={cn('flex items-center gap-2 rounded-full px-4', GLASS_CLASSES)}
       style={{ maxWidth, paddingTop: paddingV, paddingBottom: paddingV }}
     >
-      <Icon size={16} color={toneColour} className="shrink-0" aria-hidden />
+      {Icon && <Icon size={16} color={toneColour} className="shrink-0" aria-hidden />}
       <span
         className="line-clamp-2 min-w-0 text-center text-[15px] font-semibold"
         style={metrics ? { lineHeight: `${lineHeight}px`, fontSize: metrics.fontSize } : { lineHeight: `${lineHeight}px` }}
@@ -155,14 +154,17 @@ export function SideButton({
 }
 
 /** The shutter's inner disc and icon, at the full SHUTTER_SIZE. */
-const SHUTTER_DISC = 62;
-const SHUTTER_ICON = 26;
+const SHUTTER_DISC = 64;
+const SHUTTER_ICON = 24;
 
 /**
- * The shutter. It takes a photo only once all four corners of the document are
- * in view with room past them (lib/document-corners.ts); until then its disc
- * is grey and `blockedReason` says why, to screen readers as well. When the
- * detector cannot run on the device there is no reason, and it always works.
+ * The shutter: the camera's own (redesign 2026-12-02), a white ring and a disc
+ * that shrinks a little under the finger. It takes a photo only once all four
+ * corners of the document are in view with room past them
+ * (lib/document-corners.ts). Ready, the disc is solid white; held back, it is
+ * hollow glass, so "not yet" reads as a shape, not a grey blob, and
+ * `blockedReason` says why, to screen readers as well. When the detector
+ * cannot run on the device there is no reason, and it always works.
  *
  * The inline camera may pass a smaller `size` (inline-layout.ts); the disc,
  * the icon and the dwell ring scale with it.
@@ -176,6 +178,7 @@ export function Shutter({
   size = SHUTTER_SIZE,
   icon: ShutterIcon = ScanLine,
   label = 'Capture document',
+  showProgress = true,
 }: {
   onCapture: () => void;
   busy: boolean;
@@ -187,8 +190,11 @@ export function Shutter({
   icon?: AppIconComponent;
   /** Its accessible name: the scan's by default. */
   label?: string;
+  /** The dwell round the shutter. Off where the guide draws it round the frame. */
+  showProgress?: boolean;
 }) {
   const blocked = !!blockedReason;
+  const solid = busy || !blocked;
   const scale = size / SHUTTER_SIZE;
   const disc = Math.round(SHUTTER_DISC * scale);
   const icon = Math.round(SHUTTER_ICON * scale);
@@ -200,7 +206,7 @@ export function Shutter({
     <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
       {/* The dwell, drawn around the shutter: someone holding steady can see
           it working instead of wondering whether to press. */}
-      {progress > 0 && progress < 1 && (
+      {showProgress && progress > 0 && progress < 1 && (
         <svg
           aria-hidden="true"
           width={ringSize}
@@ -232,20 +238,23 @@ export function Shutter({
         aria-label={blocked ? `${label}. ${blockedReason}` : label}
         title={blockedReason ?? undefined}
         className={cn(
-          'pointer-events-auto flex items-center justify-center rounded-full border-4 border-white bg-transparent transition-opacity',
+          'group pointer-events-auto flex items-center justify-center rounded-full border-4 border-white bg-transparent transition-opacity',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black',
-          busy ? 'opacity-60' : blocked ? 'cursor-not-allowed' : 'active:opacity-[0.85]',
+          busy ? 'opacity-80' : blocked ? 'cursor-not-allowed' : '',
         )}
         style={{ width: size, height: size }}
       >
         <span
-          className="flex items-center justify-center rounded-full"
-          style={{ width: disc, height: disc, backgroundColor: blocked ? SHUTTER_IDLE_COLOUR : primaryColor }}
+          className={cn(
+            'flex items-center justify-center rounded-full transition-transform duration-100',
+            !busy && !blocked && 'group-active:scale-[0.906]',
+          )}
+          style={{ width: disc, height: disc, backgroundColor: solid ? '#FFFFFF' : IMMERSIVE_GLASS.fill }}
         >
           {busy ? (
-            <Loader2 size={icon} className="animate-spin text-white" aria-hidden />
+            <Loader2 size={icon} className="animate-spin" color={SHUTTER_GLYPH} aria-hidden />
           ) : (
-            <ShutterIcon size={icon} className="text-white" aria-hidden />
+            <ShutterIcon size={icon} color={solid ? SHUTTER_GLYPH : IMMERSIVE_GLASS.caption} aria-hidden />
           )}
         </span>
       </button>
@@ -267,6 +276,7 @@ export function BottomBar({
   shutterIcon,
   shutterLabel,
   uploadHint = UPLOAD_HINT,
+  showProgress = true,
 }: {
   onUpload: (() => void) | null;
   onCapture: () => void;
@@ -284,6 +294,8 @@ export function BottomBar({
   shutterLabel?: string;
   /** The upload button's screen-reader hint. */
   uploadHint?: string;
+  /** The dwell round the shutter. Off where the guide draws it round the frame. */
+  showProgress?: boolean;
 }) {
   const t = useText();
   const uploadHintId = useId();
@@ -322,6 +334,7 @@ export function BottomBar({
           blockedReason={blockedReason}
           icon={shutterIcon}
           label={shutterLabel}
+          showProgress={showProgress}
         />
       </div>
 

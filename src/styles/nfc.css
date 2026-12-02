@@ -1,0 +1,57 @@
+/* NFC motion and styles, owned by that area (2026-12-02). */
+
+/* The read's ring (components/NfcReadRing.tsx) eases to each step; the
+   duration is set inline (quicker to close). Reduced motion jumps. */
+.verification-root .nfc-ring-arc {
+  transition-property: stroke-dashoffset, stroke;
+  transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* The chip illustration plays the action out (components/NfcScanIllustration.tsx,
+   as the mobile SDKs, 2026-12-02): the document and the phone come together,
+   the field switches on once they meet, and the phone leans in a little with
+   each pulse of the field (the arcs' own 1.8s nfc-wave, rising for 45% of it).
+   Transforms and opacity only, on wrapper groups that carry no SVG transform
+   attribute of their own (a CSS transform would replace it). px here are the
+   drawing's own units. */
+@keyframes nfc-doc-arrive {
+  0% { opacity: 0; transform: translateX(28px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes nfc-phone-arrive {
+  0% { opacity: 0; transform: translateX(-28px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes nfc-field-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes nfc-phone-lean {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(3px); }
+}
+.verification-root .nfc-doc-arrive {
+  animation: nfc-doc-arrive 600ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+.verification-root .nfc-phone-arrive {
+  animation: nfc-phone-arrive 600ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+.verification-root .nfc-field-in {
+  animation: nfc-field-in 400ms cubic-bezier(0.5, 1, 0.89, 1) 450ms both;
+}
+.verification-root .nfc-phone-lean {
+  animation: nfc-phone-lean 1.8s ease-in-out 700ms infinite;
+}
+
+/* Reduced motion: everything simply stands in place, the arcs visible. */
+@media (prefers-reduced-motion: reduce) {
+  .verification-root .nfc-ring-arc {
+    transition: none;
+  }
+  .verification-root .nfc-doc-arrive,
+  .verification-root .nfc-phone-arrive,
+  .verification-root .nfc-field-in,
+  .verification-root .nfc-phone-lean {
+    animation: none;
+  }
+}

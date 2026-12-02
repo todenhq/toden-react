@@ -166,6 +166,14 @@ export function BankAccountStep() {
     );
   };
 
+  // Checked as they type, as the ID number is (IdInputStep): a field with
+  // something in it shows its problem at once, so 16 digits for a 10-digit
+  // account is said before Continue rather than after it (2026-12-01).
+  const liveErrors: Values = validateBankAccountFields(fields, values, t);
+  const fieldError = (key: BankAccountFieldKey): string | undefined =>
+    errors[key] ?? (values[key] ? liveErrors[key] : undefined);
+  const ready = list !== null && Boolean(bankCode) && Object.keys(liveErrors).length === 0;
+
   const handleContinue = () => {
     const found: Values & { bank?: string } = validateBankAccountFields(fields, values, t);
     if (!bankCode) found.bank = t('bankAccount.error.chooseBank');
@@ -237,7 +245,7 @@ export function BankAccountStep() {
             key={`${country}-${field.key}`}
             field={field}
             value={values[field.key] ?? ''}
-            error={errors[field.key]}
+            error={fieldError(field.key)}
             onChange={(v) => setValue(field.key, v)}
           />
         ))}
@@ -250,7 +258,7 @@ export function BankAccountStep() {
       </div>
 
       <div className="space-y-2">
-        <Button onClick={handleContinue} disabled={list === null} className="w-full h-12 rounded-xl text-base font-medium">
+        <Button onClick={handleContinue} disabled={!ready} className="w-full h-12 rounded-xl text-base font-medium">
           {t('common.continue')}
         </Button>
         {!step.required && (

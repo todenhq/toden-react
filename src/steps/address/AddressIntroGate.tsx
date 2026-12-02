@@ -3,7 +3,9 @@
 import React from 'react';
 import { BellRing, MapPinCheck, MapPinHouse, Radar } from '../../components/icons';
 import { Button } from '../../components/ui/button';
+import { StepHeader } from '../../components/StepHeader';
 import { IntroDisclosures } from './IntroDisclosures';
+import { SheetHero, SheetReasons, stagger, type SheetReason } from '../../components/SheetParts';
 import { cn } from '../../lib/utils';
 import { useVerificationContext } from '../../context/VerificationContext';
 import { useVerificationConfig } from '../../context/VerificationConfigContext';
@@ -12,51 +14,35 @@ import { useText, type TextFn } from '../../i18n';
 import { showsPresencePromise } from '../../lib/presence-promise';
 
 /**
- * The presence "how it works" screen — drawn in the SUCCESS CARD's language
- * (user decision 2026-08-29: the eyebrow badge, the milestone track with
- * stage labels, the header band), so the promise made here and the "address
- * check active" card at the end read as two frames of one story. The three
- * plain-language disclosures (the OkHi-patterned consent copy) sit under it
- * as a smoothly animated accordion.
+ * The presence "how it works" screen, shown once before the address flow's
+ * first step. Laid out as the chip intro is (components/NfcIntro.tsx;
+ * 2026-12-02, as the mobile SDKs): the hero in its soft rings, a left-aligned
+ * title and its line, the three steps as one soft grouped card with their
+ * numbers on the tiles (the order is the point), then the disclosures and the
+ * button, coming in one after another. The old header band, eyebrow pill and
+ * stage labels are gone, so `address.intro.badge` and the `stepN.stage` texts
+ * are retired.
  */
-// The second milestone's caption depends on which tier the org runs. With
+// The second step's caption depends on which tier the org runs. With
 // background geofencing on, the "allow all the time" prompt is coming, and
 // OkHi's integration guidance is to say so ONCE, up front, beside the
 // education — not to surprise the person with it after capture.
-const milestonesFor = (
-  background: boolean,
-  t: TextFn,
-): Array<{
-  Icon: typeof MapPinCheck;
-  stage: string;
-  title: string;
-  caption: string;
-  state: 'active' | 'ahead';
-}> => [
+const stepsFor = (background: boolean, t: TextFn): SheetReason[] => [
+  { icon: MapPinHouse, title: t('address.intro.step1.title'), caption: t('address.intro.step1.caption') },
   {
-    Icon: MapPinHouse,
-    stage: t('address.intro.step1.stage'),
-    title: t('address.intro.step1.title'),
-    caption: t('address.intro.step1.caption'),
-    state: 'active',
-  },
-  {
-    Icon: Radar,
-    stage: t('address.intro.step2.stage'),
+    icon: Radar,
     title: t('address.intro.step2.title'),
     caption: t(background ? 'address.intro.step2.caption.background' : 'address.intro.step2.caption'),
-    state: 'ahead',
   },
-  {
-    Icon: BellRing,
-    stage: t('address.intro.step3.stage'),
-    title: t('address.intro.step3.title'),
-    caption: t('address.intro.step3.caption'),
-    state: 'ahead',
-  },
+  { icon: BellRing, title: t('address.intro.step3.title'), caption: t('address.intro.step3.caption') },
 ];
 
-export function useAddressIntroGate(step: VerificationStep, firstStep: VerificationStep): React.ReactElement | null {
+export function useAddressIntroGate(
+  step: VerificationStep,
+  firstStep: VerificationStep,
+  /** Back from the intro, as the step under it goes back. */
+  onBack?: () => void,
+): React.ReactElement | null {
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   const t = useText();
@@ -66,86 +52,36 @@ export function useAddressIntroGate(step: VerificationStep, firstStep: Verificat
   // Background monitoring is on unless the workflow turns it off.
   const background = config.addressCollection?.presence?.background !== false;
   if (step !== firstStep || !presence || state.addressIntroSeen) return null;
-  const MILESTONES = milestonesFor(background, t);
 
   return (
-    <div className="space-y-4 animate-slide-up">
-      {/* The success card's exact shape: header band + milestone track. */}
-      <div className="overflow-hidden rounded-2xl border border-primary/15">
-        <div className="space-y-1 bg-primary/[0.06] px-4 pb-3 pt-4">
-          <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
-            <MapPinCheck className="h-3 w-3" />
-            {t('address.intro.badge')}
-          </span>
-          <p className="text-base font-semibold">{t('address.intro.title')}</p>
-          <p className="text-xs text-muted-foreground">{t('address.intro.description')}</p>
+    <div className="space-y-6">
+      {/* The header's back arrow, with no title: the intro's own title says
+          what the step is (user, 2026-12-02: the step had no way back; the
+          mobile SDKs draw the same). */}
+      <StepHeader title="" onBack={onBack} />
+      <div>
+        <div {...stagger(0)}>
+          <SheetHero icon={MapPinCheck} className="mt-4" />
         </div>
-
-        <div className="grid gap-0 px-4 py-5 sm:grid-cols-3 sm:gap-4">
-          {MILESTONES.map(({ Icon, stage, title, caption, state: nodeState }, i) => (
-            <div
-              key={title}
-              className="relative flex gap-3.5 pb-5 last:pb-0 sm:flex-col sm:items-center sm:gap-2.5 sm:pb-0 sm:text-center"
-            >
-              {i < MILESTONES.length - 1 && (
-                <>
-                  <span className="absolute bottom-0 left-[19px] top-11 w-px bg-primary/15 sm:hidden" aria-hidden />
-                  <span
-                    className="absolute left-[calc(50%+1.75rem)] right-[calc(-50%+1.75rem)] top-5 hidden h-px border-t-2 border-dotted border-primary/25 sm:block"
-                    aria-hidden
-                  />
-                </>
-              )}
-              {/* Numbered medallion: the sequence is the point, so each node
-                  wears its step number. Upcoming nodes are TINTED, not greyed
-                  out — they are the plan, not disabled controls. */}
-              <span className="relative z-10 shrink-0">
-                <span
-                  className={cn(
-                    'flex h-10 w-10 items-center justify-center rounded-full',
-                    nodeState === 'active'
-                      ? 'bg-primary text-primary-foreground shadow-[0_0_0_5px] shadow-primary/15'
-                      : 'bg-primary/10 text-primary ring-1 ring-primary/20',
-                  )}
-                >
-                  <Icon className="h-[18px] w-[18px]" />
-                </span>
-                <span
-                  className={cn(
-                    'absolute -right-1 -top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full border text-[9px] font-bold',
-                    nodeState === 'active'
-                      ? 'border-primary bg-background text-primary'
-                      : 'border-border bg-background text-muted-foreground',
-                  )}
-                >
-                  {i + 1}
-                </span>
-              </span>
-              <span className="min-w-0 pt-1 sm:pt-0">
-                <span
-                  className={cn(
-                    'block text-[10px] font-semibold uppercase tracking-wider',
-                    nodeState === 'active' ? 'text-primary' : 'text-muted-foreground',
-                  )}
-                >
-                  {stage}
-                </span>
-                <span className="mt-0.5 block text-sm font-semibold leading-tight">{title}</span>
-                <span className="mt-1 block text-xs leading-snug text-muted-foreground">{caption}</span>
-              </span>
-            </div>
-          ))}
+        <div {...stagger(2)}>
+          <h3 className="mt-4 font-heading text-2xl font-semibold text-foreground">{t('address.intro.title')}</h3>
+          <p className="mt-1 text-base text-muted-foreground">{t('address.intro.description')}</p>
+        </div>
+        <div className={cn('mt-6', stagger(4).className)} style={stagger(4).style}>
+          <SheetReasons reasons={stepsFor(background, t)} numbered />
         </div>
       </div>
 
-      <IntroDisclosures background={background} />
+      <div className={cn('space-y-6', stagger(6).className)} style={stagger(6).style}>
+        <IntroDisclosures background={background} />
 
-      <Button
-        onClick={() => dispatch({ type: 'SET_ADDRESS_INTRO_SEEN' })}
-        className="h-12 w-full rounded-xl text-base font-medium"
-      >
-        {t('address.intro.start')}
-      </Button>
+        <Button
+          onClick={() => dispatch({ type: 'SET_ADDRESS_INTRO_SEEN' })}
+          className="h-12 w-full rounded-xl text-base font-medium"
+        >
+          {t('address.intro.start')}
+        </Button>
+      </div>
     </div>
   );
 }

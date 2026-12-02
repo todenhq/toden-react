@@ -71,7 +71,10 @@ describe('the photo camera has no scanning', () => {
       it('names what is photographed and shows the instruction as a neutral pill', () => {
         expect(html).toContain('>Proof of address</span>');
         expect(html).toContain('Fit the whole document in view');
-        expect(html).toContain('color="rgba(255,255,255,0.7)"');
+        // A plain instruction stands on its words alone: no icon (2026-12-02).
+        const pill = html.match(/<div role="status"[\s\S]*?<\/div>/)?.[0] ?? '';
+        expect(pill).toContain('Fit the whole document in view');
+        expect(pill).not.toContain('<svg');
       });
 
       it('offers Upload with the existing label and a hint outside it', () => {

@@ -221,6 +221,10 @@ export interface MediaIds {
 
 export interface VerificationState {
   currentStep: VerificationStep;
+  /** The last step change was Back from an ID's own screen onto the ID list
+   *  (`SET_STEP` with `back`), so a list of one steps on back past itself
+   *  instead of picking that ID again (IdTypeStep). */
+  arrivedBack?: boolean;
   /**
    * The step this flow OPENS on: 'consent', or the first real step when the
    * workflow switched the consent screen off. Published by VerificationModal from the
@@ -272,6 +276,15 @@ export interface VerificationState {
    *  pin's reverse-geocoded place) — an explicit pick clears it, and only a
    *  guess may be silently replaced by a better one. */
   countryAutoPicked: boolean;
+  /**
+   * Set when the capture check found a document from another country and the
+   * applicant went to choose a country themselves rather than switching in one
+   * tap (2026-12-01). Picking exactly this country keeps the ID type and the
+   * photos, so they land back on the review; picking anything else drops the
+   * photos, which are of a document from somewhere else. Only ever set when
+   * that ID type is offered in this country.
+   */
+  countrySwitchHint: { country: AnyCountry; idType: AnyIdType } | null;
 
   // Step 2 – ID type selection
   selectedIdType: AnyIdType | null;
@@ -309,6 +322,15 @@ export interface VerificationState {
    * different pick can change what the later IDs may be. In memory only.
    */
   multiIdHeldSlots: VerificationState['multiIdSlots'];
+  /**
+   * Multi-ID: what a later check held when the applicant stepped back out of
+   * it, by its place in the run, so walking forward to it again finds the
+   * same ID with its number and photos still there (user, 2026-12-02: the
+   * BVN was empty again after Back to consent and forward). Put back only
+   * when that check picks the same ID; dropped when it is committed or the
+   * country changes. In memory only.
+   */
+  multiIdDrafts?: Record<number, VerificationState['multiIdSlots'][number]>;
 
   // Step 3 – Document capture (base64 previews for display only)
   documentFrontImage: string | null;
@@ -377,7 +399,8 @@ export interface VerificationState {
   questionnaireAnswers: Record<string, QuestionnaireAnswerValue>;
 
   // The bank account step's entry (lib/bank-account.ts); null until named, or
-  // when an optional step was skipped. Never saved with session progress.
+  // when an optional step was skipped. Saved with session progress and
+  // restored validate-and-drop (lib/bank-account-resume.ts).
   bankAccount: import('../lib/bank-account').BankAccountEntry | null;
 
   // Step 4c — proof of address (mediaId lives in mediaIds.proofOfAddress)
@@ -503,12 +526,26 @@ export type VerificationAction =
         mediaIds?: Record<string, string>;
         data?: Record<string, unknown>;
       };
+      /**
+       * What this flow runs, for the parts of a snapshot that only restore
+       * while the flow still asks for them: the saved bank account restores
+       * only while this step is on and offers its country. Absent means no
+       * bank account step, so none is restored.
+       */
+      flow?: { bankAccount?: import('../lib/bank-account').WorkflowBankAccountConfig; business?: boolean };
     }
   | { type: 'CLOSE_MODAL' }
-  | { type: 'SET_STEP'; payload: VerificationStep }
+  | { type: 'SET_STEP'; payload: VerificationStep; back?: boolean }
   | { type: 'SET_OPENING_STEP'; payload: VerificationStep }
   | { type: 'SET_COUNTRY'; payload: AnyCountry }
   | { type: 'SET_COUNTRY_AUTO'; payload: AnyCountry }
+  // The capture check said the document is from another country the flow
+  // offers, with the same ID type: switch to it keeping the ID type, the photos
+  // and their uploads, since the server reuses its reading of them.
+  | { type: 'SWITCH_DOCUMENT_COUNTRY'; payload: AnyCountry }
+  // Remember the document's own country while the applicant chooses one (see
+  // `countrySwitchHint`); null forgets it.
+  | { type: 'SET_COUNTRY_SWITCH_HINT'; payload: { country: AnyCountry; idType: AnyIdType } | null }
   | { type: 'SELECT_ID_TYPE'; payload: AnyIdType }
   // Multi-ID: commit the current slot's evidence (ID type + number/documents)
   // and move to nextStep — the next slot's picker, or liveness after the last.

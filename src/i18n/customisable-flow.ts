@@ -5,17 +5,15 @@ import { ADDRESS, BUSINESS, all } from './customisable-where';
 export const FLOW_TEXTS: Record<string, TextAvailability> = {
   ...all(
     [
-      'address.intro.badge',
+      // The intro's badge and stage texts are retired (2026-12-02): the screen
+      // no longer shows them, so a workflow is no longer offered them.
       'address.intro.title',
       'address.intro.description',
-      'address.intro.step1.stage',
       'address.intro.step1.title',
       'address.intro.step1.caption',
-      'address.intro.step2.stage',
       'address.intro.step2.title',
       'address.intro.step2.caption',
       'address.intro.step2.caption.background',
-      'address.intro.step3.stage',
       'address.intro.step3.title',
       'address.intro.step3.caption',
       'address.intro.howItWorks.title',

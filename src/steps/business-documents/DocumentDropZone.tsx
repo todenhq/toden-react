@@ -120,22 +120,24 @@ export function DocumentDropZone({
           if (dropped && !uploading) onPick(dropped);
         }}
         className={cn(
-          'flex min-h-44 w-full flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors duration-150 motion-reduce:transition-none',
+          // No dashed outline (2026-12-02, as the mobile SDKs' upload slot): the
+          // soft surface, and a ring while a file is dragged over it.
+          'flex min-h-44 w-full flex-col items-center justify-center rounded-2xl px-5 py-8 text-center transition-colors duration-150 motion-reduce:transition-none',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait',
-          dragging ? 'border-primary bg-primary/[0.08]' : 'border-primary/40 bg-primary/[0.03] hover:bg-primary/[0.06]',
+          dragging ? 'bg-primary/10 ring-2 ring-primary' : 'bg-surface-soft hover:bg-primary/[0.08]',
         )}
       >
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
           {uploading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <ImageUp className="h-5 w-5" aria-hidden />}
         </span>
-        <span className="mt-3 block text-sm font-semibold" aria-live="polite">
+        <span className="mt-3 block text-base font-semibold" aria-live="polite">
           {uploading
             ? t('business.documents.uploading')
             : dragging
               ? t('business.documents.drop.active')
               : t(isTouch() ? 'business.documents.drop.tap' : 'business.documents.drop.title')}
         </span>
-        <span className="mt-1 block text-xs text-muted-foreground">{UPLOAD_HINT}</span>
+        <span className="mt-1 block text-sm text-muted-foreground">{UPLOAD_HINT}</span>
       </button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>

@@ -35,6 +35,32 @@
 export const CAPTURE_WIDTH = 640;
 export const CAPTURE_HEIGHT = 480;
 
+/** The selfie camera on a computer (selfieCaptureSize). */
+export const CAPTURE_WIDTH_WIDE = 1280;
+export const CAPTURE_HEIGHT_WIDE = 720;
+/** A viewport at least this wide (CSS px) draws the selfie feed large. */
+const WIDE_VIEWPORT = 1024;
+
+/**
+ * The selfie camera's size. 640x480 everywhere left the feed visibly soft on
+ * a computer (2026-12-01): the desktop dialog draws it five times its width,
+ * so the face inside the window looked blurred. A wide viewport on a capable
+ * device asks for 1280x720; a phone keeps 640x480, which it draws small, since
+ * every analysed frame is copied at full size. The recording is capped by
+ * bitrate (LIVENESS_VIDEO_BITRATE), so its size does not grow.
+ */
+export function selfieCaptureSize(
+  device: CaptureDevice | undefined = typeof navigator === 'undefined' ? undefined : (navigator as CaptureDevice),
+  viewportWidth: number = typeof window === 'undefined' ? 0 : window.innerWidth,
+): VideoCaptureConstraints {
+  const cores = device?.hardwareConcurrency ?? 0;
+  const memory = device?.deviceMemory ?? HIGH_CAPTURE_MIN_MEMORY_GB;
+  const capable = cores >= HIGH_CAPTURE_MIN_CORES && memory >= HIGH_CAPTURE_MIN_MEMORY_GB;
+  return capable && viewportWidth >= WIDE_VIEWPORT
+    ? { width: CAPTURE_WIDTH_WIDE, height: CAPTURE_HEIGHT_WIDE }
+    : { width: CAPTURE_WIDTH, height: CAPTURE_HEIGHT };
+}
+
 // --- Document camera (higher res so the OCR still stays readable) ----------
 export const DOCUMENT_CAPTURE_WIDTH = 1920;
 export const DOCUMENT_CAPTURE_HEIGHT = 1080;

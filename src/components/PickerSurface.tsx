@@ -46,6 +46,7 @@ export function PickerSurface({
   anchor,
   menuClassName,
   role,
+  classicHeader = true,
   children,
 }: {
   /** From usePickerSheet: the picker's own read, so it can size its list to match. */
@@ -59,6 +60,12 @@ export function PickerSurface({
   /** The menu's own box (border, radius, shadow); the sheet brings its own. */
   menuClassName?: string;
   role?: string;
+  /**
+   * The sheet's header as it was: the selects and the country pickers keep
+   * their own style (2026-12-02). The date picker passes false and takes the
+   * titled sheets' larger header.
+   */
+  classicHeader?: boolean;
   children: ReactNode;
 }) {
   if (sheet) {
@@ -67,7 +74,7 @@ export function PickerSurface({
       // (the key-person form), and the page must not shrink twice.
       <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && onClose()}>
         <DrawerContent direction="bottom" className="max-h-[85%]">
-          <SheetHeader title={title} onClose={onClose} />
+          <SheetHeader title={title} onClose={onClose} classic={classicHeader} />
           <div ref={menuRef} role={role} className="flex min-h-0 flex-1 flex-col">
             {children}
           </div>

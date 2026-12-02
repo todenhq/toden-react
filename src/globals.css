@@ -2,6 +2,12 @@
 @import "tailwindcss";
 /* Scoped scrollbar styling for every SDK surface (see the file header). */
 @import "./scrollbar.css";
+/* Per-area styles of the 2026-12-02 redesign, each file owned by its area. */
+@import "./styles/camera.css";
+@import "./styles/scanner.css";
+@import "./styles/liveness.css";
+@import "./styles/nfc.css";
+@import "./styles/sheets.css";
 @config "../tailwind.config.ts";
 
 /* Scan every SDK source file so all utility classes (space-y-*, gap-*, p-*,
@@ -28,6 +34,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  /* The soft cards' fill (bg-surface-soft): see --surface-soft below. */
+  --color-surface-soft: var(--surface-soft);
   --color-white: #fff;
   --color-black: #000;
   --color-gray-50: #F7F8FB;
@@ -74,6 +82,13 @@
     --border: #DFE3EA;
     --input: #DFE3EA;
     --ring: #5645F5;
+    /* The soft cards' fill (the chip intro's grouped card, every sheet's card,
+       the ID list): on a light theme the secondary surface deepened with 5% of
+       the brand colour, so a card reads on a white page as a darker shade of
+       the flow's own colour, never a grey (2026-12-02, as the mobile SDKs'
+       surfaceSoft). Declared on .verification-root too, where an org's inline
+       --primary and --secondary sit on the same element and resolve into it. */
+    --surface-soft: color-mix(in srgb, var(--primary) 5%, var(--secondary));
     /* Floating surfaces (anchored menus) sit ON the flow, so they take the
        flow's own background. Defined as a var rather than a literal so an org's
        branded --background carries through: these menus portal to the body,
@@ -111,6 +126,8 @@
     --border: #262B3A;
     --input: #262B3A;
     --ring: #9186F9;
+    /* On a dark theme the secondary surface already stands off the background. */
+    --surface-soft: var(--secondary);
     /* Floating surfaces (anchored menus) sit ON the flow, so they take the
        flow's own background. Defined as a var rather than a literal so an org's
        branded --background carries through: these menus portal to the body,
@@ -149,6 +166,13 @@
     --border: #DFE3EA;
     --input: #DFE3EA;
     --ring: #5645F5;
+    /* The soft cards' fill (the chip intro's grouped card, every sheet's card,
+       the ID list): on a light theme the secondary surface deepened with 5% of
+       the brand colour, so a card reads on a white page as a darker shade of
+       the flow's own colour, never a grey (2026-12-02, as the mobile SDKs'
+       surfaceSoft). Declared on .verification-root too, where an org's inline
+       --primary and --secondary sit on the same element and resolve into it. */
+    --surface-soft: color-mix(in srgb, var(--primary) 5%, var(--secondary));
     /* Floating surfaces (anchored menus) sit ON the flow, so they take the
        flow's own background. Defined as a var rather than a literal so an org's
        branded --background carries through: these menus portal to the body,
@@ -165,8 +189,8 @@
     --radius-md: 0.375rem;
     --radius-lg: 0.5rem;
     --radius-xl: 0.75rem;
-    --radius-2xl: 1rem;
-    --radius-3xl: 1.5rem;
+    --radius-2xl: 0.75rem;
+    --radius-3xl: 0.75rem;
     --radius-full: 3.40282e+38px;
 
     /* Font families — prevent host @theme font remappings from bleeding in */
@@ -207,6 +231,8 @@
     --border: #262B3A;
     --input: #262B3A;
     --ring: #9186F9;
+    /* On a dark theme the secondary surface already stands off the background. */
+    --surface-soft: var(--secondary);
     /* Floating surfaces (anchored menus) sit ON the flow, so they take the
        flow's own background. Defined as a var rather than a literal so an org's
        branded --background carries through: these menus portal to the body,
@@ -272,6 +298,13 @@
   100% { opacity: 1; }
 }
 
+/* The capture check's notice arriving under the review: a short fade and a
+   6px rise, quick enough to read as the screen answering, not as a show. */
+@keyframes capture-notice-in {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes checkmark-draw {
   0% { stroke-dashoffset: 100; }
   100% { stroke-dashoffset: 0; }
@@ -321,16 +354,6 @@
   100% { opacity: 0; }
 }
 
-/* One pass of light down the full-screen selfie window as the photo is
-   taken: the shutter's follow-through. Decorative, so it is switched off
-   under prefers-reduced-motion below. */
-@keyframes liveness-scan {
-  0% { top: 0; opacity: 0; }
-  8% { opacity: 0.9; }
-  92% { opacity: 0.9; }
-  100% { top: 100%; opacity: 0; }
-}
-
 /* The key-people step while a company document is read for its people
    (steps/KeyPeopleReadingScreen.tsx): a beam sweeps down the page and, as it
    reaches each person, their line lights up and a card for them lifts off the
@@ -356,15 +379,6 @@
 }
 
 @layer utilities {
-  .animate-liveness-scan {
-    animation: liveness-scan 550ms ease-in-out 150ms both;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .animate-liveness-scan {
-      animation: none;
-      opacity: 0;
-    }
-  }
   .animate-slide-up {
     animation: slide-up 300ms ease-out;
   }
@@ -373,6 +387,14 @@
   }
   .animate-fade-in {
     animation: fade-in 250ms ease-out;
+  }
+  .animate-capture-notice {
+    animation: capture-notice-in 200ms ease-out both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-capture-notice {
+      animation: none;
+    }
   }
   .animate-lighting-in {
     animation: lighting-in 350ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -436,8 +458,13 @@
 .verification-root .rounded-md, .verification-root.rounded-md { border-radius: var(--verification-radius-md, 0.375rem); }
 .verification-root .rounded-lg, .verification-root.rounded-lg { border-radius: var(--verification-radius-lg, 0.5rem); }
 .verification-root .rounded-xl, .verification-root.rounded-xl { border-radius: var(--verification-radius-xl, 0.75rem); }
-.verification-root .rounded-2xl, .verification-root.rounded-2xl { border-radius: var(--verification-radius-2xl, 1rem); }
-.verification-root .rounded-3xl, .verification-root.rounded-3xl { border-radius: var(--verification-radius-3xl, 1.5rem); }
+/* No corner rounder than the workflow's own (2026-12-02, as the mobile SDKs):
+   the rungs above the base (xl) stop at it, so 2xl and 3xl draw the base's
+   corner. A window's or a sheet's own outer corners are not corners of this
+   kind and read --verification-radius-window (the desktop rule below, the
+   drawer's --sdk-sheet-radius). */
+.verification-root .rounded-2xl, .verification-root.rounded-2xl { border-radius: var(--verification-radius-2xl, 0.75rem); }
+.verification-root .rounded-3xl, .verification-root.rounded-3xl { border-radius: var(--verification-radius-3xl, 0.75rem); }
 .verification-root .rounded-full, .verification-root.rounded-full { border-radius: 3.40282e+38px; }
 .verification-root .rounded-none, .verification-root.rounded-none { border-radius: 0; }
 
@@ -447,7 +474,7 @@
    the desktop window square-cornered; this restores the variant at the same
    specificity, after it. */
 @media (width >= 80rem) {
-  .verification-root .xl\:rounded-2xl, .verification-root.xl\:rounded-2xl { border-radius: var(--verification-radius-2xl, 1rem); }
+  .verification-root .xl\:rounded-2xl, .verification-root.xl\:rounded-2xl { border-radius: var(--verification-radius-window, 1rem); }
 }
 
 /* ─── Reduced motion ──────────────────────────────────────────────────────────

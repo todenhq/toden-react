@@ -11,13 +11,12 @@ import { hintTop, safeTop } from '../../lib/immersive-layout';
 import { TURNED_HINT_ROTATION, turnedHintBox } from '../../lib/turned-hint';
 
 // Everything drawn over the full-screen camera, laid out to match the React
-// Native SDK's ImmersiveOverlay (and so the Flutter screen it mirrors): the
-// top bar (back, document pill, side badge), the instruction under it, the
-// guide, then the bottom row (upload, shutter, torch). The numbers are
-// lib/immersive-layout.ts's.
+// Native SDK's ImmersiveOverlay: the top bar (back, and the document pill with
+// its side), the instruction under it, the guide, then the bottom row (upload,
+// shutter, torch). The numbers are lib/immersive-layout.ts's.
 //
-// The animated frame itself is DocumentScanOverlay — a canvas port of Flutter's
-// scan painter. This file is only the chrome around it.
+// The frame itself is DocumentScanOverlay (one calm frame, redesigned
+// 2026-12-02). This file is only the chrome around it.
 
 interface ViewGeometry {
   width: number;
@@ -73,6 +72,8 @@ function useViewGeometry(probeRef: React.RefObject<HTMLDivElement | null>): View
 
 export function ImmersiveOverlay({
   side,
+  twoSided = true,
+  captured = false,
   documentLabel,
   specimen,
   showSpecimen,
@@ -95,6 +96,10 @@ export function ImmersiveOverlay({
   onGuideBand,
 }: {
   side: 'front' | 'back';
+  /** Only a document with a back has its side named in the top bar. */
+  twoSided?: boolean;
+  /** The side was just taken: its tick shows in the frame. */
+  captured?: boolean;
   documentLabel: string;
   /** The ID being captured, for the sample document. */
   specimen: DocumentSpecimenSubject;
@@ -168,21 +173,9 @@ export function ImmersiveOverlay({
         />
       )}
 
-      <DocumentScanOverlay
-        framing={framing}
-        progress={progress}
-        aspect={guideAspect}
-        band={band}
-        primaryColor={primaryColor}
-      />
+      <DocumentScanOverlay framing={framing} progress={progress} aspect={guideAspect} band={band} captured={captured} />
 
-      <TopBar
-        onBack={onBack}
-        country={country}
-        documentLabel={documentLabel}
-        side={side}
-        primaryColor={primaryColor}
-      />
+      <TopBar onBack={onBack} country={country} documentLabel={documentLabel} side={twoSided === false ? undefined : side} />
 
       {/* The instruction, under the top bar; beside a turned guide instead. */}
       {turnedHint ? (
@@ -217,6 +210,8 @@ export function ImmersiveOverlay({
         torch={torch}
         onToggleTorch={onToggleTorch}
         primaryColor={primaryColor}
+        // The dwell is drawn round the frame, where the person is looking.
+        showProgress={false}
       />
     </>
   );

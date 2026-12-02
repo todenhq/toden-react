@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createTextFn } from '../i18n/translate';
 import type { WorkflowTexts } from '../i18n/types';
 import { ReadyPrimer } from './ReadyPrimer';
-import { documentReady, READY_LIVENESS, READY_LIVENESS_PASSIVE } from './ready-primer-content';
+import { documentReady, inSentence, READY_LIVENESS, READY_LIVENESS_PASSIVE } from './ready-primer-content';
 
 // The workflow's own copy, which a real flow hands down through its config.
 let workflowTexts: WorkflowTexts | undefined;
@@ -67,7 +67,8 @@ describe('the screen before a capture', () => {
     expect(html).not.toContain('about to scan');
     expect(html).not.toContain('read the details for you');
     expect(html).toContain('Takes a few seconds');
-    expect(html).toContain('Have your Passport with you');
+    // Mid-sentence a passport is a passport (2026-12-02).
+    expect(html).toContain('Have your passport with you');
     expect(html).not.toMatch(/International|scan your ID|your document/);
     expect(html).toContain('data-document-scan-preview="passport"');
     // The SDK's specimen drawing (lib/document-specimen.ts), one side only,
@@ -75,8 +76,14 @@ describe('the screen before a capture', () => {
     expect(html.match(/src="data:image\/svg\+xml/g)).toHaveLength(1);
     expect(html).toContain(encodeURIComponent('PASSPORT'));
     expect(html).not.toContain('toon-');
-    // The document's picture sits in the screen's tinted box.
-    expect(html).toContain('bg-primary/5');
+    // The document's picture stands on the page with its frame marks, no box
+    // round it, and no band of light: the hold line goes round it instead.
+    expect(html).not.toContain('bg-primary/5');
+    expect(html).not.toContain('linear-gradient(to bottom');
+    expect(html).not.toContain('shadow-[0_10px_24px');
+    // The tips as one soft grouped card; the button at the foot.
+    expect(html).toContain('bg-surface-soft');
+    expect(html).toMatch(/min-h-6 flex-1[\s\S]*Continue|min-h-6 flex-1[\s\S]*<button/);
     expect(html).not.toContain('animate-pulse-ring');
   });
 
@@ -97,7 +104,17 @@ describe('the screen before a capture', () => {
     const html = shown(passport(), {
       en: { 'primer.document.title': 'Get your {document} ready', 'primer.document.body': 'Open it at the photo page.' },
     });
-    expect(html).toContain('Get your Passport ready');
+    expect(html).toContain('Get your passport ready');
     expect(html).toContain('Open it at the photo page.');
+  });
+});
+
+describe('a document named mid-sentence', () => {
+  it('lowers the common nouns and keeps proper names and abbreviations', () => {
+    expect(inSentence('Passport')).toBe('passport');
+    expect(inSentence("Driver's licence")).toBe("driver's licence");
+    expect(inSentence('National ID')).toBe('national ID');
+    expect(inSentence('Ghana Card')).toBe('Ghana Card');
+    expect(inSentence('NIN slip')).toBe('NIN slip');
   });
 });

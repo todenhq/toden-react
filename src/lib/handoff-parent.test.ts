@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HandoffParentError,
   handoffRootTemplate,
+  businessSubjectOf,
   handoffScope,
   resolveHandoffParent,
 } from './handoff-parent';
@@ -64,5 +65,23 @@ describe('handoffScope', () => {
     expect(handoffScope({ ...base, devUrl: 'http://localhost:3001' })).not.toBe(scope);
     expect(handoffScope({ ...base, workflowId: 'wf_2' })).not.toBe(scope);
     expect(handoffScope({ ...base, externalUserId: 'u2' })).not.toBe(scope);
+  });
+});
+
+describe('a business mount without a workflow', () => {
+  // Core's own fixture (verification-switches.integration.test.ts).
+  const business = { country: 'NG', products: ['business'] };
+
+  it('starts its session with what it verifies', () => {
+    const template = handoffRootTemplate({ subjectType: 'business', business, userId: 'u1' });
+    expect(template).toEqual({ subjectType: 'business', business });
+  });
+
+  it('keeps only the business subject when the rest of the template is refused', () => {
+    expect(businessSubjectOf({ subjectType: 'business', business, appearance: { x: 1 } })).toEqual({ subjectType: 'business', business });
+  });
+
+  it('leaves an individual mount with nothing to keep', () => {
+    expect(businessSubjectOf({ country: 'NG', idTypes: ['nin'] })).toBeUndefined();
   });
 });

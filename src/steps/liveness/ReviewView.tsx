@@ -39,6 +39,10 @@ export interface ReviewViewProps {
   retakeLabel: string;
   onContinue: () => void;
   continueLabel: string;
+  /** Continue held back: the selfie check is still answering, or asks for a retake that cannot be skipped. */
+  continueDisabled?: boolean;
+  /** Retake is the step's main action: the selfie check asks for one. */
+  retakePrimary?: boolean;
   blurs: boolean;
   onBack: () => void;
 }
@@ -109,7 +113,7 @@ export function ReviewView(p: ReviewViewProps) {
       )}
       above={() => (
         <div className="flex justify-center" role="status" aria-live="polite">
-          <Pill opacity={0.92} className="gap-2 text-sm font-semibold text-foreground">
+          <Pill className="gap-2 text-sm font-semibold text-white">
             <CircleCheck className="h-[18px] w-[18px] shrink-0 text-[var(--verification-success)]" aria-hidden />
             <span>{p.title}</span>
           </Pill>
@@ -124,12 +128,12 @@ export function ReviewView(p: ReviewViewProps) {
           {message}
           <div className="flex gap-3">
             {p.onRetake && (
-              <Button variant="outline" className="flex-1 gap-2" onClick={p.onRetake} disabled={p.busy}>
+              <Button variant={p.retakePrimary ? 'default' : 'outline'} className="flex-1 gap-2" onClick={p.onRetake} disabled={p.busy}>
                 <RotateCcw className="h-4 w-4" />
                 {p.retakeLabel}
               </Button>
             )}
-            <Button className="flex-1 gap-2" onClick={p.onContinue} disabled={p.busy}>
+            <Button variant={p.retakePrimary ? 'outline' : 'default'} className="flex-1 gap-2" onClick={p.onContinue} disabled={p.busy || p.continueDisabled}>
               {p.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {p.continueLabel}
             </Button>

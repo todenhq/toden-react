@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { documentCaptureSize, isFrontFacingStream } from './capture-settings';
+import { documentCaptureSize, isFrontFacingStream, selfieCaptureSize } from './capture-settings';
 
 /** Minimal stand-in for a MediaStream carrying one video track. */
 function streamWith(track: {
@@ -82,5 +82,16 @@ describe('documentCaptureSize', () => {
 
   it('stays at 1080p when the browser says nothing about the device', () => {
     expect(documentCaptureSize({})).toEqual(STANDARD);
+  });
+});
+
+describe('selfieCaptureSize (2026-12-01)', () => {
+  it('asks a capable computer for 1280x720, where the feed is drawn large', () => {
+    expect(selfieCaptureSize({ hardwareConcurrency: 8, deviceMemory: 8 }, 1440)).toEqual({ width: 1280, height: 720 });
+  });
+  it('keeps a phone, a narrow window or a modest device at 640x480', () => {
+    expect(selfieCaptureSize({ hardwareConcurrency: 8, deviceMemory: 8 }, 390)).toEqual({ width: 640, height: 480 });
+    expect(selfieCaptureSize({ hardwareConcurrency: 4, deviceMemory: 8 }, 1440)).toEqual({ width: 640, height: 480 });
+    expect(selfieCaptureSize({ hardwareConcurrency: 8, deviceMemory: 2 }, 1440)).toEqual({ width: 640, height: 480 });
   });
 });

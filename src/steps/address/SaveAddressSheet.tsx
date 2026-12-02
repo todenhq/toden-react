@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { useVerificationContext } from '../../context/VerificationContext';
 import { NO_SAVE } from '../../lib/address-book';
+import { SheetTile } from '../../components/SheetParts';
 import { AddressBookSheet, SheetActions, SheetHeading, BookIcon, EnterIcon } from './AddressBookParts';
 import { useText } from '../../i18n';
 
@@ -45,23 +46,23 @@ export function SaveAddressSheet({
 
   return (
     <AddressBookSheet onClose={onClose}>
-      <div className="space-y-4">
+      <div className="space-y-6">
         <SheetHeading
           icon={BookIcon}
           title={t('address.book.save.title')}
           description={t('address.book.save.description')}
         />
-        <div className="flex items-center gap-3 rounded-xl border border-border p-3">
+        {/* The address on the chip intro's soft card (2026-12-02): the photo,
+            or a round tinted tile, beside the line. */}
+        <div className="flex items-center gap-4 rounded-2xl bg-surface-soft p-4">
           {preview ? (
-            <img src={preview} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+            <img src={preview} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
           ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <EnterIcon className="h-5 w-5" aria-hidden />
-            </span>
+            <SheetTile icon={EnterIcon} />
           )}
           <span className="min-w-0">
-            <span className="line-clamp-2 block text-sm font-medium">{line}</span>
-            {hasPhoto && <span className="mt-0.5 block text-xs text-muted-foreground">{t('address.book.save.photo')}</span>}
+            <span className="line-clamp-2 block text-base font-semibold text-foreground">{line}</span>
+            {hasPhoto && <span className="mt-0.5 block text-sm text-muted-foreground">{t('address.book.save.photo')}</span>}
           </span>
         </div>
         {hasDirections && (

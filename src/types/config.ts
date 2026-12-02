@@ -710,12 +710,12 @@ export interface VerificationConfig<C extends AnyCountry = AnyCountry> {
   country?: C;
 
   /**
-   * What the flow verifies: an individual (KYC — the default) or a business
-   * (KYB registry lookup). Normally supplied by a resolved workflow, not
-   * hand-written: **live business submissions require a published KYB
-   * workflow** (the server rejects them otherwise). Setting it as a prop is
-   * supported for the dashboard builder's live preview (`previewMode`), where
-   * submissions are mocked.
+   * What the flow verifies: an individual (KYC, the default) or a business
+   * (KYB registry lookup). Normally supplied by a resolved workflow. Without a
+   * workflow, `'business'` with {@link business} runs KYB from these props: the
+   * session is started as a business one, and the organisation needs KYB
+   * without a workflow switched on by Toden (otherwise the start is refused
+   * with `business_verifications_disabled`).
    */
   subjectType?: import('./business').SubjectType;
 
@@ -733,7 +733,8 @@ export interface VerificationConfig<C extends AnyCountry = AnyCountry> {
   /**
    * Business (KYB) subject configuration — the registry country, offered
    * products, and whether the registered business name is required. Like
-   * {@link subjectType}, this normally rides a resolved workflow config.
+   * {@link subjectType}, this normally rides a resolved workflow config; without
+   * a workflow it is what a business session runs from.
    */
   business?: import('./business').WorkflowBusinessConfig;
 
@@ -763,6 +764,9 @@ export interface VerificationConfig<C extends AnyCountry = AnyCountry> {
     idTypes?: AnyIdType[];
     /** Multi-ID: which of this country's IDs each verification may offer. */
     multiIdSlots?: Array<{ idTypes?: string[] }>;
+    /** Multi-ID in this country: false runs a single-ID verification here;
+     *  absent or true follows {@link multiId}. */
+    multiId?: boolean;
   }>;
 
   /** Subset of ID types to offer. Only types valid for the given country are accepted. */
@@ -806,11 +810,18 @@ export interface VerificationConfig<C extends AnyCountry = AnyCountry> {
      */
     businessName?: string;
     /**
-     * The applicant's email, when you already hold it. Not asked for in the flow:
-     * it is submitted so your organisation can have the applicant emailed about a
+     * The applicant's email, when you already hold it. The email verification
+     * step opens filled in with it (the person can change it), and it is
+     * submitted so your organisation can have the applicant emailed about a
      * decision, for example once their verification is approved.
      */
     email?: string;
+    /**
+     * The applicant's phone number in international format (a plus, the country
+     * code, then the number, e.g. +2348012345678). The phone verification step
+     * opens filled in with it, and the person can change it.
+     */
+    phone?: string;
   };
 
   /**

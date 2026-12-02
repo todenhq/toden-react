@@ -1,10 +1,10 @@
 'use client';
 
 import React, { createContext, useContext } from 'react';
-import { BookUser, CircleCheck, MapPin, MapPinCheck } from '../../components/icons';
+import { BookUser, MapPin, MapPinCheck, type AppIconComponent } from '../../components/icons';
+import { SheetCard, SheetHero, SheetNote, SheetRadio, SheetRow } from '../../components/SheetParts';
 import { Drawer, DrawerContent, DrawerTitle, useSheetClose } from '../../components/ui/drawer';
 import { useDesktopPointer } from '../../lib/use-desktop-pointer';
-import { cn } from '../../lib/utils';
 import { AddressBookDialog, AddressBookDialogTitle } from './AddressBookDialog';
 import { savedAddressLine, type SavedAddress } from '../../lib/address-book';
 import { useText } from '../../i18n';
@@ -32,7 +32,7 @@ export function AddressBookSheet({ onClose, children }: { onClose: () => void; c
   return (
     <Drawer direction="bottom" {...sheet.rootProps}>
       <DrawerContent aria-describedby={undefined} className="max-h-[85vh]">
-        <div className="overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5">{children}</div>
+        <div className="overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">{children}</div>
       </DrawerContent>
     </Drawer>
   );
@@ -47,35 +47,40 @@ export function SheetActions({ children }: { children: React.ReactNode }) {
   return <div className={dialog ? 'flex flex-row-reverse gap-3 [&>*]:flex-1' : 'space-y-2'}>{children}</div>;
 }
 
-/** A sheet's opening: its icon, title and one line of why, centred. */
+/**
+ * A sheet's opening, drawn as the chip intro's is (components/SheetParts;
+ * 2026-12-02, as the mobile SDKs): the hero in its soft rings, then the title
+ * and its line, left-aligned.
+ */
 export function SheetHeading({
-  icon: Icon,
+  icon,
   title,
   description,
 }: {
-  icon: React.ElementType;
+  icon: AppIconComponent;
   title: string;
   description: string;
 }) {
+  const Title = useContext(DialogShape) ? AddressBookDialogTitle : DrawerTitle;
   return (
-    <div className="text-center">
-      <span className="mx-auto mb-3 flex h-13 w-13 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <Icon className="h-6 w-6" aria-hidden />
-      </span>
-      {useContext(DialogShape) ? (
-        <AddressBookDialogTitle className="text-lg font-bold">{title}</AddressBookDialogTitle>
-      ) : (
-        <DrawerTitle className="text-lg font-bold">{title}</DrawerTitle>
-      )}
-      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+    <div>
+      <SheetHero icon={icon} />
+      <Title className="mt-4 font-heading text-2xl font-semibold text-foreground">{title}</Title>
+      <p className="mt-1 text-base text-muted-foreground">{description}</p>
     </div>
   );
 }
 
+export { SheetNote };
+
 export const BookIcon = BookUser;
 export const EnterIcon = MapPin;
 
-/** The saved addresses as a single-choice list. */
+/**
+ * The saved addresses as a single-choice list: the chip intro's soft grouped
+ * card, a round tinted tile leading each row, a hairline between rows and the
+ * radio at the row's end.
+ */
 export function SavedAddressList({
   addresses,
   selected,
@@ -87,36 +92,30 @@ export function SavedAddressList({
 }) {
   const t = useText();
   return (
-    <div role="radiogroup" aria-label={t('address.book.pick.title')} className="space-y-2">
+    <SheetCard role="radiogroup" label={t('address.book.pick.title')}>
       {addresses.map((a) => {
         const on = a.entryId === selected;
         return (
-          <button
+          <SheetRow
             key={a.entryId}
-            type="button"
             role="radio"
-            aria-checked={on}
+            selected={on}
             onClick={() => onSelect(a.entryId)}
-            className={cn(
-              'flex w-full min-h-[56px] items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              on ? 'border-primary bg-primary/[0.06]' : 'border-border bg-background hover:border-primary/40',
-            )}
-          >
-            <MapPin className={cn('h-5 w-5 shrink-0', on ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{savedAddressLine(a) || a.countryCode || ''}</span>
-              {a.presenceStatus === 'verified' && (
-                <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+            icon={MapPin}
+            title={<span className="line-clamp-2">{savedAddressLine(a) || a.countryCode || ''}</span>}
+            caption={
+              a.presenceStatus === 'verified' ? (
+                <span className="inline-flex items-center gap-1 text-[var(--verification-success,#0DA211)]">
                   <MapPinCheck className="h-3.5 w-3.5" aria-hidden />
                   {t('address.book.presence.verified')}
                 </span>
-              )}
-            </span>
-            {on && <CircleCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden />}
-          </button>
+              ) : null
+            }
+            trailing={<SheetRadio on={on} />}
+          />
         );
       })}
-    </div>
+    </SheetCard>
   );
 }
 

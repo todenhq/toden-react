@@ -19,6 +19,7 @@ export function ContactDestinationField({
   email,
   onEmailChange,
   onPhoneChange,
+  phoneValue,
   defaultCountry,
   geoCountry,
   disabled,
@@ -29,6 +30,8 @@ export function ContactDestinationField({
   email: string;
   onEmailChange: (value: string) => void;
   onPhoneChange: (value: { e164: string; isValid: boolean }) => void;
+  /** The number the field opens on (E.164), e.g. the one the organisation passed. Read once. */
+  phoneValue?: string;
   defaultCountry?: string;
   /** The visitor's IP country, pinned and tagged at the top of the picker. */
   geoCountry?: string | null;
@@ -61,6 +64,7 @@ export function ContactDestinationField({
     <div className="space-y-2">
       <Label>{t(businessKey('contact.phone.label', scopedBusiness))}</Label>
       <PhoneNumberInput
+        value={phoneValue}
         defaultCountry={defaultCountry}
         geoCountry={geoCountry}
         disabled={disabled}

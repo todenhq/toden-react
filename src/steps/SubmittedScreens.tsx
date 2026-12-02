@@ -132,18 +132,18 @@ export type TerminalTone = 'success' | 'declined' | 'neutral';
 
 const TONE: Record<TerminalTone, { ring: string; color: string; path: string }> = {
 	success: {
-		ring: 'bg-[var(--verification-success)]/10',
+		ring: 'bg-[var(--verification-success)]/10 border-[var(--verification-success)]/30',
 		color: 'text-[var(--verification-success)]',
 		path: 'M4 12l5 5L20 6',
 	},
 	// A cross, drawn with the same stroke and the same animation, so the screen
 	// reads as one design rather than a different screen for bad news.
 	declined: {
-		ring: 'bg-[var(--verification-error)]/10',
+		ring: 'bg-[var(--verification-error)]/10 border-[var(--verification-error)]/30',
 		color: 'text-[var(--verification-error)]',
 		path: 'M6 6l12 12M18 6L6 18',
 	},
-	neutral: { ring: 'bg-muted', color: 'text-muted-foreground', path: 'M12 8v5M12 16.5v.5' },
+	neutral: { ring: 'bg-muted border-border', color: 'text-muted-foreground', path: 'M12 8v5M12 16.5v.5' },
 };
 
 export function SubmitSuccessScreen({
@@ -165,32 +165,36 @@ export function SubmitSuccessScreen({
 	tone?: TerminalTone;
 }) {
 	const marks = TONE[tone];
+	// Drawn as the mobile SDKs draw it (React Native's SubmittedSuccess, Flutter's
+	// success view; user, 2026-12-02): an 88px badge with a ring, a large title
+	// and the description under it, and the action at the foot of the sheet
+	// rather than straight under the words.
 	return (
-		<div className='flex flex-col items-center gap-6 py-6 animate-fade-in'>
-			<div className={`flex h-20 w-20 items-center justify-center rounded-full ${marks.ring}`}>
-				<svg
-					className={`h-10 w-10 ${marks.color}`}
-					viewBox='0 0 24 24'
-					fill='none'
-					stroke='currentColor'
-					strokeWidth='3'
-					strokeLinecap='round'
-					strokeLinejoin='round'>
-					<path
-						d={marks.path}
-						strokeDasharray='100'
-						strokeDashoffset='100'
-						className='animate-checkmark'
-					/>
-				</svg>
-			</div>
+		<div className='flex flex-1 flex-col justify-between gap-6 animate-fade-in'>
+			<div className='flex flex-col items-center pt-6'>
+				<div className={`flex h-[88px] w-[88px] items-center justify-center rounded-full border-2 ${marks.ring}`}>
+					<svg
+						className={`h-11 w-11 ${marks.color}`}
+						viewBox='0 0 24 24'
+						fill='none'
+						stroke='currentColor'
+						strokeWidth='2.5'
+						strokeLinecap='round'
+						strokeLinejoin='round'>
+						<path
+							d={marks.path}
+							strokeDasharray='100'
+							strokeDashoffset='100'
+							className='animate-checkmark'
+						/>
+					</svg>
+				</div>
 
-			<div className='text-center space-y-2'>
-				<h2 className='text-xl font-semibold font-heading'>{title}</h2>
-				<p className='text-sm text-muted-foreground'>{description}</p>
-			</div>
+				<h2 className='mt-6 text-center text-2xl font-bold font-heading'>{title}</h2>
+				<p className='mt-2 text-center text-[15px] leading-relaxed text-muted-foreground'>{description}</p>
 
-			{extra}
+				{extra ? <div className='mt-6 w-full'>{extra}</div> : null}
+			</div>
 
 			{action === undefined ? null : 'note' in action ? (
 				<p className='text-sm text-muted-foreground text-center'>{action.note}</p>

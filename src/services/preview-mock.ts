@@ -44,6 +44,11 @@ export function withPreviewMocks(api: VerificationApi): VerificationApi {
       return { side: body.side, face: null, barcode: null };
     },
 
+    // Nothing was uploaded, so nothing is checked.
+    async checkSelfieCapture() {
+      return { face: null, usable: null, problem: null };
+    },
+
     async verify(): Promise<VerifyResponse> {
       await delay(500);
       // applicantKeyPersonId stays null so the KYB applicant double-submit

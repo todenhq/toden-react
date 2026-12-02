@@ -14,8 +14,11 @@ function useTouchDevice(): boolean {
   return touch;
 }
 
+// One way in, as a tile (2026-12-02, as the mobile SDKs): the camera in the
+// brand's colour, the file on the soft surface of the chip intro's cards,
+// each with its glyph in a round tile and a title over a hint.
 const TILE =
-  'flex min-h-[88px] flex-col items-start justify-between gap-3 rounded-2xl p-3.5 text-left transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+  'flex min-h-[132px] flex-1 flex-col items-start justify-between gap-4 rounded-2xl p-4 text-left transition-[background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
 /**
  * How the document comes in, as the workflow's `proofOfAddress.capture` says:
@@ -43,8 +46,8 @@ export function PoaUploadActions({
 
   if (uploading) {
     return (
-      <div role="status" className="flex items-center gap-3 rounded-2xl border border-border px-3.5 py-3.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+      <div role="status" className="flex items-center gap-4 rounded-2xl bg-surface-soft p-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
           <Loader2 className="h-4 w-4 animate-spin" />
         </span>
         <span className="text-sm font-medium">{t('proofOfAddress.uploading')}</span>
@@ -52,16 +55,18 @@ export function PoaUploadActions({
     );
   }
 
+  // Two tiles side by side (2026-12-02): taking a photo is the way most
+  // people will go, so it is the filled one.
   return (
-    <div className={cn('grid gap-2.5', capture === 'both' ? 'grid-cols-2' : 'grid-cols-1')}>
+    <div className="flex gap-3">
       {capture !== 'file' && (
-        <button type="button" onClick={onCamera} className={cn(TILE, 'bg-primary text-primary-foreground shadow-sm shadow-primary/25')}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
-            <Camera className="h-[18px] w-[18px]" />
+        <button type="button" onClick={onCamera} className={cn(TILE, 'bg-primary text-primary-foreground hover:opacity-95')}>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[0.22]">
+            <Camera className="h-5 w-5" />
           </span>
           <span>
-            <span className="block text-sm font-semibold">{t('proofOfAddress.action.camera')}</span>
-            <span className="block text-xs opacity-80">{t('proofOfAddress.action.cameraHint')}</span>
+            <span className="block text-base font-semibold">{t('proofOfAddress.action.camera')}</span>
+            <span className="mt-0.5 block text-sm opacity-80">{t('proofOfAddress.action.cameraHint')}</span>
           </span>
         </button>
       )}
@@ -82,19 +87,20 @@ export function PoaUploadActions({
           }}
           className={cn(
             TILE,
-            'border',
             capture === 'file' && 'min-h-0 flex-row items-center justify-start',
-            dragging ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40',
+            // A dragged file over the tile: the tint and a ring, in place of
+            // the old border, which the soft surface no longer has.
+            dragging ? 'bg-primary/10 ring-2 ring-primary' : 'bg-surface-soft hover:bg-primary/[0.08]',
           )}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Upload className="h-[18px] w-[18px]" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
+            <Upload className="h-5 w-5" />
           </span>
           <span>
-            <span className="block text-sm font-semibold">
+            <span className="block text-base font-semibold text-foreground">
               {dragging ? t('proofOfAddress.drop') : t('proofOfAddress.action.file')}
             </span>
-            <span className="block text-xs text-muted-foreground">
+            <span className="mt-0.5 block text-sm text-muted-foreground">
               {touch ? t('proofOfAddress.action.fileHint') : `${t('proofOfAddress.action.fileHint')}, ${t('proofOfAddress.action.dropHint')}`}
             </span>
           </span>

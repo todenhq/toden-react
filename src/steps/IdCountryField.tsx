@@ -6,6 +6,7 @@ import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useText } from '../i18n';
 import type { AnyCountry } from '../types/config';
+import { recordCountryChoice } from '../lib/step-log';
 
 /**
  * The country that issued the ID, at the top of the ID-type step: the
@@ -37,7 +38,11 @@ export function IdCountryField({ options }: { options: AnyCountry[] }) {
       label={t('selectDocument.country.label')}
       geoCountry={geo}
       onPick={(code) => {
-        if (code !== state.selectedCountry) dispatch({ type: 'SET_COUNTRY', payload: code as AnyCountry });
+        if (code === state.selectedCountry) return;
+        // The opening guess above is not the applicant's choice, so only this
+        // pick is recorded (lib/step-log.ts recordCountryChoice).
+        recordCountryChoice(state.selectedCountry, code);
+        dispatch({ type: 'SET_COUNTRY', payload: code as AnyCountry });
       }}
       copy={{
         placeholder: t('selectDocument.country.placeholder'),

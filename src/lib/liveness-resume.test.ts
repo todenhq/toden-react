@@ -71,3 +71,8 @@ describe('settleLivenessVideo', () => {
     expect(video()).toEqual({ recorded: false, failure: 'recording_missing' });
   });
 });
+
+it('sends a run saved at the bank step back to liveness, as RN and Flutter do (2026-12-01)', () => {
+  expect(withoutUnrecordedSelfie({ step: 'bank-account', mediaIds: { selfie: 'med_s' } }).step).toBe('liveness');
+});
+

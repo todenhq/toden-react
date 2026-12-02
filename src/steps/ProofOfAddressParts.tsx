@@ -33,4 +33,5 @@ export function PoaFlag({ country, className }: { country: string | null; classN
   return <CountryFlag code={country} className={className} title={regionCountryName(country)} />;
 }
 
-export const POA_CARD = 'w-full rounded-2xl border bg-background transition-colors duration-150';
+/** The chip intro's soft card (2026-12-02): the soft surface, no border. */
+export const POA_CARD = 'w-full overflow-hidden rounded-2xl bg-surface-soft transition-colors duration-150';

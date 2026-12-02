@@ -20,6 +20,9 @@ const AFTER_LIVENESS: ReadonlySet<string> = new Set<VerificationStep>([
   'address-entrance',
   'address-review',
   'questionnaire',
+  // After liveness too, as RN and Flutter already list it (2026-12-01): a run
+  // saved here with a selfie went back to no selfie and no liveness step.
+  'bank-account',
   'submitted',
 ]);
 

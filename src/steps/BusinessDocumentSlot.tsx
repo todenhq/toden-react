@@ -31,6 +31,9 @@ interface BusinessDocumentSlotProps {
 /**
  * One upload slot on the business-documents step: a picker (photo or PDF) that
  * uploads immediately, then an uploaded row with replace/remove.
+ *
+ * Drawn as the chip intro is (2026-12-02, as the mobile SDKs): the soft
+ * surface with no dashed outline, the upload glyph in a round tinted tile.
  */
 export function BusinessDocumentSlot({
   label,
@@ -62,7 +65,7 @@ export function BusinessDocumentSlot({
       />
 
       {uploaded ? (
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 p-4">
+        <div className="flex items-center gap-3 rounded-2xl bg-surface-soft p-4">
           {file ? (
             <UploadedFileThumb file={file} label={label} />
           ) : (
@@ -93,22 +96,20 @@ export function BusinessDocumentSlot({
           type="button"
           disabled={uploading}
           onClick={() => inputRef.current?.click()}
-          className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-border p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
+          className="flex w-full items-center gap-4 rounded-2xl bg-surface-soft p-4 text-left transition-colors hover:bg-primary/[0.08] disabled:opacity-70"
         >
-          {uploading ? (
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
-          ) : (
-            <Upload className="h-5 w-5 shrink-0 text-muted-foreground" />
-          )}
+          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
+            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+          </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">
+            <span className="block truncate text-base font-semibold">
               {label}
               {required && <span className="text-destructive"> *</span>}
             </span>
             {description && !uploading && (
               <span className="mt-0.5 block text-xs leading-relaxed text-foreground/70">{description}</span>
             )}
-            <span className="block text-xs text-muted-foreground">
+            <span className="mt-0.5 block text-sm text-muted-foreground">
               {uploading ? t('business.documents.uploading') : UPLOAD_HINT}
             </span>
           </span>

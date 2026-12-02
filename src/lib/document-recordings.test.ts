@@ -104,7 +104,7 @@ describe('the camera from the front to the back', () => {
 
   it('is not stopped by the shutter, so a back that follows never waits for it to start again', () => {
     expect(between('const captured = detection.capturedImage;', 'setCaptureZoom({')).not.toContain('camera.stop()');
-    expect(between('const compressed = await compressDocument(raw);', 'storeCapture(compressed, "camera");')).not.toContain('camera.stop()');
+    expect(between('const compressed = await compressDocument(raw);', 'storeCapture(compressed, "camera")')).not.toContain('camera.stop()');
   });
 
   it('turns the frame’s own sample over, with the frame up, and the box keeps its lines under it', () => {
@@ -120,8 +120,8 @@ describe('the camera from the front to the back', () => {
     expect(between('const immersive =', ';')).not.toContain('showFlipBanner');
   });
 
-  it('takes no second photo while the shutter zooms', () => {
-    expect(src).toContain('enabled: cameraActive && camera.isReady && !captureZoom,');
+  it('takes no second photo while the shutter zooms, or while the side\'s tick shows', () => {
+    expect(src).toContain('enabled: cameraActive && camera.isReady && !captureZoom && !captured,');
   });
 
   it('records each side on the one stream, the back from its turn-over on', () => {

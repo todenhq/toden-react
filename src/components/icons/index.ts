@@ -5,6 +5,7 @@ import {
   AlertTriangle as HugeAlertTriangle,
   ArrowLeftIcon as HugeArrowLeftIcon,
   ArrowRightIcon as HugeArrowRightIcon,
+  ArrowDataTransferHorizontalIcon as HugeArrowDataTransferHorizontalIcon,
   BadgeCheckIcon as HugeBadgeCheckIcon,
   BellRingIcon as HugeBellRingIcon,
   BookUserIcon as HugeBookUserIcon,
@@ -35,6 +36,7 @@ import {
   FlaskConicalIcon as HugeFlaskConicalIcon,
   FolderOpenIcon as HugeFolderOpenIcon,
   GlassesIcon as HugeGlassesIcon,
+  GlobeIcon as HugeGlobeIcon,
   HelpCircleIcon as HugeHelpCircleIcon,
   House as HugeHouse,
   IdentityCardIcon as HugeIdentityCardIcon,
@@ -101,6 +103,8 @@ export type { AppIconComponent, AppIconProps, AppIconSize } from './app-icon';
  */
 export const CircleAlert = createAppIcon(HugeAlertCircleIcon, 'CircleAlert');
 export const Glasses = createAppIcon(HugeGlassesIcon, 'Glasses');
+// The dashboard's choice for the same name.
+export const Globe = createAppIcon(HugeGlobeIcon, 'Globe');
 export const TriangleAlert = createAppIcon(HugeAlertTriangle, 'TriangleAlert');
 export const ArrowLeft = createAppIcon(HugeArrowLeftIcon, 'ArrowLeft');
 export const ArrowRight = createAppIcon(HugeArrowRightIcon, 'ArrowRight');
@@ -193,6 +197,9 @@ export const Nfc = createAppIcon(HugeSmartphoneNfcIcon, 'Nfc');
 export const Stamp = createAppIcon(HugeStamp, 'Stamp');
 export const Sparkles = createAppIcon(HugeSparklesIcon, 'Sparkles');
 export const Sun = createAppIcon(HugeSunIcon, 'Sun');
+// Two arrows passing each other: one thing traded for another, as between
+// the two countries in the wrong-country sheet's comparison.
+export const SwapHorizontal = createAppIcon(HugeArrowDataTransferHorizontalIcon, 'SwapHorizontal');
 export const SwitchCamera = createAppIcon(HugeSwitchCamera, 'SwitchCamera');
 export const Timer = createAppIcon(HugeTimerIcon, 'Timer');
 export const Upload = createAppIcon(HugeUploadIcon, 'Upload');

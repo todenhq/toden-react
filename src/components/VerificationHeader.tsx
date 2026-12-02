@@ -80,6 +80,8 @@ export interface VerificationHeaderProps {
   fullScreen?: boolean;
   /** Currently rendering fullscreen (forced, or user-expanded). */
   fullscreen: boolean;
+  /** The full-screen column the step is laid in (lib/fullscreen-column.ts), so the title lines up with it. */
+  column?: string;
   onToggleExpand: () => void;
   /** Draw a progress indicator at all (false on the config-error screen). */
   showProgress: boolean;
@@ -98,6 +100,7 @@ export function VerificationHeader({
   onClose,
   fullScreen,
   fullscreen,
+  column = 'xl:mx-auto xl:w-full xl:max-w-2xl',
   onToggleExpand,
   showProgress,
   asBar,
@@ -176,7 +179,7 @@ export function VerificationHeader({
         ref={titleSlotRef}
         className={cn(
           'px-6 pt-1.5 sm:pt-2 empty:hidden',
-          fullscreen && 'xl:mx-auto xl:w-full xl:max-w-2xl',
+          fullscreen && column,
         )}
       />
 
@@ -184,7 +187,7 @@ export function VerificationHeader({
           constrained to the same column as the body, or ten circles would
           strand themselves across a 1400px header. */}
       {showProgress && !asBar ? (
-        <div className={cn('mt-3 sm:mt-4', fullscreen && 'xl:mx-auto xl:w-full xl:max-w-2xl')}>
+        <div className={cn('mt-3 sm:mt-4', fullscreen && column)}>
           <StepIndicator progress={stepFraction} stepCount={stepCount} />
         </div>
       ) : null}

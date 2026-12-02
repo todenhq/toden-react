@@ -12,6 +12,7 @@ import { businessCountryName, isBusinessFlow } from '../lib/business';
 import { applicantCountryOptions } from '../lib/business-application';
 import type { AnyCountry } from '../types/config';
 import { useText } from '../i18n';
+import { recordCountryChoice } from '../lib/step-log';
 
 // Above this many offered countries, the flat button list becomes unusable, so
 // we switch to the searchable, region-grouped picker (Global Documents can
@@ -43,8 +44,16 @@ export function CountrySelectStep() {
   const selected = state.selectedCountry ?? named ?? null;
 
   const pick = (country: AnyCountry) => {
+    // The country a document from elsewhere named, picked after the capture
+    // check sent the applicant here: SET_COUNTRY keeps that ID type and its
+    // photos, so they go straight back to the review rather than choosing the
+    // same ID again (2026-12-01). Read before dispatching, which clears the hint.
+    const hint = state.countrySwitchHint;
+    const resumes =
+      hint?.country === country && hint.idType === state.selectedIdType && country !== state.selectedCountry;
+    recordCountryChoice(state.selectedCountry, country);
     dispatch({ type: 'SET_COUNTRY', payload: country });
-    dispatch({ type: 'SET_STEP', payload: 'id-type' });
+    dispatch({ type: 'SET_STEP', payload: resumes ? 'document-capture' : 'id-type' });
   };
 
   return (

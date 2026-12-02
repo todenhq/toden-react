@@ -1,0 +1,26 @@
+/* The cameras' shared motion (document scanner and liveness), 2026-12-02. */
+
+/* The captured tick (components/viewfinder/CapturedTick.tsx): the wash fades
+   in and the ticked circle springs from 0.6 to 1, a short overshoot standing
+   in for the mobile SDKs' spring. */
+@keyframes captured-tick-wash {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes captured-tick-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.verification-root .captured-tick-wash {
+  animation: captured-tick-wash 180ms ease-out both;
+}
+.verification-root .captured-tick-badge {
+  animation: captured-tick-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .verification-root .captured-tick-wash,
+  .verification-root .captured-tick-badge {
+    animation: captured-tick-wash 120ms ease-out both;
+  }
+}

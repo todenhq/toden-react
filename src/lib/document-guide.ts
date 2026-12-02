@@ -145,8 +145,9 @@ export function documentGuideRect(
   };
 }
 
-/** Corner radius of the guide, matching the Flutter painter. */
-export const DOCUMENT_GUIDE_RADIUS = 14;
+/** Corner radius of the guide's window. 16 since the redesign (2026-12-02),
+ *  as the React Native scanner's; the drawing only, never the crop. */
+export const DOCUMENT_GUIDE_RADIUS = 16;
 
 /**
  * The region of a camera FRAME that the guide is sitting over, given a viewport

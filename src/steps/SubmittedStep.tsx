@@ -21,7 +21,7 @@ import { recoveryStepFor, serverRefusalOf, type RefusedIdCheck } from "../lib/su
 import { goBackAfterRefusalAction } from "../lib/capture-back";
 import { sessionEndAction } from "../lib/session-cancelled";
 import type { VerificationStep } from "../types/config";
-import { multiIdWireSlots } from "../lib/multi-id";
+import { multiIdSwitchedOff, multiIdWireSlots } from "../lib/multi-id";
 import { keepsIdEvidence } from "../lib/resubmit";
 import { submitBusinessApplication } from "./submit-business";
 import { submissionRequestId } from "../lib/resumed-application";
@@ -145,7 +145,12 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 		// Multi-ID: everything was committed per slot; ONE submission carries all
 		// the checks (the server judges it by the workflow's pass policy). The
 		// primary (first) slot fills the single-ID fields.
-		const multiSlots = state.multiIdSlots.length >= 2 ? state.multiIdSlots : null;
+		// A country that runs single-ID never sends idChecks, whatever slots a
+		// restored or abandoned multi-ID walk left behind.
+		const multiSlots =
+			state.multiIdSlots.length >= 2 && !multiIdSwitchedOff(config)
+				? state.multiIdSlots
+				: null;
 		// Scoped flows carry the scope's transport marker instead of a picked ID —
 		// the server requires a published workflow of the matching scope for it.
 		const scope = configScope(config);

@@ -14,7 +14,7 @@ describe('the desktop window', () => {
     const css = read('globals.css');
     const none = css.indexOf('.verification-root.rounded-none { border-radius: 0; }');
     const restore = css.search(
-      /@media \(width >= 80rem\) \{\s*\.verification-root \.xl\\:rounded-2xl, \.verification-root\.xl\\:rounded-2xl \{ border-radius: var\(--verification-radius-2xl, 1rem\); \}/,
+      /@media \(width >= 80rem\) \{\s*\.verification-root \.xl\\:rounded-2xl, \.verification-root\.xl\\:rounded-2xl \{ border-radius: var\(--verification-radius-window, 1rem\); \}/,
     );
     expect(none).toBeGreaterThan(-1);
     // Same specificity, so it has to come after the rule it overrides.

@@ -1,6 +1,7 @@
 import type { VerificationState } from '../context/types';
 import { getStepLog, type StepLog } from './step-log';
 import { multiIdWireSlots } from './multi-id';
+import { bankAccountProgress, type SavedBankAccount } from './bank-account-resume';
 
 /**
  * The slice of flow state worth carrying between visits.
@@ -37,6 +38,12 @@ export interface SessionProgressPayload {
     contact?: unknown;
     questionnaireAnswers?: unknown;
     address?: unknown;
+    /**
+     * The bank account step's entry: what the submission needs, saved like the
+     * ID number is. Restored only while the step still offers its country
+     * (lib/bank-account-resume.ts).
+     */
+    bankAccount?: SavedBankAccount;
   };
 }
 
@@ -74,6 +81,7 @@ export function progressFromState(state: VerificationState): SessionProgressPayl
       contact: state.contact,
       questionnaireAnswers: state.questionnaireAnswers,
       address: state.address ?? undefined,
+      bankAccount: bankAccountProgress(state.bankAccount),
     },
   };
 }

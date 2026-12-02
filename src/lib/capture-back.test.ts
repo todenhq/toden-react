@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { initialVerificationState, verificationReducer } from '../context/VerificationContext';
 import type { VerificationState } from '../context/types';
-import { backToStepAction, goBackAfterRefusalAction } from './capture-back';
+import { backFromCheckAction, backToStepAction, goBackAfterRefusalAction } from './capture-back';
 import { captureLegBackStep, livenessRunsFor } from './liveness-step';
 import { recoveryStepFor } from './submit-recovery';
 import { bankAccountBackStep } from './bank-account-nav';
@@ -265,3 +265,24 @@ describe('Go back after a refused document photo on a multi-ID flow', () => {
     expect(goBackAfterRefusalAction('bank-account', config, state)).toEqual({ type: 'SET_STEP', payload: 'bank-account' });
   });
 });
+
+describe('Back from a later check with one possible ID (2026-12-01)', () => {
+  const config = { getIdTypeDefinition: (id: string) => ({ requiresDocumentCapture: id === 'passport' }) };
+  const state = { multiIdSlots: [{ idType: 'passport' }] };
+
+  it('steps into the previous check, since its picker would bounce straight back', () => {
+    expect(backFromCheckAction('id-type', { index: 1, safeOptions: ['bvn'] }, config, state)).toEqual({
+      type: 'UNCOMMIT_MULTI_ID_SLOT',
+      payload: { step: 'document-capture' },
+    });
+  });
+
+  it('goes to the picker when there is a choice to make, or on a first or single-ID check', () => {
+    // Flagged as Back, so a list of one steps on back past itself (2026-12-02).
+    const toPicker = { type: 'SET_STEP', payload: 'id-type', back: true };
+    expect(backFromCheckAction('id-type', { index: 1, safeOptions: ['bvn', 'nin'] }, config, state)).toEqual(toPicker);
+    expect(backFromCheckAction('id-type', { index: 0, safeOptions: ['bvn'] }, config, { multiIdSlots: [] })).toEqual(toPicker);
+    expect(backFromCheckAction('id-type', null, config, state)).toEqual(toPicker);
+  });
+});
+

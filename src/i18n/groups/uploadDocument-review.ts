@@ -69,6 +69,85 @@ export const UPLOAD_DOCUMENT_REVIEW_ENTRIES: TextEntry[] = [
     placeholders: ['country'],
   },
   { key: 'uploadDocument.check.changeCountry', label: 'Check: change country button', default: 'Change country' },
+  // The wrong-country card once the server names the country that issued the
+  // document (2026-12-01): {country} is that country, {picked} the one chosen,
+  // {doc} the document's word (`uploadDocument.check.doc.*`).
+  {
+    key: 'uploadDocument.check.issuedIn.title',
+    label: 'Check: document from another country, title',
+    default: 'This {doc} is from {country}',
+    placeholders: ['doc', 'country'],
+  },
+  {
+    key: 'uploadDocument.check.issuedIn.picked',
+    label: 'Check: document from another country, the country chosen',
+    default: 'You chose {picked}.',
+    placeholders: ['picked'],
+  },
+  {
+    key: 'uploadDocument.check.issuedIn.switchBody',
+    label: 'Check: document from another country, switch offered',
+    default: 'Switch to {country} to continue with this {doc}.',
+    multiline: true,
+    placeholders: ['country', 'doc'],
+  },
+  {
+    key: 'uploadDocument.check.issuedIn.notOffered',
+    label: 'Check: document from a country this verification does not offer',
+    default: "{country} isn't offered in this verification. Use a document issued in {picked}.",
+    multiline: true,
+    placeholders: ['country', 'picked'],
+  },
+  {
+    key: 'uploadDocument.check.issuedIn.unknownTitle',
+    label: 'Check: document from another country, title (country not named)',
+    default: "This document isn't from {picked}",
+    placeholders: ['picked'],
+  },
+  {
+    key: 'uploadDocument.check.issuedIn.useOrChoose',
+    label: 'Check: document from another country, use another or choose a country',
+    default: 'Use a document issued in {picked}, or choose another country.',
+    multiline: true,
+    placeholders: ['picked'],
+  },
+  {
+    key: 'uploadDocument.check.issuedIn.useOnly',
+    label: 'Check: document from another country, use another (one country offered)',
+    default: 'Use a document issued in {picked}.',
+    multiline: true,
+    placeholders: ['picked'],
+  },
+  {
+    key: 'uploadDocument.check.switchCountry',
+    label: "Check: switch to the document's country button",
+    default: 'Switch to {country}',
+    placeholders: ['country'],
+  },
+  {
+    key: 'uploadDocument.check.scanFrom',
+    label: "Check: scan another document button (the chosen country's flag beside it)",
+    default: 'Scan another document',
+  },
+  {
+    key: 'uploadDocument.check.uploadFrom',
+    label: "Check: upload another document button (the chosen country's flag beside it)",
+    default: 'Upload another document',
+  },
+  // The sheet's comparison of the two countries and the reminder left on the
+  // review once the sheet is put away (2026-12-01). {doc} as above.
+  { key: 'uploadDocument.check.youChose', label: 'Check: document from another country, caption over the country chosen', default: 'You chose' },
+  {
+    key: 'uploadDocument.check.yourDoc',
+    label: "Check: document from another country, caption over the document's country",
+    default: 'Your {doc}',
+    placeholders: ['doc'],
+  },
+  { key: 'uploadDocument.check.seeOptions', label: 'Check: reopen the document from another country sheet', default: 'See options' },
+  { key: 'uploadDocument.check.chooseCountry', label: 'Check: choose another country button', default: 'Choose another country' },
+  { key: 'uploadDocument.check.doc.passport', label: 'Check: the word for a passport', default: 'passport' },
+  { key: 'uploadDocument.check.doc.driversLicence', label: "Check: the word for a driver's licence", default: "driver's licence" },
+  { key: 'uploadDocument.check.doc.id', label: 'Check: the word for any other ID', default: 'ID' },
   {
     key: 'uploadDocument.check.notComplete',
     label: 'Check: document cut off',

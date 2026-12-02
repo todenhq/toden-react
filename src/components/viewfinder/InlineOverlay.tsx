@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DocumentScanOverlay } from './DocumentScanOverlay';
 import { DocumentGhost, type DocumentSpecimenSubject } from './DocumentGhost';
-import { DocumentPill, SideBadge } from './ImmersiveControls';
+import { DocumentPill } from './ImmersiveControls';
 import { HintPill, Shutter, SideButton, TORCH_CAPTION_OFF, TORCH_CAPTION_ON } from './ImmersiveBottomBar';
 import type { HintTone } from './immersive-glass';
 import { Flash, FlashOff } from '../icons';
@@ -13,7 +13,7 @@ import { inlineGuideBand, inlineHintTop, inlineLayout } from '../../lib/inline-l
 // The desktop / inline viewfinder: the full-screen camera's glass controls,
 // arranged inside the 16:10 box in the modal rather than over a phone screen.
 //
-//   top row      document pill (centred), side badge (right)
+//   top row      document pill with its side (centred)
 //   instruction  under the top row
 //   guide        in the band left between them (lib/inline-layout.ts)
 //   bottom row   the shutter (centred), the torch beside it if there is one
@@ -26,9 +26,6 @@ import { inlineGuideBand, inlineHintTop, inlineLayout } from '../../lib/inline-l
 // What it deliberately does NOT carry, because the surrounding desktop chrome
 // already does: the back control (the step header has one) and the upload
 // escape (the caption beneath the camera has one).
-
-/** A guess at the side badge's width until it has been measured. */
-const BADGE_WIDTH_GUESS = 96;
 
 /** The box's size, a new object only when a number changes. */
 export function useBoxSize(probeRef: React.RefObject<HTMLDivElement | null>) {
@@ -50,26 +47,10 @@ export function useBoxSize(probeRef: React.RefObject<HTMLDivElement | null>) {
   return size;
 }
 
-/** The side badge's width, so the centred document pill can give way to it. */
-function useWidth(ref: React.RefObject<HTMLDivElement | null>, guess: number) {
-  const [width, setWidth] = useState(guess);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const measure = () => {
-      const w = Math.ceil(el.getBoundingClientRect().width);
-      if (w > 0) setWidth(w);
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(el);
-    return () => observer?.disconnect();
-  }, [ref]);
-  return width;
-}
-
 export function InlineOverlay({
   side,
+  twoSided = true,
+  captured = false,
   documentLabel,
   specimen,
   showSpecimen,
@@ -89,6 +70,10 @@ export function InlineOverlay({
   primaryColor,
 }: {
   side: 'front' | 'back';
+  /** Only a document with a back has its side named in the top row. */
+  twoSided?: boolean;
+  /** The side was just taken: its tick shows in the frame. */
+  captured?: boolean;
   documentLabel: string;
   /** The ID being captured, for the sample document. */
   specimen: DocumentSpecimenSubject;
@@ -113,18 +98,17 @@ export function InlineOverlay({
   primaryColor: string;
 }) {
   const probeRef = useRef<HTMLDivElement | null>(null);
-  const badgeRef = useRef<HTMLDivElement | null>(null);
   const size = useBoxSize(probeRef);
-  const badgeWidth = useWidth(badgeRef, BADGE_WIDTH_GUESS);
 
   // The sizes for this box, and the band the guide is fitted into. Both are
   // derived from the box's height alone, as the capture step's crop is.
   const layout = inlineLayout(size?.height ?? 0);
   const band = useMemo(() => (size ? inlineGuideBand(size) : null), [size]);
 
-  // The document pill is centred and gives way first: it may use the width
-  // left between the badge and its mirror on the left, and truncates past it.
-  const sideWidth = Math.max(layout.topRowHeight, badgeWidth);
+  // The document pill, with its side, is centred and gives way first: it may
+  // use the width left between one control's width each side, and truncates
+  // past it (the side badge joined the pill, 2026-12-02).
+  const sideWidth = layout.topRowHeight;
   const pillMax = `max(${layout.topRowHeight}px, calc(100% - ${2 * (layout.edge + sideWidth + layout.topRowGap)}px))`;
 
   // Three equal slots, so the shutter stays centred with or without a torch.
@@ -151,16 +135,10 @@ export function InlineOverlay({
       )}
 
       {band && (
-        <DocumentScanOverlay
-          framing={framing}
-          progress={progress}
-          aspect={guideAspect}
-          band={band}
-          primaryColor={primaryColor}
-        />
+        <DocumentScanOverlay framing={framing} progress={progress} aspect={guideAspect} band={band} captured={captured} />
       )}
 
-      {/* Top row: document centred, side on the right. */}
+      {/* Top row: the document and its side, centred. */}
       <div
         className="pointer-events-none absolute inset-x-0 z-20"
         style={{ top: layout.edge, height: layout.topRowHeight }}
@@ -173,14 +151,7 @@ export function InlineOverlay({
             height={layout.topRowHeight}
             fontSize={layout.pillFontSize}
             flagClassName={layout.flagClassName}
-          />
-        </div>
-        <div ref={badgeRef} className="absolute top-0" style={{ right: layout.edge }}>
-          <SideBadge
-            side={side}
-            primaryColor={primaryColor}
-            height={layout.topRowHeight}
-            fontSize={layout.badgeFontSize}
+            side={twoSided === false ? undefined : side}
           />
         </div>
       </div>
@@ -217,6 +188,8 @@ export function InlineOverlay({
             primaryColor={primaryColor}
             blockedReason={shutterBlockedReason}
             size={layout.shutterSize}
+            // The dwell is drawn round the frame, where the person is looking.
+            showProgress={false}
           />
         </div>
         <div className={slot} style={{ height: layout.shutterSize }}>

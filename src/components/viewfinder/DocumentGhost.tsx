@@ -31,8 +31,9 @@ export const GHOST_TURN_DELAY_MS = 600;
 const GHOST_TURN_MS = 800;
 
 /** When it starts to leave if nothing is framed: long enough to read it, find
- *  the document and bring it up to the camera. */
-export const DOCUMENT_GHOST_MS = 5000;
+ *  the document and bring it up to the camera. 3.5s since 2026-12-02 (it was
+ *  5s), so it leaves the frame to the person's own document sooner. */
+export const DOCUMENT_GHOST_MS = 3500;
 /** A document in frame brings that forward, but never before it has been read. */
 const MIN_GHOST_MS = 2000;
 /** Slow on purpose, so it melts away over the camera rather than blinking off
@@ -40,8 +41,9 @@ const MIN_GHOST_MS = 2000;
 const FADE_OUT_MS = 1600;
 const FADE_IN_MS = 300;
 /** See-through, so the sample guides the person without hiding the camera: they
- *  have to see their own document arrive behind it. */
-const GHOST_OPACITY = 0.6;
+ *  have to see their own document arrive behind it. 0.38 since 2026-12-02: at
+ *  0.6 it washed the window milky. */
+const GHOST_OPACITY = 0.38;
 
 const SANS = 'system-ui, -apple-system, Helvetica Neue, Arial, sans-serif';
 const MONO = 'ui-monospace, Menlo, Consolas, monospace';

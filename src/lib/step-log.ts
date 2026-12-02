@@ -65,14 +65,21 @@ export type JourneyEventCode =
   | 'app_backgrounded'
   | 'app_foregrounded'
   | 'flow_closed'
-  | 'error_shown';
+  | 'error_shown'
+  | 'country_selected'
+  | 'country_changed'
+  | 'id_type_selected'
+  | 'id_type_changed';
 
 export interface JourneyEvent {
   code: JourneyEventCode;
   /** The step it happened on, named as the step log names steps. */
   step: string;
   at: string;
-  /** A closed sub-code (e.g. `no_face`); for `error_shown`, the SDK's error code. */
+  /**
+   * A closed sub-code (e.g. `no_face`); for `error_shown`, the SDK's error
+   * code; for the country and ID choices, what was picked (CHOICE_DETAIL).
+   */
   detail?: string;
 }
 
@@ -111,6 +118,8 @@ let events: JourneyEvent[] = [];
 let client: JourneyClient | null = null;
 /** How often each repeatable failure has happened this session. */
 let failures: Partial<Record<JourneyEventCode, number>> = {};
+/** Each multi-ID check's last ID picked by the applicant (0 on a single-ID run). */
+let idPicks = new Map<number, IdPick>();
 const urgentListeners = new Set<(code: JourneyEventCode) => void>();
 
 /** Fresh slate per session (called where integrity signals reset — modal open). */
@@ -119,6 +128,7 @@ export function resetStepLog(): void {
   clicks = [];
   events = [];
   failures = {};
+  idPicks = new Map();
 }
 
 /** The SDK and device facts every collected log carries. */
@@ -128,6 +138,21 @@ export function setJourneyClient(next: JourneyClient | null): void {
 
 /** A detail is a short snake_case code or nothing: never free text. */
 const DETAIL = /^[a-z][a-z0-9_]{0,31}$/;
+
+const COUNTRY = '[A-Z]{2}';
+const ID_PICK = `${COUNTRY}:[a-z0-9][a-z0-9_-]{0,39}`;
+/**
+ * The country and ID choices carry what was picked, in a fixed shape shared
+ * with kyc-core and the mobile SDKs: `NG`, `NG>KE`, `NG:passport`,
+ * `NG:nin>KE:passport`. Only an ISO country code and the SDK's own ID key can
+ * fit, so it is never free text; a detail that does not fit drops the event.
+ */
+const CHOICE_DETAIL: Partial<Record<JourneyEventCode, RegExp>> = {
+  country_selected: new RegExp(`^${COUNTRY}$`),
+  country_changed: new RegExp(`^${COUNTRY}>${COUNTRY}$`),
+  id_type_selected: new RegExp(`^${ID_PICK}$`),
+  id_type_changed: new RegExp(`^${ID_PICK}>${ID_PICK}$`),
+};
 
 /**
  * The events after which progress is saved at once rather than on the next
@@ -155,7 +180,9 @@ const SAVE_WHEN_REPEATED: ReadonlySet<JourneyEventCode> = new Set<JourneyEventCo
  */
 export function recordJourneyEvent(code: JourneyEventCode, detail?: string, now: Date = new Date()): void {
   const step = entries[entries.length - 1]?.step ?? 'unknown';
-  const safeDetail = detail && DETAIL.test(detail) ? detail : detail ? 'other' : undefined;
+  const choiceShape = CHOICE_DETAIL[code];
+  if (choiceShape && !(detail && choiceShape.test(detail))) return;
+  const safeDetail = choiceShape ? detail : detail && DETAIL.test(detail) ? detail : detail ? 'other' : undefined;
   const last = events[events.length - 1];
   const sinceLast = last ? now.getTime() - new Date(last.at).getTime() : Infinity;
   if (code === 'app_foregrounded' && last?.code === 'app_backgrounded' && sinceLast < BOUNCE_MS) {
@@ -172,6 +199,52 @@ export function recordJourneyEvent(code: JourneyEventCode, detail?: string, now:
   if (SAVE_AT_ONCE.has(code) || (SAVE_WHEN_REPEATED.has(code) && (failures[code] ?? 0) >= 2)) {
     notifyJourneyUrgent(code);
   }
+}
+
+/** One ID choice: the country it was picked in and the SDK's ID key. */
+export interface IdPick {
+  country: string;
+  idType: string;
+}
+
+/**
+ * Records the applicant choosing the ID's country: `country_selected` when
+ * none was in place, `country_changed` (`from>to`) when it replaces one, and
+ * nothing for the same country again. Called only where the applicant picks
+ * (the country step, the country field above the IDs, "Switch to {country}"),
+ * never for a guessed, passed-in or restored country.
+ */
+export function recordCountryChoice(from: string | null | undefined, to: string, now: Date = new Date()): void {
+  const next = to.toUpperCase();
+  const previous = from?.toUpperCase();
+  if (previous === next) return;
+  if (previous) recordJourneyEvent('country_changed', `${previous}>${next}`, now);
+  else recordJourneyEvent('country_selected', next, now);
+}
+
+/**
+ * Records the applicant choosing an ID for one check (`slot`, 0 on a single-ID
+ * run): `id_type_selected` (`CC:idType`) for the check's first pick,
+ * `id_type_changed` (`AA:from>BB:to`) when it replaces an earlier one, and
+ * nothing for the same ID in the same country again.
+ *
+ * The earlier pick is `current`, the selection in place (with the country in
+ * effect, so an ID kept across "Switch to {country}" is not a change when
+ * picked again), else the check's own last pick this run, which outlives a
+ * country change: that clears the selection, yet the applicant did choose
+ * it. Picks on another check are never the "from".
+ */
+export function recordIdTypeChoice(slot: number, pick: IdPick, current?: IdPick | null, now: Date = new Date()): void {
+  const next = { country: pick.country.toUpperCase(), idType: pick.idType };
+  const earlier = current?.idType ? current : idPicks.get(slot);
+  idPicks.set(slot, next);
+  const to = `${next.country}:${next.idType}`;
+  if (!earlier) {
+    recordJourneyEvent('id_type_selected', to, now);
+    return;
+  }
+  const from = `${earlier.country.toUpperCase()}:${earlier.idType}`;
+  if (from !== to) recordJourneyEvent('id_type_changed', `${from}>${to}`, now);
 }
 
 /** Asks for progress to be saved now (lib/journey-lifecycle.ts and recordJourneyEvent). */

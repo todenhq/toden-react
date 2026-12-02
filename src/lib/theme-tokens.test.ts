@@ -16,12 +16,19 @@ describe('radiusVars', () => {
     expect(vars['--verification-radius-2xl']).toBeDefined();
   });
 
-  it('keeps the rungs in proportion so relationships survive', () => {
-    // A card (2xl) must stay rounder than an input (xl), at every setting.
+  it('keeps the smaller rungs in proportion and caps the larger at the base', () => {
+    // No corner rounder than the workflow's own (2026-12-02): a card (2xl,
+    // 3xl) draws the base's corner, the smaller rungs scale with it.
     const vars = radiusVars(24); // 2× the 12px default
     expect(vars['--verification-radius-xl']).toBe('24px');
-    expect(vars['--verification-radius-2xl']).toBe('32px'); // 16 × 2
+    expect(vars['--verification-radius-2xl']).toBe('24px');
+    expect(vars['--verification-radius-3xl']).toBe('24px');
     expect(vars['--verification-radius-lg']).toBe('16px'); // 8 × 2
+  });
+
+  it("keeps the desktop window's own corner uncapped", () => {
+    expect(radiusVars(24)['--verification-radius-window']).toBe('32px'); // 16 × 2
+    expect(radiusVars(4)['--verification-radius-2xl']).toBe('4px');
   });
 
   it('squares everything off at 0', () => {

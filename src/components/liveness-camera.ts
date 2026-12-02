@@ -11,6 +11,22 @@ import { createContext, useContext, useEffect } from 'react';
  */
 export const LivenessCameraContext = createContext<() => void>(() => {});
 
+/**
+ * The liveness step tells the modal the camera is DONE with the face (the
+ * selfie just taken is being checked), so the flow goes back to its own theme:
+ * there is no face left to light, and a dark flow stays dark (user,
+ * 2026-12-02). A retake reports the camera again and the light comes back.
+ */
+export const LivenessLightReleaseContext = createContext<() => void>(() => {});
+
+/** Release the light hold while `done` is true. */
+export function useReleaseLivenessLight(done: boolean): void {
+  const release = useContext(LivenessLightReleaseContext);
+  useEffect(() => {
+    if (done) release();
+  }, [done, release]);
+}
+
 /** Report the camera screen as shown while `shown` is true. */
 export function useReportLivenessCamera(shown: boolean): void {
   const report = useContext(LivenessCameraContext);

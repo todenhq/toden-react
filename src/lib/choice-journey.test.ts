@@ -1,0 +1,161 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  EVENT_REPEAT_MS,
+  getStepLog,
+  recordCountryChoice,
+  recordIdTypeChoice,
+  recordJourneyEvent,
+  recordStep,
+  resetStepLog,
+} from './step-log';
+import { initialVerificationState, verificationReducer } from '../context/VerificationContext';
+import type { VerificationAction } from '../context/types';
+
+// The applicant choosing and changing their ID's country and ID type, on the
+// journey (user request 2026-12-01). Shared shape with kyc-core and the mobile
+// SDKs: `country_selected` CC, `country_changed` AA>BB, `id_type_selected`
+// CC:idType, `id_type_changed` AA:from>BB:to.
+
+const at = (ms: number) => new Date(Date.UTC(2026, 11, 1, 9, 0, 0) + ms);
+const events = () => (getStepLog()?.events ?? []).map((e) => [e.code, e.detail]);
+
+const src = join(new URL('.', import.meta.url).pathname, '..');
+const read = (rel: string) => readFileSync(join(src, rel), 'utf8');
+
+beforeEach(() => resetStepLog());
+
+describe('the country choice', () => {
+  it('is selected when none was in place, and changed (from>to) when it replaces one', () => {
+    recordStep('country-select');
+    recordCountryChoice(null, 'NG', at(0));
+    recordCountryChoice('NG', 'ke', at(1));
+    expect(events()).toEqual([
+      ['country_selected', 'NG'],
+      ['country_changed', 'NG>KE'],
+    ]);
+    expect(getStepLog()?.events?.[0]?.step).toBe('country-select');
+  });
+
+  it('records nothing for the same country again', () => {
+    recordCountryChoice('NG', 'NG', at(0));
+    recordCountryChoice('ng', 'NG', at(1));
+    expect(getStepLog()).toBeNull();
+  });
+
+  it('keeps only a detail of the fixed shape, so nothing but a country code can ride on it', () => {
+    recordJourneyEvent('country_selected', 'Nigeria', at(0));
+    recordJourneyEvent('country_changed', 'NG>Kenya', at(1));
+    recordJourneyEvent('id_type_selected', 'NG:Passport 123', at(2));
+    recordJourneyEvent('id_type_changed', 'NG:nin', at(3));
+    recordJourneyEvent('country_selected', undefined, at(4));
+    expect(getStepLog()).toBeNull();
+  });
+});
+
+describe('the ID choice', () => {
+  it('is selected for the first pick, changed for another, and nothing for the same again', () => {
+    recordStep('id-type');
+    recordIdTypeChoice(0, { country: 'NG', idType: 'nin' }, null, at(0));
+    recordIdTypeChoice(0, { country: 'NG', idType: 'drivers-license' }, { country: 'NG', idType: 'nin' }, at(1));
+    recordIdTypeChoice(0, { country: 'NG', idType: 'drivers-license' }, { country: 'NG', idType: 'drivers-license' }, at(2));
+    expect(events()).toEqual([
+      ['id_type_selected', 'NG:nin'],
+      ['id_type_changed', 'NG:nin>NG:drivers-license'],
+    ]);
+  });
+
+  it('counts the pick made before a country change as the "from", though the change cleared it', () => {
+    recordIdTypeChoice(0, { country: 'NG', idType: 'passport' }, null, at(0));
+    recordCountryChoice('NG', 'KE', at(1));
+    recordIdTypeChoice(0, { country: 'KE', idType: 'national-id' }, null, at(2));
+    expect(events()).toEqual([
+      ['id_type_selected', 'NG:passport'],
+      ['country_changed', 'NG>KE'],
+      ['id_type_changed', 'NG:passport>KE:national-id'],
+    ]);
+  });
+
+  it('is a change from the restored selection on a resumed run, and nothing when that ID is picked again', () => {
+    recordIdTypeChoice(0, { country: 'GH', idType: 'ghana-card' }, { country: 'GH', idType: 'ghana-card' }, at(0));
+    recordIdTypeChoice(0, { country: 'GH', idType: 'passport' }, { country: 'GH', idType: 'ghana-card' }, at(1));
+    expect(events()).toEqual([['id_type_changed', 'GH:ghana-card>GH:passport']]);
+  });
+
+  it('keeps the ID as is across "Switch to {country}": picking it again there is no change', () => {
+    recordIdTypeChoice(0, { country: 'NG', idType: 'passport' }, null, at(0));
+    recordCountryChoice('NG', 'GH', at(1));
+    recordIdTypeChoice(0, { country: 'GH', idType: 'passport' }, { country: 'GH', idType: 'passport' }, at(2));
+    expect(events()).toEqual([
+      ['id_type_selected', 'NG:passport'],
+      ['country_changed', 'NG>GH'],
+    ]);
+  });
+
+  it('gives each multi-ID check its own pick, never a change between checks', () => {
+    recordStep('id-type');
+    recordIdTypeChoice(0, { country: 'NG', idType: 'nin' }, null, at(0));
+    // The first check committed: the selection is cleared for the second.
+    recordStep('id-type', 2);
+    recordIdTypeChoice(1, { country: 'NG', idType: 'bvn' }, null, at(1));
+    recordIdTypeChoice(1, { country: 'NG', idType: 'passport' }, { country: 'NG', idType: 'bvn' }, at(2));
+    // Back into the first check, which holds its own pick again.
+    recordIdTypeChoice(0, { country: 'NG', idType: 'vnin' }, { country: 'NG', idType: 'nin' }, at(3));
+    expect(events()).toEqual([
+      ['id_type_selected', 'NG:nin'],
+      ['id_type_selected', 'NG:bvn'],
+      ['id_type_changed', 'NG:bvn>NG:passport'],
+      ['id_type_changed', 'NG:nin>NG:vnin'],
+    ]);
+  });
+
+  it('forgets the picks with the rest of the journey when a session starts', () => {
+    recordIdTypeChoice(0, { country: 'NG', idType: 'nin' }, null, at(0));
+    resetStepLog();
+    recordIdTypeChoice(0, { country: 'NG', idType: 'bvn' }, null, at(EVENT_REPEAT_MS + 1));
+    expect(events()).toEqual([['id_type_selected', 'NG:bvn']]);
+  });
+});
+
+describe('what is not the applicant choosing', () => {
+  it('records nothing from the state: a guessed country, a restored run, a kept ID or a switch', () => {
+    const actions: VerificationAction[] = [
+      { type: 'SET_COUNTRY_AUTO', payload: 'NG' },
+      { type: 'RESTORE_PROGRESS', payload: { step: 'id-type', data: { selectedCountry: 'KE', selectedIdType: 'passport' } } },
+      { type: 'SET_COUNTRY', payload: 'GH' },
+      { type: 'SELECT_ID_TYPE', payload: 'ghana-card' },
+      { type: 'SWITCH_DOCUMENT_COUNTRY', payload: 'NG' },
+    ];
+    actions.reduce(verificationReducer, initialVerificationState);
+    expect(getStepLog()).toBeNull();
+  });
+
+  it('records the ID only from a tap, never from the sole-option auto-select', () => {
+    const step = read('steps/IdTypeStep.tsx');
+    expect(step).toMatch(/else handleSelect\(soleOption\)/);
+    expect(step).toMatch(/onClick=\{\(\) => handleChoose\(idType\.key\)\}/);
+    expect(step.match(/recordIdTypeChoice\(/g)).toHaveLength(1);
+    expect(step).toMatch(/const handleChoose = [\s\S]*?recordIdTypeChoice\([\s\S]*?handleSelect\(value\)/);
+  });
+
+  it('records the country field only on a pick, never for the guess it opens with', () => {
+    const field = read('steps/IdCountryField.tsx');
+    const effect = field.slice(field.indexOf('useEffect('), field.indexOf('return ('));
+    expect(effect).toContain('SET_COUNTRY_AUTO');
+    expect(effect).not.toContain('recordCountryChoice');
+    expect(field).toMatch(/onPick=\{\(code\) => \{[\s\S]*?recordCountryChoice\(state\.selectedCountry, code\)/);
+  });
+
+  it('records the country step pick, the document-country hint path included', () => {
+    const step = read('steps/CountrySelectStep.tsx');
+    expect(step).toMatch(/recordCountryChoice\(state\.selectedCountry, country\);\s*dispatch\(\{ type: 'SET_COUNTRY'/);
+  });
+
+  it('records "Switch to {country}" as a country change', () => {
+    const step = read('steps/DocumentCaptureStep.tsx');
+    expect(step).toMatch(
+      /recordCountryChoice\(state\.selectedCountry \?\? config\.country, documentIssuer\);\s*dispatch\(\{ type: "SWITCH_DOCUMENT_COUNTRY"/,
+    );
+  });
+});

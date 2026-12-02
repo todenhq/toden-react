@@ -32,6 +32,12 @@ import React from 'react';
  * theme tokens, so the drawing inherits an org's palette and works in both
  * modes. Single SVG rather than positioned divs so the overlap, the tilts and
  * the fan stay geometrically exact at every width.
+ *
+ * Simplified and animated on 2026-12-02, as the mobile SDKs: no glow rings
+ * behind the arcs, three arcs not four, finer lines, a calmer tilt, and the
+ * phone without its buttons and caption bars. The document and the phone come
+ * together, the field switches on once they meet, and the phone leans in with
+ * each pulse (styles/nfc.css); with reduced motion it all stands still.
  */
 
 /**
@@ -47,7 +53,6 @@ const WAVES = [
   { r: 16, opacity: 0.9, delay: '0ms' },
   { r: 28, opacity: 0.65, delay: '150ms' },
   { r: 40, opacity: 0.42, delay: '300ms' },
-  { r: 50, opacity: 0.25, delay: '450ms' },
 ] as const;
 
 /** Half-angle of the fan, in degrees — wide enough to read as a field. */
@@ -76,112 +81,65 @@ export function NfcScanIllustration() {
         viewBox="0 0 320 240"
         fill="none"
         className="h-auto w-full"
-        // Decorative: the heading and the status line below already say what
-        // this is, so a screen reader gains nothing from a description of it.
-        aria-hidden
+        role="img"
+        aria-label="A phone held close to the chip in your document"
       >
         {/* ── The document, tucked BEHIND the phone ─────────────────────────
             THREE elements and nothing else: a portrait (this document is about
-            a PERSON), the chip (the thing being read), and the MRZ (which
-            BAC/PACE derive the chip's access keys from). Name/number ghost
-            bars were tried and cut — every element removed makes the three
-            that matter read faster.
+            a PERSON), the chip (the thing being read), and the MRZ (which the
+            chip's access keys are derived from). It slides in from the right
+            as the screen opens. */}
+        <g className="nfc-doc-arrive">
+          <g transform="rotate(4 212 112)">
+            <rect x="154" y="30" width="114" height="164" rx="12" className="fill-muted stroke-border" strokeWidth="1.5" />
 
-            The lower-left is hidden behind the phone (that is where it is
-            being held); the blank upper-left band is left for the field to
-            wash over. */}
-        <g transform="rotate(7 212 112)">
-          <rect
-            x="154" y="30" width="114" height="164" rx="10"
-            className="fill-muted/50 stroke-border" strokeWidth="2"
-          />
+            {/* Portrait, top-right: an outline glyph floating in its frame. */}
+            <rect x="224" y="46" width="32" height="42" rx="6" className="fill-foreground/10 stroke-border" strokeWidth="1.5" />
+            <g className="stroke-muted-foreground/50" strokeWidth="1.5" strokeLinecap="round" fill="none">
+              <circle cx="240" cy="61" r="5.5" />
+              <path d="M231.5 77.5a8.5 8.5 0 0 1 17 0" />
+            </g>
 
-          {/* Portrait, top-right — small, an ID photo not a poster. The person
-              is drawn as an outline glyph floating in the frame rather than a
-              filled bust cropped by it: at this size a clipped silhouette read
-              as a blob, and an icon that touches its frame reads as spilling
-              out of it. */}
-          <rect
-            x="224" y="46" width="32" height="42" rx="6"
-            className="fill-foreground/10 stroke-border" strokeWidth="1.5"
-          />
-          <g className="stroke-muted-foreground/50" strokeWidth="2" strokeLinecap="round" fill="none">
-            <circle cx="240" cy="61" r="5.5" />
-            <path d="M231.5 77.5a8.5 8.5 0 0 1 17 0" />
-          </g>
+            {/* The chip: the familiar card contact pad, centred on the card,
+                below the fan's lowest reach so the arcs can never touch it.
+                Neutral tone: the FIELD owns the accent. */}
+            <g className="stroke-muted-foreground/70" strokeWidth="1.5" fill="none">
+              <rect x="200.5" y="133" width="21" height="16" rx="3" className="fill-foreground/10" />
+              <path d="M200.5 138.3h21M200.5 143.7h21M211 138.3v5.4" />
+            </g>
 
-          {/* The chip — the familiar card contact pad, CENTRED on the card.
-              With the text lines gone it is the card's focal middle, and the
-              centre line is what makes the composition read as designed rather
-              than leftover: photo weights the top-right, chip holds the axis,
-              MRZ grounds the bottom. Sits below the field's arc zone, so the
-              fan never touches it. Neutral tone: the FIELD owns the accent. */}
-          <g className="stroke-muted-foreground/70" strokeWidth="1.5" fill="none">
-            <rect x="200.5" y="133" width="21" height="16" rx="3" className="fill-foreground/10" />
-            <path d="M200.5 138.3h21M200.5 143.7h21M211 138.3v5.4" />
-          </g>
-
-          {/* The MRZ: two rows of ghost text running the full width, the left
-              end disappearing behind the phone the way the real zone runs edge
-              to edge. In the BORDER tone, not the icon tone — it is background
-              texture, and at the icons' weight it competed with the chip.
-              Dropped low on the card, where the real zone lives. */}
-          <g className="stroke-border" strokeWidth="3" strokeLinecap="round" fill="none">
-            <path d="M170 174h84" strokeDasharray="6 4" />
-            <path d="M166 184h88" strokeDasharray="4 5" strokeOpacity="0.7" />
+            {/* The MRZ, low on the card, running edge to edge behind the
+                phone. Border tone: background texture, not an icon. */}
+            <g className="stroke-border" strokeWidth="2.5" strokeLinecap="round" fill="none">
+              <path d="M170 178h84" strokeDasharray="6 4" />
+            </g>
           </g>
         </g>
 
-        {/* ── The phone, in front, screen toward us ─────────────────────────
-            Dynamic-island pill, a waiting screen, ghost caption bars — the
-            minimum that reads "front of a phone, app open" at a glance. */}
-        <g transform="translate(12 0) rotate(-5 112 126)">
-          {/* Volume buttons, as nubs proud of the left edge — on the side away
-              from the field, so hardware detail never crowds the signal. */}
-          <rect x="57" y="84" width="3" height="14" rx="1.5" className="fill-foreground/25" />
-          <rect x="57" y="103" width="3" height="14" rx="1.5" className="fill-foreground/25" />
-          {/* One surface, edge to edge — no inner screen outline. A second
-              rectangle inside the body read as a border around a border; a
-              modern phone's face is a single dark sheet of glass, and the
-              island + home indicator are what say "screen", not a frame.
-
-              TWO stacked rects, deliberately: the tint token is an alpha fill
-              (`muted/40`), and used alone it let the card ghost THROUGH the
-              phone — a see-through phone in front of the very document it is
-              supposed to be covering. The opaque base makes the glass solid;
-              the tint on top keeps the screen shade. */}
-          <rect x="60" y="30" width="104" height="192" rx="24" className="fill-background" />
-          <rect
-            x="60" y="30" width="104" height="192" rx="24"
-            className="fill-muted/40 stroke-foreground/25" strokeWidth="2"
-          />
-          <rect x="99" y="46" width="26" height="8" rx="4" className="fill-foreground/25" />
-
-          {/* Ghost caption bars where the instruction copy sits in the app.
-              The screen deliberately shows nothing else: the live field beside
-              the phone is the subject, and an icon on the screen was a second,
-              smaller copy of it competing for the same glance. */}
-          <rect x="87" y="170" width="50" height="5" rx="2.5" className="fill-border" />
-          <rect x="96" y="181" width="32" height="4" rx="2" className="fill-border" opacity="0.6" />
-
-          {/* Home indicator — the strongest single "this is the front" cue a
-              modern phone has. */}
-          <rect x="97" y="205" width="30" height="3.5" rx="1.75" className="fill-foreground/20" />
+        {/* ── The phone, in front, screen toward us, pressed in close ───────
+            Comes in from the left to meet the document, then leans in with
+            each pulse of the field, as a phone held to a chip does. One opaque
+            body, so the card never ghosts through the glass; the island and
+            the home indicator are what say "the front of a phone". */}
+        <g className="nfc-phone-arrive">
+          <g className="nfc-phone-lean">
+            <g transform="translate(12 0) rotate(-3 112 126)">
+              <rect
+                x="60" y="30" width="104" height="192" rx="24"
+                className="fill-background stroke-foreground/25" strokeWidth="1.75"
+              />
+              <rect x="99" y="46" width="26" height="8" rx="4" className="fill-foreground/20" />
+              {/* Home indicator: the strongest "this is the front" cue. */}
+              <rect x="97" y="205" width="30" height="3.5" rx="1.75" className="fill-foreground/20" />
+            </g>
+          </g>
         </g>
 
-        {/* ── The field ────────────────────────────────────────────────────
-            Drawn OVER both objects: a field wraps what it couples, it is not a
-            decal on either one. The glow washing onto the screen's edge is the
-            phone "sensing" it. */}
-        <g className="text-primary">
-          {/* The field falls off with distance — the reason the document has
-              to be held CLOSE. Said as flat concentric steps (no gradients in
-              the flow, house rule 2026-08-29). */}
-          <circle cx={COUPLING.x} cy={COUPLING.y} r="90" fill="currentColor" fillOpacity="0.04" />
-          <circle cx={COUPLING.x} cy={COUPLING.y} r="56" fill="currentColor" fillOpacity="0.07" />
-          <circle cx={COUPLING.x} cy={COUPLING.y} r="28" fill="currentColor" fillOpacity="0.12" />
-          <g stroke="currentColor" strokeWidth="3.25" strokeLinecap="round" fill="none">
-            <circle cx={COUPLING.x} cy={COUPLING.y} r="4.5" fill="currentColor" stroke="none" />
+        {/* ── The field, over both objects, once the two have met ──────────
+            A field wraps what it couples, it is not a decal on either one. */}
+        <g className="nfc-field-in text-primary">
+          <circle cx={COUPLING.x} cy={COUPLING.y} r="4" fill="currentColor" />
+          <g stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none">
             {WAVES.map((w) => (
               <path
                 key={w.r}

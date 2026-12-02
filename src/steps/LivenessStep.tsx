@@ -2,10 +2,10 @@
 
 import React, { useRef, useState, useEffect, useLayoutEffect, useCallback, useContext } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, RotateCcw } from '../components/icons';
+import { Check, Loader2, RotateCcw, TriangleAlert } from '../components/icons';
 import { StepHeader } from '../components/StepHeader';
 import { useSetCaptureLight } from '../components/capture-light';
-import { useReportLivenessCamera } from '../components/liveness-camera';
+import { useReleaseLivenessLight, useReportLivenessCamera } from '../components/liveness-camera';
 import { flashOverlayColor } from '../liveness/flash-overlay';
 import { Button } from '../components/ui/button';
 import { CameraPermissionPrimer } from '../components/CameraPermissionPrimer';
@@ -37,12 +37,15 @@ import {
   createVideoRecorder,
   pickVideoMimeType,
   logCaptureSize,
+  selfieCaptureSize,
 } from '../lib/capture-settings';
 import { challengeInstruction, isDirectionChallenge } from '../liveness/types';
 import { useText, type TextFn } from '../i18n';
 import { usePortalHost } from '../lib/sdk-frame-context';
 import { LivenessHandover, useSelfieAutoAdvance } from './liveness-handover';
+import { SubmittingScreen } from './SubmittedScreens';
 import { showsSelfieReview } from '../lib/biometric-options';
+import { selfieProblemMessage, selfieRetakeAdvice, type SelfieCaptureCheckResult } from '../lib/selfie-capture-check';
 import { isSelfieBlurry, measureSelfieSharpness } from '../lib/selfie-sharpness';
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { useSetImmersiveCapture } from '../components/immersive-capture';
@@ -55,6 +58,7 @@ import {
   type Size,
 } from '../lib/liveness-cutout';
 import { LiveView } from './liveness/LiveView';
+import { CAPTURED_TICK_MS } from '../components/viewfinder/CapturedTick';
 import { ReviewView } from './liveness/ReviewView';
 import type { SelfieScene } from '../lib/selfie-review';
 import { useBlurBudget } from './liveness/use-blur-budget';
@@ -62,9 +66,10 @@ import { useLivenessAttempts } from './liveness/use-liveness-attempts';
 import { attemptsLeftLine } from '../lib/liveness-attempts';
 import { journeyUpload } from '../lib/journey';
 
-/** How long the full-screen camera is held after the photo: the shutter, then
- *  the scan down the window (globals.css `liveness-scan`), then a breath. */
-const SCAN_HOLD_MS = 800;
+/** How long the full-screen camera is held after the photo: the shutter's
+ *  flash, then the tick a document side shows, then a breath: about as long as
+ *  the pass of light it replaced (2026-12-02), so the step takes no longer. */
+const SCAN_HOLD_MS = 150 + CAPTURED_TICK_MS + 100;
 
 // ---------------------------------------------------------------------------
 // LivenessStep — active liveness check with gesture challenges
@@ -81,6 +86,11 @@ export function LivenessStep() {
   // The fresh capture measured soft. A notice on the review, never a gate:
   // Continue stays available whatever it says (see lib/selfie-sharpness).
   const [selfieSoft, setSelfieSoft] = useState(false);
+  // The server's selfie check (lib/selfie-capture-check): 'idle' before the
+  // upload lands, 'checking' while it answers, then its answer (null: unknown).
+  const [selfieCheck, setSelfieCheck] = useState<'idle' | 'checking' | SelfieCaptureCheckResult | null>('idle');
+  // Retakes the check asked for, so Continue anyway is offered after a few.
+  const [checkRetakes, setCheckRetakes] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [retryInfo, setRetryInfo] = useState<{ attempt: number; total: number } | null>(null);
@@ -128,9 +138,12 @@ export function LivenessStep() {
   const microphone = useDocumentMicrophone(wantsAudio && cameraAllowed);
   const microphoneRef = useRef(microphone.stream);
   microphoneRef.current = microphone.stream;
+  // Sharper on a computer, where the feed is drawn large (selfieCaptureSize).
+  const [selfieSize] = useState(() => selfieCaptureSize());
   const camera = useCamera({
     facingMode: 'user',
     enabled: cameraAllowed && (!wantsAudio || microphone.settled),
+    resolution: selfieSize,
   });
   const { capture } = useImageCapture({ videoRef: camera.videoRef, mirror: true });
   const { compress, isCompressing } = useImageCompress();
@@ -364,7 +377,7 @@ export function LivenessStep() {
         });
       }
 
-      // The frame is held for the shutter and the scan that follows it; the
+      // The frame is held for the shutter and the tick that follows it; the
       // review would otherwise replace them unseen.
       await new Promise<void>((resolve) => setTimeout(resolve, SCAN_HOLD_MS));
 
@@ -415,6 +428,16 @@ export function LivenessStep() {
       setRetryInfo(null);
       setIsUploading(false);
       dispatch({ type: 'SET_SELFIE_UPLOAD', payload: { status: 'done', message: null } });
+      // Can the face comparison read it? Asked before the person moves on, so
+      // a selfie it cannot read is taken again now, not after the
+      // verification is charged and held or declined. Never holds the flow up:
+      // a failure or a timeout answers null, which asks nothing.
+      setSelfieCheck('checking');
+      const sessionId = verificationState.sessionId;
+      const checked = api.checkSelfieCapture
+        ? await api.checkSelfieCapture({ mediaId, ...(sessionId ? { sessionId } : {}) }).catch(() => null)
+        : null;
+      setSelfieCheck(checked);
     } catch (err) {
       setRetryInfo(null);
       setIsUploading(false);
@@ -459,12 +482,21 @@ export function LivenessStep() {
   // answer adds the attempts left to the failure panel (or ends the flow).
   const attempts = useLivenessAttempts(phase, phase === 'failed' ? liveness.state.reason : null);
 
+  // What the selfie check asks for, if anything, and whether it is still answering.
+  const checkAnswer = selfieCheck === 'idle' || selfieCheck === 'checking' ? null : selfieCheck;
+  const checkAdvice = selfieRetakeAdvice(checkAnswer, checkRetakes);
+  const checkPending = selfieCheck === 'checking';
+  // Continue is held back while the check answers, and when it asks for a retake that cannot be skipped.
+  const continueHeld = checkPending || Boolean(checkAdvice && !checkAdvice.canContinue);
+
   // ---------------------------------------------------------------------------
   // Navigation
   // ---------------------------------------------------------------------------
 
   const handleRetake = () => {
     primeSpeech();
+    if (checkAdvice) setCheckRetakes((n) => n + 1);
+    setSelfieCheck('idle');
     setPreview(null);
     setPreviewScene(null);
     setUploadError(null);
@@ -529,7 +561,9 @@ export function LivenessStep() {
   // selfie that already exists stays put (see `arrivedDone`).
   useSelfieAutoAdvance({
     enabled: !selfieReview && !arrivedDone,
-    ready: (!!preview || restoredSelfie) && !uploadError,
+    // A fresh capture waits for the upload and the selfie check, and stops for
+    // a retake it asks for; a restored selfie was checked when it was taken.
+    ready: (restoredSelfie || (!!preview && selfieCheck !== 'idle' && !checkPending && !checkAdvice)) && !uploadError,
     onAdvance: handleContinue,
   });
 
@@ -551,7 +585,7 @@ export function LivenessStep() {
   // restored selfie with no photo stay ordinary modal screens.
   const cameraScreen =
     !preview && !restoredSelfie && !camera.permissionDenied && !showReadyPrimer && !needsPrimer;
-  const handingOver = (!!preview || restoredSelfie) && !selfieReview && !uploadError && !arrivedDone;
+  const handingOver = (!!preview || restoredSelfie) && !selfieReview && !uploadError && !arrivedDone && !checkAdvice;
   const immersive = cameraScreen || (!!preview && !handingOver);
   const setImmersiveCapture = useSetImmersiveCapture();
   // A LAYOUT effect, so the modal has dropped its header and padding before
@@ -569,6 +603,12 @@ export function LivenessStep() {
   }, [immersive, cameraScreen]);
   const blurs = useBlurBudget(immersive && cameraScreen);
 
+  // "Checking your selfie": the camera is done, so the flow goes back to its
+  // own theme (a dark flow stays dark), as the review does on mobile.
+  const checkingSelfie =
+    !!preview && !selfieReview && !uploadError && !arrivedDone && !checkAdvice && (checkPending || selfieCheck === 'idle');
+  useReleaseLivenessLight(checkingSelfie);
+
   // ---------------------------------------------------------------------------
   // Preview mode (after selfie is captured)
   // ---------------------------------------------------------------------------
@@ -577,7 +617,22 @@ export function LivenessStep() {
     // Review hidden: the hook above advances on this render; the view is the
     // submitted step's own loading screen, so the hand-over is invisible. A
     // FAILED upload still gets the review, for its retry.
-    if (!selfieReview && !uploadError && !arrivedDone) {
+    if (!selfieReview && !uploadError && !arrivedDone && !checkAdvice) {
+      // A fresh selfie still uploading or being checked says so, as the
+      // document step does while its photo is checked (DocumentHandover);
+      // the hand-over's own words describe the submission (2026-11-30).
+      if (checkingSelfie) {
+        return (
+          <SubmittingScreen
+            title={t('presence.check.handoverTitle')}
+            description={
+              retryInfo && isUploading
+                ? t('presence.review.retrying', { attempt: retryInfo.attempt, total: retryInfo.total })
+                : t('presence.check.handoverDescription')
+            }
+          />
+        );
+      }
       return <LivenessHandover />;
     }
     // Finished on an earlier visit and no review to show: no Retake, so the
@@ -595,8 +650,18 @@ export function LivenessStep() {
                 ? t('presence.review.doneTitle')
                 : t('presence.review.captured')
           }
-          note={done ? t('presence.review.doneDescription') : selfieSoft ? t('presence.review.blurry') : null}
-          noteIsWarning={!done && selfieSoft}
+          note={
+            done
+              ? t('presence.review.doneDescription')
+              : checkAdvice
+                ? selfieProblemMessage(checkAdvice.problem, t)
+                : checkPending
+                  ? t('presence.check.checking')
+                  : selfieSoft
+                    ? t('presence.review.blurry')
+                    : null
+          }
+          noteIsWarning={!done && (Boolean(checkAdvice) || (!checkPending && selfieSoft))}
           retrying={
             retryInfo && isUploading
               ? t('presence.review.retrying', { attempt: retryInfo.attempt, total: retryInfo.total })
@@ -605,9 +670,11 @@ export function LivenessStep() {
           uploadError={uploadError}
           busy={isCompressing || isUploading}
           onRetake={done ? null : handleRetake}
-          retakeLabel={t('common.retake')}
+          retakeLabel={checkAdvice ? t('presence.check.retake') : t('common.retake')}
+          retakePrimary={Boolean(checkAdvice)}
           onContinue={uploadError ? () => uploadSelfie(preview) : handleContinue}
-          continueLabel={uploadError ? t('presence.review.retryUpload') : t('common.continue')}
+          continueLabel={uploadError ? t('presence.review.retryUpload') : checkAdvice ? t('common.continueAnyway') : t('common.continue')}
+          continueDisabled={!uploadError && continueHeld}
           blurs={blurs}
           onBack={handleBack}
         />
@@ -654,9 +721,22 @@ export function LivenessStep() {
           <p className="text-center text-sm text-destructive">{uploadError}</p>
         )}
 
+        {/* The selfie check asks for a retake: the comparison could not read
+            this face, or may not. Retake leads; Continue anyway only where the
+            check allows it (lib/selfie-capture-check). */}
+        {checkAdvice && !done && (
+          <div role="alert" className="flex w-full items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 animate-lighting-in dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400">
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>{selfieProblemMessage(checkAdvice.problem, t)}</span>
+          </div>
+        )}
+        {checkPending && !done && (
+          <p className="text-center text-xs text-muted-foreground" role="status">{t('presence.check.checking')}</p>
+        )}
+
         {/* Blurry selfie: the same amber notice the lighting warning uses.
             Advice, not a block. Retake and Continue both stay enabled. */}
-        {selfieSoft && preview && !done && (
+        {selfieSoft && preview && !done && !checkAdvice && !checkPending && (
           <div className="flex w-full items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 animate-lighting-in dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" aria-hidden>
               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
@@ -669,22 +749,23 @@ export function LivenessStep() {
 
         <div className="flex gap-3">
           {!done && (
-            <Button variant="outline" className="flex-1 gap-2" onClick={handleRetake} disabled={isCompressing || isUploading}>
+            <Button variant={checkAdvice ? 'default' : 'outline'} className="flex-1 gap-2" onClick={handleRetake} disabled={isCompressing || isUploading}>
               <RotateCcw className="h-4 w-4" />
-              {t('common.retake')}
+              {checkAdvice ? t('presence.check.retake') : t('common.retake')}
             </Button>
           )}
           <Button
+            variant={checkAdvice ? 'outline' : 'default'}
             className="flex-1 gap-2"
             onClick={uploadError && preview ? () => uploadSelfie(preview) : handleContinue}
-            disabled={isCompressing || isUploading}
+            disabled={isCompressing || isUploading || (!uploadError && continueHeld)}
           >
             {isUploading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Check className="h-4 w-4" />
             )}
-            {uploadError ? t('presence.review.retryUpload') : t('common.continue')}
+            {uploadError ? t('presence.review.retryUpload') : checkAdvice ? t('common.continueAnyway') : t('common.continue')}
           </Button>
         </div>
 
@@ -913,6 +994,7 @@ export function LivenessStep() {
               }
             : null
         }
+        searching={phase === 'positioning' && !liveness.isFaceDetected}
         dimRoom={dimRoom}
         blurs={blurs}
         onBack={handleBack}

@@ -3,6 +3,7 @@
 import React from 'react';
 import * as Flags from 'country-flag-icons/react/3x2';
 import { cn } from '../lib/utils';
+import { FLAG_ACCENTS } from '../lib/flag-accents.generated';
 
 type FlagComponent = React.ComponentType<{
   title?: string;
@@ -75,6 +76,48 @@ export function CountryFlag({ code, className, title }: CountryFlagProps) {
         preserveAspectRatio="xMidYMid slice"
         className="h-full w-full block object-cover"
       />
+    </span>
+  );
+}
+
+/** The flag's accent colour (`#rrggbb`), or null for a code with none. */
+export function flagAccentOf(code: string | null | undefined): string | null {
+  return (code && FLAG_ACCENTS[code.toUpperCase()]) || null;
+}
+
+const MARK_SIZES = {
+  // Beside a step title (2026-12-01).
+  title: { ring: 'h-7 w-7 border-[3px]', flag: 'h-full w-full' },
+  lg: { ring: 'h-[72px] w-[72px] border-[5px]', flag: 'h-full w-full' },
+  md: { ring: 'h-11 w-11 border-4', flag: 'h-full w-full' },
+  ms: { ring: 'h-9 w-9 border-[3px]', flag: 'h-full w-full' },
+  // The country summary row ("Your ID was issued in").
+  // 48 with the ring, so the flag inside stays the 40 it was before it.
+  row: { ring: 'h-12 w-12 border-4', flag: 'h-full w-full' },
+  sm: { ring: 'h-8 w-8 border-[3px]', flag: 'h-full w-full' },
+  xs: { ring: 'h-6 w-6 border-2', flag: 'h-full w-full' },
+} as const;
+
+/**
+ * A flag as the country lists draw it, the way the bank list draws a bank
+ * (BankLogo.tsx, user request 2026-12-01): the flag fills a circle, and
+ * around it, touching it, runs a thick ring in the flag's own accent
+ * (lib/flag-accents.generated.ts) at 55%, so it reads as the country's colour
+ * and frames the flag rather than competing. `lg` (72px) as a sheet's hero
+ * (the document from another country), `md` (44px) in a list, `ms` (36px)
+ * in the sheet's comparison of two countries, `sm` (32px) in a field, `xs`
+ * (24px) leading a button's label. A country with no accent is ringed in the
+ * organisation's colour.
+ */
+export function FlagMark({ code, size = 'md', title }: { code: string | null | undefined; size?: keyof typeof MARK_SIZES; title?: string }) {
+  if (!code) return null;
+  const accent = flagAccentOf(code);
+  return (
+    <span
+      className={cn('inline-flex shrink-0 overflow-hidden rounded-full', !accent && 'border-primary/55', MARK_SIZES[size].ring)}
+      style={accent ? { borderColor: `${accent}8c` } : undefined}
+    >
+      <CountryFlag code={code} className={MARK_SIZES[size].flag} title={title} />
     </span>
   );
 }

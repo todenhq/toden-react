@@ -120,6 +120,12 @@ export function useSheetClose(onClosed: () => void) {
  * The house sheet header: the title, an optional line under it, and the round
  * close button at the right. One header for every sheet, so the close button
  * looks and sits the same wherever a sheet opens, as on the mobile SDKs.
+ *
+ * Drawn as the chip intro's title is (2026-12-02, as the mobile SDKs'
+ * FloatingSheet): the larger heading, its line in the softer text at body
+ * size, 24px in from the edge with room under them. `classic` keeps the header
+ * as it was, for the selects and the country picker, which keep their own
+ * style.
  */
 function SheetHeader({
   title,
@@ -127,27 +133,43 @@ function SheetHeader({
   onClose,
   closeLabel = 'Close',
   direction = 'bottom',
+  classic = false,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   onClose: () => void;
   closeLabel?: string;
   direction?: 'bottom' | 'right';
+  classic?: boolean;
 }) {
-  return (
-    <div className={cn('flex shrink-0 items-start gap-3 pb-2 pl-5 pr-3', direction === 'right' ? 'pt-5' : 'pt-1')}>
-      <div className="min-w-0 flex-1 pt-1">
-        <DrawerTitle className="font-heading text-base font-semibold leading-6">{title}</DrawerTitle>
-        {description && <DrawerDescription className="mt-0.5 text-xs">{description}</DrawerDescription>}
+  const close = (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label={closeLabel}
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <X className="h-4 w-4" />
+    </button>
+  );
+  if (classic) {
+    return (
+      <div className={cn('flex shrink-0 items-start gap-3 pb-2 pl-5 pr-3', direction === 'right' ? 'pt-5' : 'pt-1')}>
+        <div className="min-w-0 flex-1 pt-1">
+          <DrawerTitle className="font-heading text-base font-semibold leading-6">{title}</DrawerTitle>
+          {description && <DrawerDescription className="mt-0.5 text-xs">{description}</DrawerDescription>}
+        </div>
+        {close}
       </div>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={closeLabel}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <X className="h-4 w-4" />
-      </button>
+    );
+  }
+  return (
+    <div className={cn('flex shrink-0 items-start gap-3 pb-4 pl-6 pr-3', direction === 'right' ? 'pt-6' : 'pt-2.5')}>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <DrawerTitle className="font-heading text-2xl font-semibold leading-tight text-foreground">{title}</DrawerTitle>
+        {description && <DrawerDescription className="mt-1 text-base">{description}</DrawerDescription>}
+      </div>
+      {close}
     </div>
   );
 }

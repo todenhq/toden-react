@@ -108,7 +108,9 @@ export function KeyPersonSheet({
 
         <div
           className={cn(
-            'overflow-y-auto px-4 pb-2 pt-3 sm:px-6',
+            // 24px in from the sheet's edges on every width, as the titled
+            // header above it (2026-12-02).
+            'overflow-y-auto px-6 pb-2 pt-1',
             direction === 'right' ? 'flex-1' : 'max-h-[65vh]',
           )}
         >
@@ -124,7 +126,7 @@ export function KeyPersonSheet({
           />
         </div>
 
-        <div className="px-4 pb-6 pt-2 sm:px-6">
+        <div className="px-6 pb-6 pt-2">
           <Button className="w-full" disabled={!canSave} onClick={() => canSave && onSave(draft)}>
             {t(
               mode === 'add'

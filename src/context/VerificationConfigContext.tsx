@@ -106,6 +106,9 @@ export interface VerificationConfigValue {
     idTypes?: AnyIdType[];
     /** Multi-ID: which of this country's IDs each verification may offer. */
     multiIdSlots?: Array<{ idTypes?: string[] }>;
+    /** Multi-ID in this country: false runs a single-ID verification here;
+     *  absent or true follows {@link multiId}. */
+    multiId?: boolean;
   }>;
   /**
    * Multi-ID POLICY: the applicant verifies `count` IDs in one run, one selfie,
@@ -134,7 +137,7 @@ export interface VerificationConfigValue {
   /** The org's user reference → Entity.externalUserId at the seam (not matched). */
   userId?: string;
   /** Pre-populated user data from the consuming app */
-  userData?: { firstName?: string; lastName?: string; dateOfBirth?: string; businessName?: string; email?: string };
+  userData?: { firstName?: string; lastName?: string; dateOfBirth?: string; businessName?: string; email?: string; phone?: string };
   /** Company details known upfront (KYB). Seeds the details step; editable. */
   businessPrefill?: { country?: string; registrationNumber?: string; registrationName?: string };
   enableSelfie?: boolean;

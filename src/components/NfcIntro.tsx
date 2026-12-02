@@ -47,7 +47,7 @@ export function NfcIntro({
         <p className="mt-1 text-base text-muted-foreground">{copy.description}</p>
       </div>
 
-      <ol className="divide-y divide-border overflow-hidden rounded-2xl bg-muted">
+      <ol className="divide-y divide-border overflow-hidden rounded-2xl bg-surface-soft">
         {copy.rows.map((row) => {
           const Icon = ICONS[row.icon];
           return (

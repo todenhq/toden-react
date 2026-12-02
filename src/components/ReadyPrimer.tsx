@@ -6,6 +6,7 @@ import { cn } from '../lib/utils';
 import { useText } from '../i18n';
 import { resolveText } from '../i18n/translate';
 import { Button } from './ui/button';
+import { SheetCard, SheetTile } from './SheetParts';
 
 /**
  * "Here's what happens next" screen, shown once before a capture step opens the
@@ -39,7 +40,8 @@ export interface ReadyPrimerProps {
    * For a screen whose step heading above already says it.
    */
   ownTitleOnly?: boolean;
-  /** Keep the tinted box round the picture too, as a glyph has it. */
+  /** Keep the tinted box round the picture too, as a glyph has it. No
+   *  picture keeps it since 2026-12-02: each stands with its own frame. */
   heroBoxed?: boolean;
   /** What to expect. Three at most; past that nobody reads it. */
   checklist: { icon: AppIconComponent; label: string }[];
@@ -79,14 +81,18 @@ export function ReadyPrimer({
     return key ? { ...row, label: t(key, textVars) } : row;
   });
   return (
-    <div className={cn('space-y-5 animate-fade-in', className)}>
+    // The button at the foot of the sheet, as the step's other screens have it
+    // (redesign 2026-12-02); the content stands above it.
+    <div className={cn('flex flex-1 flex-col animate-fade-in', className)}>
+      <div className="space-y-5">
       {/* Hero. Whatever moves here (the ring, or the step's own picture) is
           the ONLY looping element on the screen — more than one competing
           animation reads as noise — and it stops under prefers-reduced-motion.
-          The liveness picture stands on the page by itself: its own window
-          is its frame, and a tinted box round it would be a frame round a
-          frame. A glyph keeps the box, which gives it something to sit on,
-          and so does the document's picture (heroBoxed; user, 2026-11-16). */}
+          A picture stands on the page by itself: its own window or frame
+          marks are its frame, and a tinted box round it would be a frame
+          round a frame (the document's lost its box with the camera's
+          redesign, 2026-12-02). A glyph keeps the box, which gives it
+          something to sit on. */}
       <div
         className={cn(
           'flex flex-col items-center gap-4 text-center',
@@ -116,19 +122,22 @@ export function ReadyPrimer({
         )}
       </div>
 
-      {/* Expectations — same row idiom as the consent screen's "during this
-          process we will" list, so the two read as one flow. */}
-      <ul className="space-y-3">
-        {rows.map(({ icon: RowIcon, label }, i) => (
-          <li key={i} className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <RowIcon className="h-4.5 w-4.5" aria-hidden />
-            </span>
-            <span className="text-sm font-medium text-foreground/90">{label}</span>
-          </li>
-        ))}
-      </ul>
+      {/* Expectations, as one grouped card (the chip intro's; redesign
+          2026-12-02): a round tinted tile leading each row, a hairline
+          between rows, the words at full contrast. */}
+      {rows.length > 0 && (
+        <SheetCard as="ul">
+          {rows.map(({ icon: RowIcon, label }, i) => (
+            <li key={i} className="flex items-center gap-4 p-4">
+              <SheetTile icon={RowIcon} />
+              <span className="min-w-0 flex-1 text-base text-foreground">{label}</span>
+            </li>
+          ))}
+        </SheetCard>
+      )}
+      </div>
 
+      <div aria-hidden className="min-h-6 flex-1" />
       {/* One primary action. h-12 clears the 44px touch minimum. */}
       <Button className="h-12 w-full text-base font-medium" onClick={onReady}>
         {buttonLabel ?? t('primer.readyButton')}

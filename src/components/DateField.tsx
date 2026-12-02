@@ -104,8 +104,12 @@ export function DateField({
         // dialog's bottom edge whichever side it opens on.
         anchor={{ host: anchor.host, style: { ...anchor.style, maxHeight: anchor.maxHeight } }}
         menuClassName="overflow-auto bg-background p-3 text-foreground shadow-md"
+        // The date picker is a titled sheet, not a select: the larger header.
+        classicHeader={false}
       >
-        <div className={sheet ? 'flex justify-center overflow-y-auto px-3 pb-6' : undefined}>
+        {/* In the sheet, the calendar sits on the chip intro's soft card
+            (2026-12-02, as the mobile SDKs), 24px in from the sheet's edges. */}
+        <div className={sheet ? 'mx-6 mb-6 flex justify-center overflow-y-auto rounded-2xl bg-surface-soft p-3' : undefined}>
           <Calendar
             mode="single"
             selected={selected}

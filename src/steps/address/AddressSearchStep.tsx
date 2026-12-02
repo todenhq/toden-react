@@ -16,7 +16,7 @@ export function AddressSearchStep() {
   const { state, dispatch } = useVerificationContext();
   const t = useText();
   const flow = useAddressFlow();
-  const gate = useAddressIntroGate('address-search', flow.firstCaptureStep);
+  const gate = useAddressIntroGate('address-search', flow.firstCaptureStep, () => flow.goBack('address-search'));
 
   // Warm the GPS + reverse geocode from the moment the flow is reached —
   // UNDER the welcome screen too (user decision 2026-08-29): by the time

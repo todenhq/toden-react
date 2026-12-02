@@ -1,20 +1,17 @@
-import { useLayoutEffect, useRef, useState } from 'react';
 import { MoveLeft, X } from '../icons';
 import { CountryFlag } from '../CountryFlag';
 import { cn } from '../../lib/utils';
 import { useText } from '../../i18n';
-import { GLASS_CLASSES, primaryOnDark } from './immersive-glass';
+import { GLASS_CLASSES, IMMERSIVE_GLASS } from './immersive-glass';
 import { SIDE_MARGIN, TOP_BAR_GAP, TOP_BAR_HEIGHT, safeTop, topBarTop } from '../../lib/immersive-layout';
 
 // ─── The full-screen camera's top bar ───────────────────────────────────────
 //
-// Back on the left, the document being captured in the middle, and which side
-// of it on the right. One row, one height, one glass, so the guide below has
-// nothing sitting on its edge. Mirrors the React Native SDK's
-// components/viewfinder/ImmersiveControls.tsx.
-
-/** A guess at the side badge's width until it has been measured. */
-const BADGE_WIDTH_GUESS = 96;
+// Back on the left and the document being captured in the middle, with its
+// side in the same pill ("Passport", "Driver's licence · Front"; redesign
+// 2026-12-02: the side had a badge of its own on the right). One row, one
+// height, one glass, so the guide below has nothing sitting on its edge.
+// Mirrors the React Native SDK's components/viewfinder/ImmersiveControls.tsx.
 
 /** The round glass back control, 44 across. */
 export function BackButton({
@@ -22,18 +19,22 @@ export function BackButton({
   className,
   style,
   size = TOP_BAR_HEIGHT,
+  label = 'Go back',
 }: {
   onClick: () => void;
   className?: string;
   style?: React.CSSProperties;
   /** The inline camera's top row height (inline-layout.ts); the top bar's otherwise. */
   size?: number;
+  /** Its spoken name: the liveness camera, which shares this button since
+   *  2026-12-02, keeps its own translated "Back". */
+  label?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Go back"
+      aria-label={label}
       className={cn(
         'pointer-events-auto flex shrink-0 items-center justify-center rounded-full transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70',
@@ -88,43 +89,6 @@ export function CloseButton({
 }
 
 /**
- * "FRONT" / "BACK": which face of the document is expected right now. The
- * inline camera passes its own `height` and `fontSize` (inline-layout.ts);
- * the full-screen camera leaves them at the top bar's.
- */
-export function SideBadge({
-  side,
-  primaryColor,
-  height = TOP_BAR_HEIGHT,
-  fontSize,
-}: {
-  side: 'front' | 'back';
-  primaryColor: string;
-  height?: number;
-  fontSize?: number;
-}) {
-  const t = useText();
-  return (
-    <div
-      className={cn('flex items-center gap-2 rounded-full px-3.5', GLASS_CLASSES)}
-      style={{ height }}
-    >
-      <span
-        aria-hidden="true"
-        className="block h-2 w-2 shrink-0 rounded-full"
-        style={{ backgroundColor: primaryOnDark(primaryColor) }}
-      />
-      <span
-        className="whitespace-nowrap text-[14px] font-semibold uppercase leading-5 tracking-[0.8px]"
-        style={fontSize ? { fontSize } : undefined}
-      >
-        {t(side === 'back' ? 'uploadDocument.camera.sideBack' : 'uploadDocument.camera.sideFront')}
-      </span>
-    </div>
-  );
-}
-
-/**
  * Flag + document name, so the person can see WHICH document is expected. The
  * flag carries the country on its own: a name beside it is the same fact
  * twice, and it reads faster at a glance than text.
@@ -136,6 +100,7 @@ export function DocumentPill({
   height = TOP_BAR_HEIGHT,
   fontSize,
   flagClassName = 'h-5 w-5',
+  side,
 }: {
   label: string;
   country?: string | null;
@@ -144,9 +109,17 @@ export function DocumentPill({
   height?: number;
   fontSize?: number;
   flagClassName?: string;
+  /** The side being scanned, said in the same pill ("Passport · Front"). Left
+   *  out for a one-sided document, which has no side to name. */
+  side?: 'front' | 'back';
 }) {
+  const t = useText();
+  const sideWord = side ? sentenceCase(t(side === 'back' ? 'uploadDocument.camera.sideBack' : 'uploadDocument.camera.sideFront')) : null;
   return (
     <div
+      role="heading"
+      aria-level={2}
+      aria-label={sideWord ? `${label}, ${side === 'back' ? 'back of the document' : 'front of the document'}` : undefined}
       className={cn('flex min-w-0 items-center gap-2 rounded-full px-3.5', GLASS_CLASSES)}
       style={{ height, maxWidth }}
     >
@@ -159,51 +132,53 @@ export function DocumentPill({
       >
         {label}
       </span>
+      {sideWord && (
+        <span
+          aria-hidden="true"
+          className="shrink-0 whitespace-nowrap text-[15px] font-medium leading-5"
+          style={{ color: IMMERSIVE_GLASS.caption, ...(fontSize ? { fontSize } : null) }}
+        >
+          {`· ${sideWord}`}
+        </span>
+      )}
     </div>
   );
 }
 
+/** The side's word as a pill shows it: "Front", whatever case the text is in. */
+function sentenceCase(word: string): string {
+  return word ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+}
+
 /**
- * Back, document and side on one row. The document pill is centred on the
- * screen and is the item that gives way on a narrow phone: it may use the
- * width left between the two sides (the wider of them, mirrored, so it stays
- * centred), and truncates its label past that.
+ * Back and the document (with its side) on one row. The document pill is
+ * centred on the screen and is the item that gives way on a narrow phone: it
+ * may use the width left between the two 44 controls, and truncates its label
+ * past that.
  *
  * In photo mode (no `side`, an `onClose`) the right-hand item is the close
- * button instead of the side badge, as in the React Native SDK.
+ * button, as in the React Native SDK.
  */
 export function TopBar({
   onBack,
   country,
   documentLabel,
   side,
-  primaryColor = '',
   onClose = null,
 }: {
   onBack: (() => void) | null;
   country?: string | null;
   documentLabel: string;
-  /** The scan's side badge. Left out in photo mode. */
+  /** The side, named in the document pill. Left out in photo mode and for a one-sided document. */
   side?: 'front' | 'back';
+  /** No longer drawn: the side badge's dot was its only use (2026-12-02). */
   primaryColor?: string;
-  /** Photo mode: close the whole flow. Drawn in place of the side badge. */
+  /** Photo mode: close the whole flow. */
   onClose?: (() => void) | null;
 }) {
-  const badgeRef = useRef<HTMLDivElement | null>(null);
-  const [badgeWidth, setBadgeWidth] = useState(BADGE_WIDTH_GUESS);
-  useLayoutEffect(() => {
-    const badge = badgeRef.current;
-    if (!badge) return undefined;
-    const measure = () => {
-      const w = Math.ceil(badge.getBoundingClientRect().width);
-      if (w > 0) setBadgeWidth(w);
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(badge);
-    return () => observer?.disconnect();
-  }, []);
-  const sideWidth = side && !onClose ? Math.max(TOP_BAR_HEIGHT, badgeWidth) : TOP_BAR_HEIGHT;
+  // One pill says the document and its side, so both sides of the bar are one
+  // 44 control wide.
+  const sideWidth = TOP_BAR_HEIGHT;
   const pillMax = `max(${TOP_BAR_HEIGHT}px, calc(100% - ${2 * (SIDE_MARGIN + sideWidth + TOP_BAR_GAP)}px))`;
 
   return (
@@ -213,14 +188,10 @@ export function TopBar({
     >
       {onBack && <BackButton onClick={onBack} className="absolute top-0" style={{ left: SIDE_MARGIN }} />}
       <div className="absolute inset-x-0 top-0 flex justify-center">
-        <DocumentPill label={documentLabel} country={country} maxWidth={pillMax} />
+        <DocumentPill label={documentLabel} country={country} maxWidth={pillMax} side={onClose ? undefined : side} />
       </div>
       {onClose ? (
         <CloseButton onClick={onClose} className="absolute top-0" style={{ right: SIDE_MARGIN }} />
-      ) : side ? (
-        <div ref={badgeRef} className="absolute top-0" style={{ right: SIDE_MARGIN }}>
-          <SideBadge side={side} primaryColor={primaryColor} />
-        </div>
       ) : null}
     </div>
   );

@@ -1,31 +1,35 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DocumentFraming } from '../../lib/document-framing-gate';
-import type { GuideBand } from '../../lib/document-guide';
-import { paintScan } from './scan-painter';
+import { DOCUMENT_GUIDE_RADIUS, documentGuideRect, type GuideBand } from '../../lib/document-guide';
+import { CapturedTick } from './CapturedTick';
+import { cornerBreath, dwellAnimation, type DwellReport } from './guide-outline';
+import { SCAN_SCRIM, paintScan } from './scan-painter';
 
 // ─── Document scan overlay ──────────────────────────────────────────────────
 //
-// A port of the Flutter SDK's widgets/document_scan_overlay.dart. Visual
-// feedback for auto-capture, deliberately elaborate: the wait before the
-// shutter fires is real work (edge detection every frame, shape matching, a
-// stability dwell), and with a bare guide box it reads as the camera being
-// frozen. The motion is what makes "we are analysing this" legible.
-//
-// Each state maps to one question the user is actually asking:
-//   searching   → "is the camera even working?"   → sweep + drifting grid
-//   wrongShape  → "why won't it take the photo?"  → amber, motion stops
-//   adjust      → "what do I do?"                 → amber, corners recede
-//   holding     → "did it see it?"                → green lock-on + dwell ring
-//   ready       → "is it done?"                   → full ring, flash
+// The guide drawn over the document camera, both full-screen and inline: one
+// calm frame (scan-painter.ts, redesigned 2026-12-02 as the React Native
+// scanner's ImmersiveGuide). Each state answers the question the person is
+// asking, by shape and motion rather than colour:
+//   searching   "is the camera working?"   the corners breathe
+//   wrongShape  "why won't it take it?"    the corners stop; the pill says why
+//   holding     "did it see it?"           the line runs round the frame
+//   ready       "is it done?"              the line closes, then the tick
 
-const SWEEP_MS = 2200;
-const LOCK_MS = 380;
+/** The person has asked for reduced motion. */
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
-/** Flutter's Curves.easeOutBack — the springy settle that reads as a decision. */
-function easeOutBack(t: number): number {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+/** The dwell's easing: linear while it runs on, eased in as it draws back. */
+const easeInQuad = (t: number) => t * t;
+
+interface Glide {
+  from: number;
+  to: number;
+  start: number;
+  duration: number;
 }
 
 export function DocumentScanOverlay({
@@ -33,9 +37,7 @@ export function DocumentScanOverlay({
   progress,
   aspect,
   band = null,
-  successColor = '#22c55e',
-  warningColor = '#f59e0b',
-  primaryColor,
+  captured = false,
 }: {
   framing: DocumentFraming;
   /** 0..1 through the stability dwell. */
@@ -44,28 +46,44 @@ export function DocumentScanOverlay({
   aspect: number;
   /** The free band an upright guide is fitted to; the sample and crop share it. */
   band?: GuideBand | null;
-  successColor?: string;
-  warningColor?: string;
-  /** Resolved brand primary; the searching state uses it. */
-  primaryColor: string;
+  /** The side was just taken: the tick shows in the frame (CapturedTick). */
+  captured?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The box, for placing the tick on the guide; the canvas measures its own.
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+
+  const locked = framing === 'holding' || framing === 'ready';
+  const dwell = framing === 'ready' ? 1 : locked ? Math.min(Math.max(progress, 0), 1) : 0;
+
   // Animation state lives in refs: this repaints every frame, and routing it
   // through React state would re-render the whole capture step 60 times a
   // second for a canvas that draws itself.
-  const startedAt = useRef<number>(0);
-  const lockRef = useRef(0);
-  const latest = useRef({ framing, progress, aspect, band, successColor, warningColor, primaryColor });
-  latest.current = { framing, progress, aspect, band, successColor, warningColor, primaryColor };
+  const latest = useRef({ framing, aspect, band });
+  latest.current = { framing, aspect, band };
+  const drawnRef = useRef(0);
+  const glideRef = useRef<Glide | null>(null);
+  const lastReport = useRef<DwellReport | null>(null);
+
+  // The line glides between the gate's reports at the rate the dwell is rising
+  // (guide-outline.ts dwellAnimation), instead of jumping at each one.
+  useEffect(() => {
+    const report = { progress: dwell, at: Date.now() };
+    const { toValue, duration } = dwellAnimation(lastReport.current, report);
+    lastReport.current = report;
+    glideRef.current = { from: drawnRef.current, to: toValue, start: performance.now(), duration };
+  }, [dwell]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    // The corners breathe only with motion allowed: still otherwise.
+    const reduceMotion = prefersReducedMotion();
 
     let raf = 0;
-    let previous = performance.now();
+    const startedAt = performance.now();
 
     const resize = () => {
       const parent = canvas.parentElement;
@@ -77,52 +95,31 @@ export function DocumentScanOverlay({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      setBox((prev) => (prev && prev.width === w && prev.height === h ? prev : { width: w, height: h }));
     };
     resize();
     const observer = new ResizeObserver(resize);
     if (canvas.parentElement) observer.observe(canvas.parentElement);
 
     const frame = (now: number) => {
-      const dt = now - previous;
-      previous = now;
-      if (!startedAt.current) startedAt.current = now;
-
       const s = latest.current;
-      const locked = s.framing === 'holding' || s.framing === 'ready';
-      const needsAction = s.framing === 'wrongShape' || s.framing === 'adjust';
-
-      // Lock settles forward when recognised and reverses when lost, so the
-      // brackets retract rather than snapping back.
-      const dir = locked ? 1 : -1;
-      lockRef.current = Math.min(1, Math.max(0, lockRef.current + (dir * dt) / LOCK_MS));
-      const lock = easeOutBack(lockRef.current);
-
-      const phase = ((now - startedAt.current) % SWEEP_MS) / SWEEP_MS;
-
-      // Amber for "I can see something, but it isn't right" — distinct from the
-      // neutral searching state, so the user knows to act rather than wait.
-      const accent = locked
-        ? s.successColor
-        : needsAction
-          ? s.warningColor
-          : s.primaryColor;
-
+      const isLocked = s.framing === 'holding' || s.framing === 'ready';
+      const glide = glideRef.current;
+      if (glide) {
+        const t = glide.duration > 0 ? Math.min(1, (now - glide.start) / glide.duration) : 1;
+        const eased = glide.to === 0 ? easeInQuad(t) : t;
+        drawnRef.current = glide.from + (glide.to - glide.from) * eased;
+        if (t >= 1) glideRef.current = null;
+      }
       paintScan(
         ctx,
         { width: canvas.clientWidth, height: canvas.clientHeight },
         {
-          // Freeze the search motion once locked: continuing to sweep would
-          // imply we're still looking after we've decided.
-          sweep: locked ? null : phase,
-          lock,
-          progress: s.progress,
-          // Only dim once we're confident — dimming while searching makes a
-          // dark room impossible to aim in.
-          scrim: locked ? 0.45 : needsAction ? 0.25 : 0.18,
-          pulse: locked ? (Math.sin(phase * Math.PI * 4) + 1) / 2 : 0,
+          scrim: isLocked ? SCAN_SCRIM.locked : SCAN_SCRIM.open,
+          corners: s.framing === 'none' && !reduceMotion ? cornerBreath(now - startedAt) : 1,
+          dwell: drawnRef.current,
           aspect: s.aspect,
           band: s.band,
-          accent,
         },
       );
       raf = requestAnimationFrame(frame);
@@ -135,11 +132,26 @@ export function DocumentScanOverlay({
     };
   }, []);
 
+  const rect = captured && box ? documentGuideRect(box, aspect, band) : null;
+
   return (
-    <canvas
-      ref={canvasRef}
-      className="pointer-events-none absolute inset-0 h-full w-full"
-      aria-hidden
-    />
+    <>
+      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden />
+      {rect && (
+        <div
+          className="pointer-events-none absolute"
+          style={{
+            left: rect.x,
+            top: rect.y,
+            width: rect.width,
+            height: rect.height,
+            borderRadius: DOCUMENT_GUIDE_RADIUS,
+            overflow: 'hidden',
+          }}
+        >
+          <CapturedTick />
+        </div>
+      )}
+    </>
   );
 }

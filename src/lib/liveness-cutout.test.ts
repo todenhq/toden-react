@@ -11,6 +11,7 @@ import {
   livenessCutout,
   windowTop,
   livenessTint,
+  livenessScrimColour,
   surroundPath,
   tintPath,
   windowOutline,
@@ -126,14 +127,22 @@ describe('the paths', () => {
 });
 
 describe('livenessTint', () => {
-  it('is thin over a blur, and heavier in a dark room', () => {
-    expect(livenessTint({ dimRoom: false, blurs: true })).toBe(0.08);
+  // Black, as the document camera's surround (2026-12-02).
+  it("is the document camera's scrim over a blur, and heavier in a dark room", () => {
+    expect(livenessTint({ dimRoom: false, blurs: true })).toBe(0.5);
     expect(livenessTint({ dimRoom: true, blurs: true })).toBe(0.66);
   });
 
-  it('does the blur its job when there is none', () => {
-    expect(livenessTint({ dimRoom: false, blurs: false })).toBe(0.74);
-    expect(livenessTint({ dimRoom: true, blurs: false })).toBe(0.74);
+  it('does the blur its job when there is none, as the darker scrim', () => {
+    expect(livenessTint({ dimRoom: false, blurs: false })).toBe(0.62);
+    expect(livenessTint({ dimRoom: true, blurs: false })).toBe(0.66);
+  });
+});
+
+describe('livenessScrimColour', () => {
+  it('is black in a lit room and the flow background in a dark one, where it lights the face', () => {
+    expect(livenessScrimColour(false)).toBe('#000000');
+    expect(livenessScrimColour(true)).toBe('var(--background)');
   });
 });
 

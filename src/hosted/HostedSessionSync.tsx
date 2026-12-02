@@ -7,6 +7,7 @@ import type { HandoffBootstrapResponse, VerificationApi } from '../services/api'
 import type { VerificationStep } from '../types/config';
 import { resumedApplicationFrom } from '../lib/resumed-application';
 import { resumableProgress } from '../lib/app-country';
+import { isBusinessFlow } from '../lib/business';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 
 /**
@@ -43,7 +44,14 @@ export function HostedSessionSync({
     if (progress && !restored.current) {
       restored.current = true;
       // Not when it was saved in a country this flow no longer offers (lib/app-country.ts).
-      if (resumableProgress(progress, config)) dispatch({ type: 'RESTORE_PROGRESS', payload: progress });
+      if (resumableProgress(progress, config)) {
+        dispatch({
+          type: 'RESTORE_PROGRESS',
+          payload: progress,
+          // The saved bank account restores only while this flow's step offers its country.
+          flow: { bankAccount: config.bankAccount, business: isBusinessFlow(config) },
+        });
+      }
     }
     // The business half already committed: the submitting screen replays it
     // under its own request id rather than sending a second application the

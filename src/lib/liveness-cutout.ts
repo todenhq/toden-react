@@ -4,7 +4,8 @@
 // The camera owns the surface (a phone's screen, or the whole modal on a
 // desktop): the feed runs edge to edge and
 // everything but a tall, round-ended window for the face is blurred behind a
-// tint of the flow's own background colour. The window is at the exact centre
+// black scrim, as the document camera's surround (the flow's background only
+// in a dark room, where it lights the face). The window is at the exact centre
 // of the frame because that is the centre of the camera picture, and "centre
 // your face" is judged against the picture.
 //
@@ -42,14 +43,22 @@ export function aboveHeight(room: number): number {
   return Math.max(room, INSTRUCTION_ROOM);
 }
 
-/** How much of the background colour covers the blurred feed in a lit room. */
-export const LIVENESS_TINT = 0.08;
-/** In a dark room: the step is lit so the SCREEN lights the face, and a thin
- *  tint over a dark room is a dark screen. */
+/** How dark the surround is over the blurred feed in a lit room: black, as
+ *  the document camera's dimmed surround (2026-12-02, "it does not look like
+ *  the document capture"). It was 8% of the flow's background, so on a light
+ *  theme the camera sat under white. */
+export const LIVENESS_TINT = 0.5;
+/** The surround's colour in a lit room: the document camera's black. */
+export const LIVENESS_SCRIM = '#000000';
+/** In a dark room: the step is lit so the SCREEN lights the face, and a dark
+ *  surround in a dark room is a dark screen. The one time the surround is not
+ *  the document camera's black: it is the flow's light background, doing a
+ *  job, lighting the face (livenessScrimColour). */
 export const LIVENESS_DIM_ROOM_TINT = 0.66;
 /** With no blur under it (a slow phone, more contrast asked for): it then has
- *  to do the blur's job of quietening the room. */
-export const LIVENESS_FLAT_TINT = 0.74;
+ *  to do the blur's job of quietening the room, as the document camera's
+ *  darker scrim. */
+export const LIVENESS_FLAT_TINT = 0.62;
 
 export interface Size {
   width: number;
@@ -108,6 +117,12 @@ export function livenessCutout(frame: Size): Size {
 export function livenessTint(input: { dimRoom: boolean; blurs: boolean }): number {
   const tint = input.dimRoom ? LIVENESS_DIM_ROOM_TINT : LIVENESS_TINT;
   return input.blurs ? tint : Math.max(tint, LIVENESS_FLAT_TINT);
+}
+
+/** The surround's colour: black, or the flow's background in a dark room,
+ *  where the light screen lights the face. */
+export function livenessScrimColour(dimRoom: boolean): string {
+  return dimRoom ? 'var(--background)' : LIVENESS_SCRIM;
 }
 
 /** A tall window with fully round ends, as one closed subpath. */

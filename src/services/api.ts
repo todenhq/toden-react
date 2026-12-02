@@ -83,6 +83,24 @@ export interface DocumentCaptureCheckRequest {
   idType: string;
   workflowId?: string;
   sessionId?: string;
+  /**
+   * The back's check only: the mediaId the front was uploaded as, so the server
+   * reads both sides of the document together (2026-12-01).
+   */
+  frontMediaId?: string;
+}
+
+/** Body of `POST /api/v1/selfie-capture/check`: the selfie just uploaded. */
+export interface SelfieCaptureCheckRequest {
+  mediaId: string;
+  sessionId?: string;
+}
+
+/** Whether the face comparison can read the selfie: `false` asks for a retake, `null` was not checked. */
+export interface SelfieCaptureCheckResponse {
+  face: boolean | null;
+  usable: boolean | null;
+  problem: 'no_face' | 'blurry' | 'dark' | 'small' | null;
 }
 
 /** `true` fine, `false` looked and found nothing, `null` not checked. */
@@ -92,6 +110,16 @@ export interface DocumentCaptureCheckResponse {
   barcode: boolean | null;
   /** The whole document is in the photo. Absent from servers before 2026-11-09. */
   complete?: boolean | null;
+  /** Issued by the selected country. Absent from older servers. */
+  country?: boolean | null;
+  /** The country that issued it (ISO-2), only beside `country: false`. Absent before 2026-12-01. */
+  issuingCountry?: string | null;
+  /**
+   * The chip's access key off the zone (number without fillers, dates YYMMDD),
+   * only for a chip-capable ID with the chip step on. Absent before 2026-12-01.
+   * The web SDK reads no chip, so it is parsed (`chipAccessOf`) but not kept.
+   */
+  chipAccess?: { documentNumber: string; dateOfBirth: string; dateOfExpiry: string };
 }
 
 export interface VerifyRequest {
@@ -112,8 +140,8 @@ export interface VerifyRequest {
   }>;
   /**
    * Business (KYB) submission block. Present ⇒ this is a business verification.
-   * Requires a published KYB workflow (`workflowId` or hosted link); there is
-   * no capture, so `mediaIds` is omitted. `idType` carries the product key for
+   * Runs from a published KYB workflow (`workflowId` or hosted link), or from
+   * the business config the session was started with; there is no capture, so `mediaIds` is omitted. `idType` carries the product key for
    * transport symmetry.
    */
   business?: {
@@ -484,7 +512,7 @@ export interface WorkflowConfigPayload {
   country?: string;
   /** Multi-region: per-country ID types (validation toggles are server-enforced),
    *  plus each country's multi-ID per-verification allowlists. */
-  countries?: Array<{ country: string; idTypes?: string[]; multiIdSlots?: Array<{ idTypes?: string[] }> }>;
+  countries?: Array<{ country: string; idTypes?: string[]; multiIdSlots?: Array<{ idTypes?: string[] }>; multiId?: boolean }>;
   idTypes?: string[];
   /** Where a multi-country flow picks the country (lib/id-selection-layout.ts). */
   idSelectionLayout?: 'combined' | 'separate';
@@ -589,7 +617,8 @@ export interface ApplicantWorkflowPayload {
 }
 
 export interface WorkflowResolutionResponse {
-  flow: { id: string; name: string; version: number };
+  /** The served flow and its published version (the server's key is `workflow`). */
+  workflow: { id: string; name: string; version: number };
   config: WorkflowConfigPayload;
   environment: 'DEVELOPMENT' | 'SANDBOX' | 'PRODUCTION';
   /** Org allowlist + per-ID feature flags (same shape as /config). */
@@ -645,7 +674,7 @@ export interface HandoffSessionSnapshot {
    */
   workflowId?: string;
   /** Multi-region configuration (per-country ID types + multi-ID allowlists). */
-  countries?: Array<{ country: string; idTypes?: string[]; multiIdSlots?: Array<{ idTypes?: string[] }> }>;
+  countries?: Array<{ country: string; idTypes?: string[]; multiIdSlots?: Array<{ idTypes?: string[] }>; multiId?: boolean }>;
   idTypes?: string[];
   /** Where a multi-country flow picks the country (lib/id-selection-layout.ts). */
   idSelectionLayout?: 'combined' | 'separate';
@@ -748,7 +777,8 @@ export interface HandoffSessionSnapshot {
   metadata?: Record<string, string>;
   /** Opaque org user reference — rides the snapshot like metadata (not PII). */
   userId?: string;
-  userData?: { firstName?: string; lastName?: string; dateOfBirth?: string };
+  /** `email` and `phone` fill the contact steps on the phone too. */
+  userData?: { firstName?: string; lastName?: string; dateOfBirth?: string; email?: string; phone?: string };
   assetsBasePath?: string;
 }
 
@@ -776,6 +806,12 @@ export interface StartSessionResponse {
    * showing (lib/embedded-handoff-root.ts).
    */
   configSnapshot?: HandoffSessionSnapshot;
+  /**
+   * The published workflow version `configSnapshot` is, null for a
+   * prop-configured mount. A resumed session at another version than the one
+   * the mount resolved runs this one (lib/pinned-flow.ts).
+   */
+  workflowVersion?: number | null;
   /**
    * The applicant-leg workflow recorded with the attempt. `null` is an answer:
    * the attempt has none, and one published later must not be picked up.
@@ -1212,16 +1248,44 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
      * Ask whether an uploaded document photo can be read (a face on the printed
      * photo, a barcode that decodes, the whole document in the frame), so the applicant can retake it before
      * submitting. Resolves null on any failure and after `timeoutMs`: the check
-     * is a courtesy and must never hold the flow up.
+     * is a courtesy and must never hold the flow up. The server reads the whole
+     * document with a vision model, which takes up to about 9 s, so the wait is
+     * 15 s: a shorter one would drop most answers on the floor (2026-12-01).
      */
     async checkDocumentCapture(
       body: DocumentCaptureCheckRequest,
-      timeoutMs = 8000,
+      // 20 s since 2026-12-01: a late whole read let a passport from another
+      // country through a 15 s wait. Usually answered from the zone in ~4 s.
+      timeoutMs = 20000,
     ): Promise<DocumentCaptureCheckResponse | null> {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         return await request<DocumentCaptureCheckResponse>('/document-capture/check', {
+          method: 'POST',
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
+    /**
+     * Whether the face comparison can read the selfie just uploaded. Null on any
+     * failure or after `timeoutMs`: like the document check, it must never hold
+     * the flow up.
+     */
+    async checkSelfieCapture(
+      body: SelfieCaptureCheckRequest,
+      timeoutMs = 8000,
+    ): Promise<SelfieCaptureCheckResponse | null> {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await request<SelfieCaptureCheckResponse>('/selfie-capture/check', {
           method: 'POST',
           body: JSON.stringify(body),
           signal: controller.signal,

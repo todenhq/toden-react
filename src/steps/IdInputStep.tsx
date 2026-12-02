@@ -1,5 +1,6 @@
 'use client';
 
+import { backFromCheckAction } from '../lib/capture-back';
 import React from 'react';
 import { StepHeader } from '../components/StepHeader';
 import { Button } from '../components/ui/button';
@@ -14,6 +15,7 @@ import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { validateIdNumber } from '../utils/validators';
 import type { AnyCountry } from '../types/config';
 import { useText } from '../i18n';
+import { useReopenEmptyCheck } from '../hooks/useReopenEmptyCheck';
 
 interface IdInputStepProps {
   country?: AnyCountry;
@@ -23,6 +25,8 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   const t = useText();
+  // No ID picked on a multi-ID run: the last ID is reopened (before paint).
+  const emptyCheck = useReopenEmptyCheck();
 
   const resolvedCountry: AnyCountry = country ?? config.country ?? 'NG';
 
@@ -80,12 +84,24 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
     const prev = idTypeDef && !idTypeDef.requiresDocumentCapture
       ? 'id-type'
       : 'document-capture';
-    dispatch({ type: 'SET_STEP', payload: prev });
+    // A later multi-ID check with one possible ID skipped its picker, so Back
+    // goes to the check before it (lib/capture-back.ts).
+    const plan = multiIdPlan(config, state, config.serverConfig.idTypes);
+    dispatch(
+      backFromCheckAction(
+        prev,
+        plan,
+        { getIdTypeDefinition: (id) => config.getIdTypeDefinition(id, resolvedCountry) },
+        state,
+      ),
+    );
   };
 
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
+
+  if (emptyCheck) return null;
 
   return (
     <div className="space-y-5 animate-slide-up">

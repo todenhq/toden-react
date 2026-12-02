@@ -9,24 +9,52 @@ export type NfcReadStage =
   | 'readingData'
   | 'readingSecurity'
   | 'readingPhoto'
+  | 'readingDetails'
   | 'done';
 
-/** The steps listed once the chip is found (`waiting` has its own line). */
-export const NFC_READ_STEPS = ['authenticating', 'readingData', 'readingSecurity', 'readingPhoto'] as const;
+/**
+ * The read's steps after the chip is found, in order (the mobile SDKs'
+ * NFC_RING_STEPS). `waiting` is not one: it is the state before any step
+ * starts, shown with the illustration.
+ */
+export const NFC_READ_STEPS = [
+  'authenticating',
+  'readingData',
+  'readingSecurity',
+  'readingPhoto',
+  'readingDetails',
+] as const;
 
-const ORDER: NfcReadStage[] = ['waiting', ...NFC_READ_STEPS, 'done'];
+/** The step in plain words, under the ring. Once read, the tick's words. */
+export function nfcStageLabel(stage: NfcReadStage): string {
+  switch (stage) {
+    case 'waiting':
+      return 'Waiting for the chip';
+    case 'authenticating':
+      return 'Unlocking the chip';
+    case 'readingData':
+      return 'Reading document details';
+    case 'readingSecurity':
+      return 'Reading security data';
+    case 'readingPhoto':
+      return 'Reading photo';
+    case 'readingDetails':
+      return 'Reading extra details';
+    case 'done':
+      return 'Chip read';
+  }
+}
 
-export const NFC_STEP_LABELS: Record<(typeof NFC_READ_STEPS)[number], string> = {
-  authenticating: 'Unlocking the chip',
-  readingData: 'Reading document details',
-  readingSecurity: 'Reading security data',
-  readingPhoto: 'Reading photo',
-};
-
-/** Where `step` stands while the read is at `current`. */
-export function nfcStepState(step: NfcReadStage, current: NfcReadStage): 'done' | 'active' | 'pending' {
-  if (current === 'done' || ORDER.indexOf(current) > ORDER.indexOf(step)) return 'done';
-  return current === step ? 'active' : 'pending';
+/**
+ * PURE. How far round the read's ring a stage is (2026-12-02, as the mobile
+ * SDKs' nfcRingProgress): halfway through its own step, so the ring is visibly
+ * moving while the step runs, empty while waiting and full once read.
+ */
+export function nfcRingProgress(stage: NfcReadStage): number {
+  if (stage === 'done') return 1;
+  const at = (NFC_READ_STEPS as readonly NfcReadStage[]).indexOf(stage);
+  if (at < 0) return 0;
+  return (at + 0.5) / NFC_READ_STEPS.length;
 }
 
 /** How long the preview holds the wait for the chip, then each step. */

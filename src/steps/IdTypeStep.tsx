@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useLayoutEffect } from 'react';
 import {
   Fingerprint,
   FileText,
@@ -11,7 +11,6 @@ import {
   Smartphone,
 } from '../components/icons';
 import { StepHeader } from '../components/StepHeader';
-import { Card } from '../components/ui/card';
 import { cn } from '../lib/utils';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
@@ -26,6 +25,7 @@ import { countryOnIdStep } from '../lib/id-selection-layout';
 import { isRetiredIdType } from '../lib/retired-id-types';
 import { withoutNinBesideSlip } from '../lib/nin-slip';
 import { IdCountryField } from './IdCountryField';
+import { recordIdTypeChoice } from '../lib/step-log';
 
 // Keyed by idType key, so the generic Global-Documents types (passport /
 // drivers-license / national-id) get sensible icons in ANY country; unknown
@@ -123,15 +123,18 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
     dispatch({ type: 'SET_STEP', payload: next });
   };
 
-  // Multi-ID: a slot whose safe options narrowed to ONE ID has no choice to
-  // make — auto-select it and go straight to its evidence step. (The options
-  // are already filtered to non-stranding picks, so this can never dead-end.)
   const plan = multiIdPlan(config, state, config.serverConfig.idTypes);
-  const soleOption = plan && visibleTypes.length === 1 ? visibleTypes[0]!.key : null;
-  useEffect(() => {
-    if (soleOption) handleSelect(soleOption);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [soleOption]);
+
+  // The applicant's own pick is recorded on the journey; the sole-option
+  // auto-select above goes straight to handleSelect, as it is no choice.
+  const handleChoose = (value: string) => {
+    recordIdTypeChoice(
+      plan?.index ?? 0,
+      { country: resolvedCountry, idType: value },
+      state.selectedIdType ? { country: resolvedCountry, idType: state.selectedIdType } : null,
+    );
+    handleSelect(value);
+  };
 
   // Multi-ID: from a LATER verification's picker, back steps into the one
   // before it — popping that slot and restoring what was captured, so the
@@ -163,6 +166,35 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
     !(isBusinessFlow(config) && applicantSelfCountry(state.businessApplication)) &&
     !(plan && plan.index > 0);
 
+  // ONE ID to offer (a single-ID flow, or a multi-ID check narrowed to one) is
+  // no choice: it is picked and the flow goes straight to its number or
+  // capture, so the list is never shown (user, 2026-12-02). Back from that
+  // screen arrives here flagged and steps on back past the list, so it never
+  // bounces forward. Not when the country is picked on this screen: that is
+  // still a choice. The options are already narrowed to non-stranding picks,
+  // so this can never dead-end.
+  // Every ID of the run already committed: there is no check left to pick
+  // for, and the list would offer every ID (its options are empty, which
+  // reads as "all"). The last ID is reopened instead (handleBack).
+  const allCommitted = plan != null && plan.index >= plan.count;
+  const soleOption =
+    !allCommitted && serverConfig.status === 'ready' && visibleTypes.length === 1 && !countryHere
+      ? visibleTypes[0]!.key
+      : null;
+  // Before the browser paints, so the list is never seen (it flashed for a
+  // frame with an ordinary effect, user 2026-12-02); the render below draws
+  // nothing meanwhile.
+  useLayoutEffect(() => {
+    if (allCommitted) {
+      handleBack();
+      return;
+    }
+    if (!soleOption) return;
+    if (state.arrivedBack) handleBack();
+    else handleSelect(soleOption);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soleOption, allCommitted]);
+
   const handleBackToStart = () => {
     // Applicant mode (KYB applicant-verification leg): id-type was reached
     // from applicant-role — via country-select when the org's grants offered
@@ -181,6 +213,9 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
           : 'consent',
     });
   };
+
+  // A list of one is passed before it is painted (the layout effect above).
+  if (soleOption || allCommitted) return null;
 
   return (
     <div className="space-y-6 animate-slide-up">
@@ -213,39 +248,36 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
       <div
         role="radiogroup"
         aria-label="Identification document type"
-        className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       >
         {visibleTypes.map((idType) => {
           const Icon = ID_TYPE_ICONS[idType.key] ?? FileText;
           const isSelected = state.selectedIdType === idType.key;
 
           return (
+            // The chip intro's soft surface (components/SheetParts.tsx; as the
+            // mobile SDKs, 2026-12-02): separate cards 12px apart, no border or
+            // shadow, the glyph alone at 40px in the brand's colour, no chevron.
+            // The one picked before (arrived at by Back) is tinted and ringed
+            // in the brand's colour. Kept as separate cards after one card of
+            // rows was tried and turned down the same day. No haptic: the web
+            // SDK has no haptics helper.
             <button
               key={idType.key}
               type="button"
               role="radio"
               aria-checked={isSelected}
-              onClick={() => handleSelect(idType.key)}
-              className="cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-xl"
+              onClick={() => handleChoose(idType.key)}
+              className={cn(
+                'flex cursor-pointer items-center gap-4 rounded-2xl p-4 text-left outline-none transition-[background-color,box-shadow,transform] duration-150',
+                'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100',
+                isSelected
+                  ? 'bg-primary/[0.08] shadow-[inset_0_0_0_1.5px_var(--primary)]'
+                  : 'bg-surface-soft hover:bg-primary/[0.08]',
+              )}
             >
-              <Card
-                className={cn(
-                  'flex items-center gap-3 p-4 transition-colors',
-                  isSelected
-                    ? 'border-primary bg-primary/5'
-                    : 'hover:border-muted-foreground/30',
-                )}
-              >
-                {/* The glyph alone, no tile behind it: the card is the frame. */}
-                <Icon
-                  aria-hidden
-                  className={cn(
-                    'h-7 w-7 shrink-0 transition-colors',
-                    isSelected ? 'text-primary' : 'text-muted-foreground',
-                  )}
-                />
-                <span className="flex-1 text-sm font-medium">{idType.label}</span>
-              </Card>
+              <Icon aria-hidden className="h-10 w-10 shrink-0 text-primary" />
+              <span className="flex-1 text-base font-semibold text-foreground">{idType.label}</span>
             </button>
           );
         })}

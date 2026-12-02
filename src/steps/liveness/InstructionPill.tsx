@@ -2,7 +2,6 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CircleCheck, TriangleAlert } from '../../components/icons';
-import { cn } from '../../lib/utils';
 import { Pill } from './surfaces';
 import {
   PILL_FADE_BEZIER,
@@ -18,8 +17,8 @@ import {
 //  - It is read out. The person is looking at their own face, and somebody
 //    using a screen reader cannot see the words at all, so the pill is a live
 //    region and every change is announced.
-//  - A warning carries a mark as well as its red, and a finished step a tick
-//    as well as its green: the colour is never the only signal.
+//  - A warning carries an amber mark and a finished step a green tick, the
+//    words white on the dark glass: the colour is never the only signal.
 //  - The words change in place. The pill keeps its position and eases to its
 //    new width while one line fades into the next (instruction-pill-motion.ts
 //    has the timings, which are Flutter's).
@@ -77,25 +76,20 @@ function fade(el: HTMLElement | null, from: number, to: number) {
 function Row({ line, measureRef }: { line: Line; measureRef?: React.Ref<HTMLSpanElement> }) {
   const mark =
     line.tone === 'warning' ? (
-      <TriangleAlert className="h-5 w-5 shrink-0 text-destructive" aria-hidden />
+      <TriangleAlert className="h-5 w-5 shrink-0 text-[var(--verification-warning,#FFC107)]" aria-hidden />
     ) : line.tone === 'done' ? (
       <CircleCheck className="h-5 w-5 shrink-0 text-[var(--verification-success)]" aria-hidden />
     ) : (
       (line.leading ?? null)
     );
   return (
-    // The green of a finished step does not reach 4.5:1 on a light surface,
-    // so the tick carries it and the words stay the text colour.
+    // White on the document camera's dark glass (2026-12-02); the mark
+    // carries the tone (amber for a warning, green for a finished step), as
+    // the document camera's instruction does, so colour is never the only
+    // signal and the words always read.
     <span ref={measureRef} className="flex items-center justify-center gap-2">
       {mark}
-      <span
-        className={cn(
-          'text-center text-base font-semibold',
-          line.tone === 'warning' ? 'text-destructive' : 'text-foreground',
-        )}
-      >
-        {line.text}
-      </span>
+      <span className="text-center text-base font-semibold text-white">{line.text}</span>
     </span>
   );
 }
@@ -219,11 +213,11 @@ export function InstructionPill({
               pointerEvents: 'none',
             }}
           >
-            <Pill opacity={0.92}>
+            <Pill>
               <Row line={current} measureRef={measureRef} />
             </Pill>
           </div>
-          <Pill opacity={0.92}>
+          <Pill>
             <span
               style={
                 boxWidth == null

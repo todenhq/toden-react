@@ -35,6 +35,32 @@ export function backToStepAction(
 }
 
 /**
+ * Back from a multi-ID check's own screen (the number or the capture), whose
+ * picker came before it. A later check left with ONE possible ID skips its
+ * picker on the way in (IdTypeStep auto-selects it), so Back onto that picker
+ * would bounce straight forward and look dead (2026-12-01, BVN as the second
+ * ID). Back then steps into the previous check instead, as Back from the
+ * picker itself does. Anything else goes to `prev` as before.
+ */
+export function backFromCheckAction(
+  prev: VerificationStep,
+  plan: { index: number; safeOptions: readonly string[] } | null,
+  config: CaptureBackConfig,
+  state: { multiIdSlots?: ReadonlyArray<{ idType: string }> },
+): VerificationAction {
+  const soleOptionCheck = prev === 'id-type' && plan != null && plan.index > 0 && plan.safeOptions.length <= 1;
+  const lastSlot = state.multiIdSlots?.[state.multiIdSlots.length - 1];
+  if (soleOptionCheck && lastSlot) {
+    return {
+      type: 'UNCOMMIT_MULTI_ID_SLOT',
+      payload: { step: multiIdEvidenceStep(config.getIdTypeDefinition?.(lastSlot.idType)) },
+    };
+  }
+  // Onto the ID list: flagged, so a list of one steps on back past itself.
+  return prev === 'id-type' ? { type: 'SET_STEP', payload: prev, back: true } : { type: 'SET_STEP', payload: prev };
+}
+
+/**
  * The dispatch for Go back after a refused submission (lib/submit-recovery.ts
  * picks `step`).
  *

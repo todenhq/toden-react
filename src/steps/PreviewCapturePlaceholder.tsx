@@ -17,6 +17,9 @@ import { documentCaptureMethods } from '../lib/document-capture-methods';
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { DocumentUploadPanel } from './DocumentUploadPanel';
 import { useReportLivenessCamera } from '../components/liveness-camera';
+import { multiIdEvidenceStep, multiIdPlan } from '../lib/multi-id';
+import { backFromCheckAction } from '../lib/capture-back';
+import { useReopenEmptyCheck } from '../hooks/useReopenEmptyCheck';
 
 /**
  * Builder-preview stand-in for the camera steps (document capture & liveness).
@@ -57,18 +60,28 @@ export function PreviewCapturePlaceholder({ kind }: { kind: 'document' | 'livene
   // Bright screen: the stand-in for the selfie camera holds the flow light,
   // exactly where the real step does. The ready screen keeps the org's theme.
   useReportLivenessCamera(kind === 'liveness' && !showReady);
+  // A document stand-in with no ID picked on a multi-ID run reopens the last ID.
+  const emptyCheck = useReopenEmptyCheck(kind === 'document');
 
   const hasLiveness =
     config.enableSelfie !== false &&
     (state.selectedIdType
       ? config.getIdTypeFeatures(config.country, state.selectedIdType)?.livenessCheck ?? config.enableLiveness !== false
       : config.enableLiveness !== false);
+  // Multi-ID: the preview walks the IDs as the real steps do (IdInputStep,
+  // DocumentCaptureStep, LivenessStep). Without it the preview's selfie Back
+  // landed on an empty "Scan Your ID Document" with every ID ticked, and Back
+  // from there offered every ID (user, 2026-12-02).
+  const plan = multiIdPlan(config, state, config.serverConfig.idTypes);
   const handleContinue = () => {
-    if (kind === 'document' && hasLiveness) {
-      dispatch({ type: 'SET_STEP', payload: 'liveness' });
+    const next =
+      kind === 'document' && hasLiveness ? 'liveness' : stepAfterCapture(config, verifiedIdsFromState(state, config));
+    // This ID is done: commit it and go to the next ID, or on after the last.
+    if (kind === 'document' && plan) {
+      dispatch({ type: 'COMMIT_MULTI_ID_SLOT', payload: { nextStep: plan.last ? next : 'id-type' } });
+      if (plan.last && next === 'submitted') dispatch({ type: 'SUBMIT_VERIFICATION' });
       return;
     }
-    const next = stepAfterCapture(config, verifiedIdsFromState(state, config));
     if (next === 'submitted') {
       dispatch({ type: 'SUBMIT_VERIFICATION' });
     } else {
@@ -78,13 +91,26 @@ export function PreviewCapturePlaceholder({ kind }: { kind: 'document' | 'livene
 
   const handleBack = () => {
     if (kind === 'document') {
-      dispatch({ type: 'SET_STEP', payload: 'id-type' });
-    } else {
-      const def = state.selectedIdType ? config.getIdTypeDefinition(state.selectedIdType) : null;
-      const cameFromDocument = def ? def.requiresDocumentCapture : true;
-      dispatch({ type: 'SET_STEP', payload: cameFromDocument ? 'document-capture' : 'id-input' });
+      dispatch(
+        backFromCheckAction('id-type', plan, { getIdTypeDefinition: (id) => config.getIdTypeDefinition(id) }, state),
+      );
+      return;
     }
+    // Every ID is committed by the selfie: Back steps into the last one.
+    const lastSlot = state.multiIdSlots[state.multiIdSlots.length - 1];
+    if (lastSlot) {
+      dispatch({
+        type: 'UNCOMMIT_MULTI_ID_SLOT',
+        payload: { step: multiIdEvidenceStep(config.getIdTypeDefinition(lastSlot.idType)) },
+      });
+      return;
+    }
+    const def = state.selectedIdType ? config.getIdTypeDefinition(state.selectedIdType) : null;
+    const cameFromDocument = def ? def.requiresDocumentCapture : true;
+    dispatch({ type: 'SET_STEP', payload: cameFromDocument ? 'document-capture' : 'id-input' });
   };
+
+  if (emptyCheck) return null;
 
   return (
     <div className="space-y-6 animate-slide-up">

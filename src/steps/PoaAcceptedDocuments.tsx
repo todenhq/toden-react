@@ -5,6 +5,7 @@ import { Calendar, FileText, House, Landmark, Stamp, Zap, type AppIconComponent 
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
 import { cn } from '../lib/utils';
+import { SheetCard, SheetRadio, SheetTile } from '../components/SheetParts';
 import { poaKindDays, poaKindSummary, poaPeriodLabel } from '../lib/poa-subtypes';
 import type { PoaDocumentType, ProofOfAddressConfig } from '../types/config';
 
@@ -31,6 +32,13 @@ export const POA_TYPE_ICONS: Record<PoaDocumentType, AppIconComponent> = {
  * document is uploaded: a radio group. Locked once a file is attached, so the
  * kind cannot drift from the document already uploaded.
  *
+ * Drawn as the chip intro's grouped card (2026-12-02, as the mobile SDKs):
+ * one soft card, a round tinted tile leading each row with the kind's glyph,
+ * a hairline between rows, the radio at the row's end and the chosen row
+ * lightly tinted. How recent a kind must be rides on its name's own line, a
+ * small calendar and the period in the brand's colour with no fill, so the
+ * rows keep their height; it wraps under a long name rather than squeezing it.
+ *
  * The org's own name for the 'other' kind stands alone, without the generic
  * documents under it: "Council tax letter" is not an insurance policy.
  */
@@ -55,51 +63,42 @@ export function PoaAcceptedDocuments({
   const language = useVerificationConfig().language;
   return (
     // No visible heading: the kinds' names say what the choice is.
-    <div
-      role="radiogroup"
-      aria-label={t('proofOfAddress.documentType')}
-      className="divide-y divide-border overflow-hidden rounded-2xl border border-border"
-    >
+    <SheetCard role="radiogroup" label={t('proofOfAddress.documentType')}>
       {kinds.map((kind) => {
         const checked = kind === value;
         const summary =
           kind === 'other' && otherLabel ? null : poaKindSummary(kind, poa?.documentSubtypes, t, language);
+        const period = poaPeriodLabel(poaKindDays(poa, kind), t);
         return (
           <button
             key={kind}
             type="button"
             role="radio"
             aria-checked={checked}
+            aria-label={[labelFor(kind), summary, period].filter(Boolean).join(', ')}
             disabled={disabled}
             onClick={() => onChange(kind)}
             className={cn(
-              'relative flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none',
-              'focus:outline-none focus-visible:bg-muted/60 disabled:cursor-not-allowed',
-              checked ? 'bg-primary/[0.05]' : 'hover:bg-muted/40 disabled:opacity-50',
+              'flex w-full items-center gap-4 p-4 text-left transition-colors duration-150 motion-reduce:transition-none',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed',
+              checked ? 'bg-primary/[0.08]' : 'hover:bg-primary/[0.05] disabled:opacity-50',
             )}
           >
-            {/* The chosen row's edge marks it, as well as its radio. */}
-            {checked && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-primary" />}
-            <span
-              aria-hidden
-              className={cn(
-                'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150',
-                checked ? 'border-primary' : 'border-input',
-              )}
-            >
-              {checked && <span className="h-1.5 w-1.5 rounded-full bg-primary animate-checkmark-pop" />}
-            </span>
+            <SheetTile icon={POA_TYPE_ICONS[kind]} />
             <span className="min-w-0 flex-1">
-              <span className={cn('block text-[13px] leading-[1.125rem]', checked ? 'font-semibold' : 'font-medium')}>{labelFor(kind)}</span>
-              {summary && <span className="mt-0.5 line-clamp-2 block text-[11px] leading-[0.95rem] text-muted-foreground">{summary}</span>}
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-base font-semibold text-foreground">{labelFor(kind)}</span>
+                <span className="flex items-center gap-1 text-xs font-semibold leading-4 tabular-nums text-primary">
+                  <Calendar className="h-3 w-3" aria-hidden />
+                  {period}
+                </span>
+              </span>
+              {summary && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{summary}</span>}
             </span>
-            <span className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-              <Calendar className="h-2.5 w-2.5" aria-hidden />
-              {poaPeriodLabel(poaKindDays(poa, kind), t)}
-            </span>
+            <SheetRadio on={checked} />
           </button>
         );
       })}
-    </div>
+    </SheetCard>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { fullscreenColumnClass } from '../lib/fullscreen-column';
 import { configScope, unsupportedScopeConfig } from '../lib/scope';
 import { hasSupportingDocumentsStep, verifiedIdsFor } from '../lib/supporting-documents';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +21,7 @@ import { SandboxBanner } from './SandboxBanner';
 import { StepHeaderSlotContext } from './step-header-slot';
 import { CaptureLightContext } from './capture-light';
 import { ImmersiveCaptureContext, ImmersiveCloseContext } from './immersive-capture';
-import { LivenessCameraContext } from './liveness-camera';
+import { LivenessCameraContext, LivenessLightReleaseContext } from './liveness-camera';
 import { useLivenessLight } from './use-liveness-light';
 import { Button } from './ui/button';
 import { SessionCancelledScreen, useReportCancellation } from './SessionCancelledScreen';
@@ -460,7 +461,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   // previous theme comes back (lib/liveness-bright-screen.ts). Declared after
   // the configured-theme effect, so on mount the configured theme lands first
   // and is what gets restored.
-  const { forceLight, reportCameraShown } = useLivenessLight({
+  const { forceLight, reportCameraShown, releaseLight } = useLivenessLight({
     livenessBrightScreen: config.livenessBrightScreen,
     configuredTheme: config.appearance?.theme,
     open,
@@ -512,6 +513,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
     <ImmersiveCaptureContext.Provider value={setImmersive}>
     <ImmersiveCloseContext.Provider value={dismissBlocked ? null : requestClose}>
     <LivenessCameraContext.Provider value={reportCameraShown}>
+    <LivenessLightReleaseContext.Provider value={releaseLight}>
     <LeaveQuestionOpenContext.Provider value={askingLeave || leaving}>
     {/* The builder preview is one pane of a larger page. A modal dialog traps
         focus and takes it on mount, which pulled the caret out of whichever
@@ -558,6 +560,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
             onClose={requestClose}
             fullScreen={fullScreen}
             fullscreen={fullscreen}
+            column={fullscreenColumnClass(state.currentStep)}
             onToggleExpand={() => setExpanded((f) => !f)}
             showProgress={showProgress}
             asBar={asBar}
@@ -577,7 +580,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
               immersive
                 ? 'overflow-hidden'
                 : 'overflow-y-auto p-6',
-              !immersive && fullscreen && 'xl:mx-auto xl:w-full xl:max-w-2xl',
+              !immersive && fullscreen && fullscreenColumnClass(state.currentStep),
             )} key={configError ? 'config-error' : cancelled ? 'session-cancelled' : declined ? 'session-declined' : repeat ? 'session-repeat' : state.currentStep}>
               {configError ? (
                 <ConfigErrorScreen message={configError} onClose={closeByApplicant} />
@@ -591,9 +594,10 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
                 <SessionRepeatScreen repeat={repeat} onClose={disableClose ? undefined : closeByApplicant} />
               ) : (
                 <>
-                  {/* Not over the full-screen selfie camera: it has no
-                      padded body for the strip to sit in. */}
-                  {plan && !(immersive && state.currentStep === 'liveness') && ['id-type', 'id-input', 'document-capture', 'liveness'].includes(state.currentStep) && (
+                  {/* The per-ID steps only. Not the selfie: it is taken once for
+                      the whole run, so the strip only repeated the finished
+                      IDs there (user decision 2026-12-01). */}
+                  {plan && ['id-type', 'id-input', 'document-capture'].includes(state.currentStep) && (
                     <MultiIdProgress
                       plan={plan}
                       slots={
@@ -630,6 +634,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
     </Dialog>
     </ModalSurfaceContext.Provider>
     </LeaveQuestionOpenContext.Provider>
+    </LivenessLightReleaseContext.Provider>
     </LivenessCameraContext.Provider>
     </ImmersiveCloseContext.Provider>
     </ImmersiveCaptureContext.Provider>

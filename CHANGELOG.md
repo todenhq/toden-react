@@ -1,5 +1,59 @@
 # Changelog
 
+## 4.7.0
+
+No breaking API changes. Things to check in your integration:
+
+- New text keys: `presence.check.checking`, `presence.check.handoverTitle`, `presence.check.handoverDescription`, `presence.check.retake`, `presence.check.noFace`, `presence.check.blurry`, `presence.check.dark` and `presence.check.small` for the selfie check, and `uploadDocument.check.issuedIn.*`, `uploadDocument.check.switchCountry`, `uploadDocument.check.scanFrom`, `uploadDocument.check.uploadFrom`, `uploadDocument.check.chooseCountry`, `uploadDocument.check.youChose`, `uploadDocument.check.yourDoc`, `uploadDocument.check.seeOptions` and `uploadDocument.check.doc.*` for the wrong-country sheet. The retired `uploadDocument.badge.required`, `uploadDocument.badge.frontSide`, `uploadDocument.badge.backSide` and `uploadDocument.progress` stay in `DEFAULT_TEXTS`, unused.
+- The address intro's `address.intro.badge` and `address.intro.step1.stage`, `step2.stage` and `step3.stage` texts are no longer customisable: the redesigned intro does not show them, so the console no longer offers them. They stay in `DEFAULT_TEXTS`, unused.
+- Corners and the soft cards' colour follow the workflow differently (see Changed): check a branded flow's look before releasing.
+- The exported `WorkflowResolutionResponse` type names the flow `workflow`, as the server has always sent it; it was typed `flow`, which was never set. `StartSessionResponse` gains `workflowVersion`.
+
+**Deploy note for Toden:** this needs the Toden server release that ships with it. Against an older server it degrades safely: no selfie is asked for again, the wrong-country sheet falls back to 4.6.0's notice, a resumed session walks the latest workflow version as before, and a business mount with no workflow is refused as before.
+
+### Added
+
+- **A document from another country is asked about in a sheet.** When the capture check names the country a document is from (a Ghanaian passport while Nigeria is selected), a sheet opens over the review with that country's flag, the two countries side by side ("You chose", "Your passport") and, when the flow offers that country with the same ID, a Switch to {country} button that moves on with the photos already taken: nothing is scanned, uploaded or read again. Otherwise it offers Scan another document (Upload another document for photos picked from the device) and, where the flow offers more than one country, Choose another country; picking the document's own country there brings the person back to the review with their photos. Put away, the sheet leaves a one-line reminder with See options. The check now waits up to 20 seconds for the server's full read, and the back's check names the front's upload so both sides are read together.
+- **The selfie is asked for again when the face cannot be compared.** After the selfie uploads, the SDK asks the server whether the face comparison can read it. No face it can read: the liveness step is taken again. Blurry, too dark or too far away: the person is asked to take it again, with Continue anyway. After two retakes Continue anyway is always offered, and an error or an 8 second wait asks nothing. Flows that skip the selfie review wait for the answer, showing "Checking your selfie" meanwhile, and show the review only when it asks for a retake.
+- **The email and phone steps open filled in.** The email step opens with `userData.email` and the phone step with the phone number your app passed (international format), ready to send when it is valid. The person can still change either before verifying it.
+- **Multi-ID per country.** A workflow that verifies several IDs can run a single ID in a country it switches multi-ID off for (`countries[].multiId: false`), while its other countries keep multi-ID.
+- **KYB without a workflow.** A mount set up as a business with no workflow (subject type `business` with its business block) now starts its session as a business one, so the business submission runs from that config. Before, the session was filed as a person's and the submission was refused (`workflow_subject_mismatch`). Toden turns KYB without a workflow on per organisation; until then the start is refused with `business_verifications_disabled`. A person's mount and a workflow mount send exactly what they sent before.
+- **A resumed session runs the workflow version it started on.** The server judges a submission by the workflow version its session was started with. When the workflow was republished while someone was part way through, a resumed attempt walked the new version and could be refused at the end (for example `bank_account_required` for a bank step the new version no longer has). The SDK now switches to the session's own version before it restores the person's progress. A fresh session, or one on the current version, is unchanged.
+- **The Toden mark in the selfie window.** The face window of the liveness camera carries the Toden mark as faint glass, as Toden's own sign-in page draws it, so the person still sees their face through it. Not on a white-label flow, whose attribution is the organisation's own.
+- **Flags are ringed in their own colour.** The country lists, the chosen country, the step title and the wrong-country sheet draw each flag at a larger size inside a ring of the flag's own colour, as the bank list draws bank logos.
+- **The step log records the applicant's choices.** Choosing the ID's country and ID type, and changing either, are recorded on the journey with what was picked before, so the console's timeline can show them.
+- **A bigger document camera in a full-screen flow.** On a wide screen, the full-screen flow gives the document camera a wider column, held to the window's height so a short screen is not overflowed.
+
+### Changed
+
+- **A new look, one family of screens.** The screens and sheets are drawn in the chip step's language: an icon in two soft rings over a left-aligned title, one soft card holding the rows with a round tinted icon leading each and a fine line between them, and a tinted note for the one thing to know. Labels are in sentence case; there are no capitalised eyebrows.
+- **No corner is rounder than the workflow's own.** `appearance.borderRadius` now caps every card and panel: the larger corner sizes stop at its value, so a workflow with 4px corners gets 4px cards. Circles, pills and the bottom sheets' outer corners keep their shape. With no corner setting, cards drop from 16 to 20px to the 12px base.
+- **Soft cards take a shade of the brand colour.** On a light theme the soft cards are the surface colour with 5% of the primary colour mixed in, so they show on a white page and match the brand; on a dark theme they are the surface colour as before.
+- **The document camera, redesigned** as the mobile SDKs draw it: a dimmed surround, breathing white corner marks, a white line round the frame as the person holds still, a tick for each side taken, announced to screen readers, one pill for the document and its side, and a white shutter that turns to hollow glass while held. The inline desktop camera shows the tick too.
+- **The screen before the document camera** shows the document unboxed with a white line tracing round it as it is read, the tips as one card, the button at the foot, and the document's name in lower case mid-sentence.
+- **The liveness camera looks like the document camera**: a black surround, dark glass for its instruction and step count, a white line round the window that breathes until a face is found, the document's tick for each step and for the selfie, and the document camera's back and close buttons. In a dark room the surround still turns light, because it lights the face.
+- **The ID list** draws each ID as its own soft card with its icon in the brand colour.
+- **Proof of address.** Each kind of document shows how recent it must be on its own line, the photo and file choices are two tiles side by side (the file tile still takes a dropped file), and an uploaded document is a card with Replace and Remove at its foot.
+- **The address screens.** The address intro numbers its three steps, the saved address sheets and the success screen's address check use the soft card, and the address check marks its first step done.
+- **Every sheet and dialog** has a larger left-aligned title and its body in the soft card. The option list and country picker keep their own style; the option list is drawn as the country picker's.
+- **Supporting documents** show each document as a soft card whose icon carries its number, then a green check once provided, and upload areas have no dashed outline.
+- **The chip step in the builder preview** shows the read as one ring that fills, the simpler moving illustration and the details as one card.
+- **An ID list with one ID is not shown.** Where the flow offers one ID (a single-ID flow, or a multi-ID check narrowed to one, such as BVN as the second ID), it is picked and the flow goes straight to its number or capture. Back from there steps past the list: to the ID before it on a multi-ID run, else to the step before the list. The list still shows when the country is picked on the same screen.
+- **Where the voice's gender is left open, 95 people in 100 hear a female voice.** A workflow with the voice set to any gender (the default) now settles on a female voice for about 95 people in 100, chosen from the person's own seed, so one person keeps one voice. A workflow that names a gender gets that gender.
+- **"Checking your selfie" keeps the flow's own theme.** The bright screen that lights the face lets go once the selfie is taken, so a dark flow stays dark while the selfie is checked. A retake lights it again.
+- **The document step no longer shows a "Required: {document}" band.** The header already names the document and, on a two-sided ID, the side.
+- **The success screen is drawn as the mobile SDKs draw it.** An 88px badge with a ring, a larger title with the description under it, and the action at the foot of the sheet.
+
+### Fixed
+
+- **The address intro has a back button**, going back as the step under it does.
+- **A multi-ID run survives a reload and Back.** A resumed run keeps the IDs it had committed (it used to submit with an empty ID type), Back works past a check that had one ID to offer, and the selfie no longer repeats the ID strip.
+- **A later ID keeps what was typed when the person steps back out of it.** Going back to an earlier ID, or to the consent screen, and forward again finds the later ID with its number and photos still there.
+- **The bank account step.** Its fields are checked as they are typed, as the ID number is, and a resumed run keeps the account it entered.
+- **An ID screen opened with no ID picked on a multi-ID run reopens the last ID** rather than an empty "Scan Your ID Document" with every ID ticked.
+- **The selfie camera runs at 1280x720 on a computer**, so the face in the window is sharp.
+- **The builder preview walks multi-ID as the live flow does**: its stand-ins for the camera steps commit each ID and step back through them.
+
 ## 4.6.0
 
 No breaking API changes. Two things to check in your integration:

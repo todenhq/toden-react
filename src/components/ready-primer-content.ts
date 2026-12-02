@@ -118,13 +118,34 @@ export function documentReady(document: {
       twoSided: document.twoSided,
       accent: document.accent,
     }),
-    textVars: { document: document.name },
+    // Mid-sentence, a common noun reads in lower case: "Have your passport
+    // with you" (2026-12-02, as the mobile SDKs).
+    textVars: { document: inSentence(document.name) },
     // The step's heading above already names the document and says what to
     // do, so the stock title and sentence under the picture are left out
     // (user, 2026-11-16). A workflow's own words for them are still shown.
     ownTitleOnly: true,
     ownBodyOnly: true,
-    // The document's picture sits in the screen's tinted box.
-    heroBoxed: true,
+    // The document's picture stands on the page with its frame marks: a box
+    // round it was a frame round a frame (redesign 2026-12-02).
+    heroBoxed: false,
   };
+}
+
+/** The document kinds named by common nouns, which a sentence writes in lower case. */
+const COMMON_NOUN = /^(passport|international|driver['’]s|national|residence|voter['’]s|identity)\b/i;
+
+/**
+ * PURE. A document's name as it reads mid-sentence: "Have your passport with
+ * you", not "Have your Passport with you". Only names that are common nouns
+ * are lowered, and an abbreviation keeps its capitals ("national ID"); a
+ * proper name ("Ghana Card") or an abbreviation ("NIN slip") stays as it is.
+ * Mirrors the React Native SDK's readyPrimerContent.ts inSentence.
+ */
+export function inSentence(name: string): string {
+  if (!COMMON_NOUN.test(name.trim())) return name;
+  return name
+    .split(' ')
+    .map((word) => (word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase()))
+    .join(' ');
 }

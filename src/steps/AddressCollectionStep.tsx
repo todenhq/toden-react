@@ -38,7 +38,9 @@ export function AddressCollectionStep() {
   // conditional return renders "more hooks than during the previous render"
   // the moment the gate dismisses (shipped in 2.14.0, fixed in 2.14.1).
   const [missingNudge, setMissingNudge] = useState(false);
-  const gate = useAddressIntroGate('address-collection', flow.firstCaptureStep);
+  const gate = useAddressIntroGate('address-collection', flow.firstCaptureStep, () =>
+    flow.goBack('address-collection'),
+  );
 
   // Trigger Use-my-location AUTOMATICALLY the first time the pin step opens
   // with no pin (user decision 2026-08-29): most people are verifying from

@@ -91,7 +91,8 @@ export function DetailsSheet({
 
         <div
           className={cn(
-            'space-y-5 overflow-y-auto px-4 pb-2 pt-4 sm:px-6',
+            // 24px in from the sheet's edges, as its header (2026-12-02).
+            'space-y-5 overflow-y-auto px-6 pb-2 pt-1',
             direction === 'right' ? 'flex-1' : 'max-h-[70vh]',
           )}
         >
@@ -169,7 +170,7 @@ export function DetailsSheet({
           />
         </div>
 
-        <div className="px-4 pb-6 pt-2 sm:px-6">
+        <div className="px-6 pb-6 pt-2">
           <Button className="h-11 w-full rounded-xl" onClick={onClose}>
             {t('common.done')}
           </Button>

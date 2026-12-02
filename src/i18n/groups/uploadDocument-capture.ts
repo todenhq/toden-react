@@ -43,11 +43,14 @@ export const UPLOAD_DOCUMENT_CAPTURE_ENTRIES: TextEntry[] = [
   { key: 'uploadDocument.description.reviewBothAdded', label: 'Description: both sides added', default: 'Both sides added. Tap Continue to proceed.' },
   { key: 'uploadDocument.description.review', label: 'Description: review', default: 'Looks good? Tap Continue to proceed.' },
 
-  // The band under the header.
-  { key: 'uploadDocument.badge.required', label: 'Badge: required', default: 'Required:' },
-  { key: 'uploadDocument.badge.frontSide', label: 'Badge: front side', default: 'Front Side' },
-  { key: 'uploadDocument.badge.backSide', label: 'Badge: back side', default: 'Back Side' },
-  { key: 'uploadDocument.progress', label: 'Progress', default: 'Step {current} of {total}', placeholders: ['current', 'total'] },
+  // The "Required: {document}" band that sat under the header is retired
+  // (2026-12-01): the header already names the document and the side. Its
+  // texts stay, unused: they are released, and DEFAULT_TEXTS is public, so a
+  // key is never removed.
+  { key: 'uploadDocument.badge.required', label: 'Badge: required (retired)', default: 'Required:' },
+  { key: 'uploadDocument.badge.frontSide', label: 'Badge: front side (retired)', default: 'Front Side' },
+  { key: 'uploadDocument.badge.backSide', label: 'Badge: back side (retired)', default: 'Back Side' },
+  { key: 'uploadDocument.progress', label: 'Progress (retired)', default: 'Step {current} of {total}', placeholders: ['current', 'total'] },
 
   // The camera screen.
   { key: 'uploadDocument.camera.sideFront', label: 'Camera: front side badge', default: 'front' },

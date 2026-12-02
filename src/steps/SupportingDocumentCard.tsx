@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Camera, Check, FileText, Loader2, PenLine, Upload, X } from '../components/icons';
+import { BadgeCheck, Camera, Check, FileText, Loader2, PenLine, Upload, X } from '../components/icons';
+import { SheetTile, TileBadge } from '../components/SheetParts';
 import { SignaturePreview } from '../components/SignaturePreview';
 import { UploadedFileThumb } from '../components/UploadedFilePreview';
 import { useText } from '../i18n';
@@ -84,17 +85,10 @@ export function SupportingDocumentCard({
   return (
     <section
       aria-label={label}
-      // One surface for both states, from `--secondary` — the token theme.ts
-      // fills with the flow's own surfaceColor. It was `bg-card`, which emitted
-      // NOTHING: `--color-card` is declared nowhere in globals.css, so the
-      // utility never existed and this card had no background at all, sitting
-      // transparent on the page while the wells inside it DID take the brand.
-      // That is the mismatch — a brand-tinted page showing through an untinted
-      // card. Uploaded is carried by the border and the solid tick in the
-      // marker rather than a wash, so both states share one elevation.
-      className={`overflow-hidden rounded-2xl border bg-secondary transition-colors ${
-        uploaded ? 'border-primary/40' : 'border-border'
-      }`}
+      // The chip intro's soft card (2026-12-02, as the mobile SDKs): the soft
+      // surface, no border, the wells inside it in the page colour. Its state
+      // is the tile's (a green check), so the card itself stays one colour.
+      className="overflow-hidden rounded-2xl bg-surface-soft transition-colors"
     >
       <input
         ref={inputRef}
@@ -109,22 +103,16 @@ export function SupportingDocumentCard({
       />
 
       <div className="space-y-3 p-4">
-        <div className="flex items-start gap-3">
-          {/* The marker doubles as the tick: a count while the document is
-              outstanding, and a state anybody can read once it is not. */}
-          <span
-            aria-hidden="true"
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors ${
-              uploaded ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary'
-            }`}
-          >
-            {uploaded ? <Check className="h-4 w-4" /> : total > 1 ? position : <FileText className="h-3.5 w-3.5" />}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium leading-snug">{label}</p>
-            {description && (
-              <p className="mt-1 text-xs leading-relaxed text-foreground/70">{description}</p>
-            )}
+        <div className="flex items-start gap-4">
+          {/* The chip intro's round tinted tile: a document glyph, its place
+              on a small badge when there are several, and a green check once
+              it is provided, so the state reads without the number. */}
+          <SheetTile icon={uploaded ? BadgeCheck : FileText} tone={uploaded ? 'success' : 'primary'}>
+            {!uploaded && total > 1 ? <TileBadge n={position} /> : null}
+          </SheetTile>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <p className="text-base font-semibold leading-snug text-foreground">{label}</p>
+            {description && <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{description}</p>}
           </div>
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
@@ -136,15 +124,14 @@ export function SupportingDocumentCard({
         </div>
 
         {reads.length > 0 && (
-          <div className="rounded-xl bg-background px-3 py-2.5">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('supportingDocuments.card.reads')}
-            </p>
+          <div className="rounded-2xl bg-background px-3 py-3">
+            {/* Sentence case, as the chip intro's labels (2026-12-02). */}
+            <p className="text-sm font-semibold text-muted-foreground">{t('supportingDocuments.card.reads')}</p>
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {reads.map((read) => (
                 <li
                   key={read}
-                  className="flex items-center gap-1 rounded-full border border-border/70 bg-secondary px-2 py-1 text-[11px] text-foreground/80"
+                  className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-sm font-medium text-foreground"
                 >
                   <Check className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
                   {read}
@@ -155,13 +142,14 @@ export function SupportingDocumentCard({
         )}
       </div>
 
-      <div className="border-t border-border/60 p-3">
+      <div className="border-t border-border p-3">
         {uploaded ? (
-          <div className="flex items-center gap-3">
+          // The page colour inside the card's soft surface, as the slot.
+          <div className="flex items-center gap-3 rounded-2xl bg-background p-3">
             {drawn && signed ? (
               <SignaturePreview drawing={signed} label={t('supportingDocuments.signature.preview')} />
             ) : drawn ? (
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
                 <PenLine className="h-4 w-4" />
               </span>
             ) : (
@@ -186,7 +174,7 @@ export function SupportingDocumentCard({
                 setSigned(null);
                 onRemove();
               }}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-soft hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
@@ -208,24 +196,28 @@ export function SupportingDocumentCard({
             disabled={uploading}
             onClick={choose}
             aria-describedby={error ? errorId : undefined}
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl border-2 border-dashed border-border px-3 py-3 text-left transition-colors hover:border-primary/50 hover:bg-background/60 disabled:opacity-60"
+            // No dashed outline (2026-12-02): the page colour inside the
+            // card, the glyph in the chip intro's round tinted tile.
+            className="flex min-h-11 w-full items-center gap-4 rounded-2xl bg-background p-4 text-left transition-colors hover:bg-primary/[0.05] active:bg-primary/[0.08] disabled:opacity-60"
           >
-            {uploading ? (
-              <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-            ) : camera ? (
-              <Camera className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            ) : (
-              <Upload className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
+              {uploading ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : camera ? (
+                <Camera className="h-5 w-5" />
+              ) : (
+                <Upload className="h-5 w-5" />
+              )}
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">
+              <span className="block text-base font-semibold text-foreground">
                 {uploading
                   ? t('supportingDocuments.card.uploading')
                   : t(camera ? 'supportingDocuments.card.capture' : 'supportingDocuments.card.upload', {
                       document: label.toLowerCase(),
                     })}
               </span>
-              <span className="block text-[11px] text-muted-foreground">
+              <span className="mt-0.5 block text-sm text-muted-foreground">
                 {t(camera ? 'supportingDocuments.card.captureHint' : 'supportingDocuments.card.uploadHint')}
               </span>
             </span>

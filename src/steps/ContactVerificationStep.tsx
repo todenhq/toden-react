@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useReducer, useRef, useState } from 'react';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { CircleCheck, Loader2, Mail, Smartphone } from '../components/icons';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { StepHeader } from '../components/StepHeader';
@@ -54,12 +55,13 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
   const alreadyVerified = isEmail ? state.contact.emailToken != null : state.contact.phoneToken != null;
 
   // Email: the typed address is the destination. Phone: the PhoneNumberInput
-  // emits the E.164 value + validity; we send that.
-  const [email, setEmail] = useState((isEmail ? state.contact.emailAddress : '') ?? '');
-  const [phone, setPhone] = useState<{ e164: string; isValid: boolean }>({
-    e164: state.contact.phoneNumber ?? '',
-    isValid: false,
-  });
+  // emits the E.164 value + validity; we send that. Both open on what the
+  // organisation passed when it started the session (`userData.email`,
+  // `userData.phone`, 2026-11-30), which the person can still change.
+  const [email, setEmail] = useState((isEmail ? state.contact.emailAddress ?? config.userData?.email : '') ?? '');
+  const [phone, setPhone] = useState<{ e164: string; isValid: boolean }>(() =>
+    seededPhone(state.contact.phoneNumber ?? config.userData?.phone),
+  );
   const destination = isEmail ? email.trim() : phone.e164;
   // In the builder preview, Send is always enabled so the org can reach (and
   // preview) the code-entry screen — with its two input styles + the configured
@@ -229,6 +231,7 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
               email={email}
               onEmailChange={setEmail}
               onPhoneChange={setPhone}
+              phoneValue={phone.e164 || undefined}
               // The APPLICANT's own number, so where they are beats which
               // register this flow checks. An org-configured default still wins:
               // that is a decision somebody made about their own customers.
@@ -297,3 +300,10 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
     </div>
   );
 }
+
+/** PURE. A phone number the step opens on, with whether it can be sent to as it stands. */
+export function seededPhone(value: string | null | undefined): { e164: string; isValid: boolean } {
+  const parsed = value ? parsePhoneNumberFromString(value) : undefined;
+  return parsed ? { e164: parsed.number, isValid: parsed.isValid() } : { e164: '', isValid: false };
+}
+

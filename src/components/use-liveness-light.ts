@@ -24,9 +24,11 @@ interface LivenessLightInput {
 export function useLivenessLight(input: LivenessLightInput): {
   forceLight: boolean;
   reportCameraShown: () => void;
+  releaseLight: () => void;
 } {
   const [cameraShown, setCameraShown] = useState(false);
   const reportCameraShown = useCallback(() => setCameraShown(true), []);
+  const releaseLight = useCallback(() => setCameraShown(false), []);
 
   // Released when the step ends or the flow closes. Keyed on the step VALUE,
   // not on a change, so a report made on the render that entered liveness is
@@ -44,5 +46,5 @@ export function useLivenessLight(input: LivenessLightInput): {
   });
   useForcedLightTheme(forceLight, input.themeRoot, input.configuredTheme);
 
-  return { forceLight, reportCameraShown };
+  return { forceLight, reportCameraShown, releaseLight };
 }

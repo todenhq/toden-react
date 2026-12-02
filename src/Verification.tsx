@@ -35,10 +35,12 @@ import { setUploadSessionId } from './lib/upload-session';
 import {
   HandoffAttemptChangedError,
   handoffRootTemplate,
+  businessSubjectOf,
   handoffScope,
   resolveHandoffParent,
 } from './lib/handoff-parent';
 import type { StartSessionResponse } from './services/api';
+import { pinnedFlowOf } from './lib/pinned-flow';
 import { classifySessionStartFailure } from './lib/session-cancelled';
 import { resetStepLog } from './lib/step-log';
 import { resetSilentCaptures } from './lib/silent-capture-store';
@@ -47,6 +49,7 @@ import type { SubjectType, WorkflowBusinessConfig } from './types/business';
 import { handoffCaptureNeeded } from './lib/handoff-capture';
 import { resumedApplicationFrom } from './lib/resumed-application';
 import { applyAppCountry, resumableProgress } from './lib/app-country';
+import { isBusinessFlow } from './lib/business';
 
 // Lazy-loaded so the QR/handoff code (and qrcode.react) is code-split out of the
 // initial bundle — it only loads when a desktop user actually reaches the gate.
@@ -152,6 +155,12 @@ type VerificationInnerProps = VerificationProps<AnyCountry> & {
    * never a consumer prop.
    */
   applicantWorkflowId?: string;
+  /**
+   * WorkflowGate's hand-off for a resumed session: the session's answer, so a
+   * session pinned to another published version runs that one
+   * (lib/pinned-flow.ts). Internal, never a consumer prop.
+   */
+  onSessionStarted?: (started: StartSessionResponse) => boolean;
 };
 
 function VerificationInner({
@@ -159,6 +168,7 @@ function VerificationInner({
   apiKey,
   workflowId,
   applicantWorkflowId,
+  onSessionStarted,
   subjectType,
   scope,
   business,
@@ -294,8 +304,13 @@ function VerificationInner({
     ...(userId ? { userId } : {}),
     ...(userData ? { userData } : {}),
     ...(businessPrefill ? { businessPrefill } : {}),
+    // KYB without a workflow: the server classifies the session by these, and
+    // runs the business submission from them (Core's verify-business-direct).
+    // An individual mount sends neither, so its request is unchanged.
+    ...(subjectType === 'business' ? { subjectType } : {}),
+    ...(subjectType === 'business' && business ? { business } : {}),
     ...(assetsBasePath ? { assetsBasePath } : {}),
-  }), [country, workflowId, idTypes, countries, idSelectionLayout, multiId, enableSelfie, enableDocumentCapture, allowDocumentUpload, allowDocumentScan, documentReview, documentAudio, livenessAudio, enableLiveness, livenessMode, flashSequenceLength, maxLivenessAttempts, livenessBrightScreen, livenessGestureGuide, livenessGestureSet, livenessDirectionCount, selfieReview, deviceIntelligence, deviceHandoff, consentStep, silentCapture, biometric, requireMobileDevice, voiceGuidance, showThemeToggle, progressStyle, fullScreen, disableClose, appearance, consent, success, texts, emailVerification, phoneVerification, questionnaire, bankAccount, proofOfAddress, supportingDocuments, addressCollection, nfc, metadata, userId, userData, businessPrefill, assetsBasePath]);
+  }), [subjectType, business, country, workflowId, idTypes, countries, idSelectionLayout, multiId, enableSelfie, enableDocumentCapture, allowDocumentUpload, allowDocumentScan, documentReview, documentAudio, livenessAudio, enableLiveness, livenessMode, flashSequenceLength, maxLivenessAttempts, livenessBrightScreen, livenessGestureGuide, livenessGestureSet, livenessDirectionCount, selfieReview, deviceIntelligence, deviceHandoff, consentStep, silentCapture, biometric, requireMobileDevice, voiceGuidance, showThemeToggle, progressStyle, fullScreen, disableClose, appearance, consent, success, texts, emailVerification, phoneVerification, questionnaire, bankAccount, proofOfAddress, supportingDocuments, addressCollection, nfc, metadata, userId, userData, businessPrefill, assetsBasePath]);
 
   // Pre-load MediaPipe Face Mesh model as soon as the SDK mounts and apply the
   // voice-guidance config (enabled + language) for the spoken liveness prompts.
@@ -403,10 +418,24 @@ function VerificationInner({
     apiKey, devUrl, workflowId, externalUserId: userId ?? metadata?.userId,
   });
   const sessionScopeRef = useRef(sessionScope);
+  const onSessionStartedRef = useRef(onSessionStarted);
+  onSessionStartedRef.current = onSessionStarted;
+  // A resumed session's progress, held for one render while the flow moves to
+  // the session's pinned version (lib/pinned-flow.ts).
+  const [pendingRestore, setPendingRestore] = useState<StartSessionResponse['progress'] | null>(null);
+  useEffect(() => {
+    if (!pendingRestore) return;
+    dispatch({ type: 'RESTORE_PROGRESS', payload: pendingRestore, flow: restoreFlowRef.current });
+    setPendingRestore(null);
+  }, [pendingRestore]); // eslint-disable-line react-hooks/exhaustive-deps
   sessionScopeRef.current = sessionScope;
   // Read when a session starts, which may be after the flow's countries changed.
   const countriesRef = useRef(countries);
   countriesRef.current = countries;
+  // What a restored snapshot is checked against (the saved bank account restores only while the step offers its country).
+  const restoreFlow = { bankAccount, business: isBusinessFlow({ subjectType, business, scope }) };
+  const restoreFlowRef = useRef(restoreFlow);
+  restoreFlowRef.current = restoreFlow;
   const handoffSnapshotRef = useRef(handoffSnapshot);
   handoffSnapshotRef.current = handoffSnapshot;
   const startRef = useRef<{
@@ -443,8 +472,11 @@ function VerificationInner({
         // The server could not read the flow as sent. Starting matters more
         // than recording it: the attempt starts as it always has, and the
         // phone's session is then created on its own.
+        // A business mount keeps what it verifies: started bare, it would be
+        // filed as a person's and its business submission refused.
         if (err instanceof VerificationApiError && err.statusCode === 400) {
-          return sessionApiRef.current.startSession(input);
+          const subject = businessSubjectOf(template);
+          return sessionApiRef.current.startSession(subject ? { ...input, config: subject } : input);
         }
         throw err;
       }
@@ -467,12 +499,18 @@ function VerificationInner({
         if (sessionScopeRef.current !== sessionScope) return started;
         dispatch({ type: 'SET_SESSION_ID', payload: started.sessionId });
         setUploadSessionId(started.sessionId);
+        // A resumed session pinned to another published version runs that
+        // version: /verify judges it by its own config (lib/pinned-flow.ts).
+        const flowMoved = onSessionStartedRef.current?.(started) === true;
         // Resuming: put the user back where they were. Media references have been
         // pruned server-side of anything that expired, so a restored capture slot
         // is one whose bytes genuinely still exist.
         // Not when it was saved in a country this flow no longer offers (lib/app-country.ts).
         if (started.progress && resumableProgress(started.progress, { countries: countriesRef.current })) {
-          dispatch({ type: 'RESTORE_PROGRESS', payload: started.progress });
+          // Onto the pinned flow once it has rendered, when the flow moved: the
+          // restore reads the flow (the bank step, the countries).
+          if (flowMoved) setPendingRestore(started.progress);
+          else dispatch({ type: 'RESTORE_PROGRESS', payload: started.progress, flow: restoreFlowRef.current });
         }
         // A KYB application whose business half already committed: the
         // submitting screen replays it rather than sending a second one the
@@ -770,6 +808,19 @@ function WorkflowGate(props: VerificationInnerProps) {
     [apiKey, devUrl],
   );
   const [state, setState] = useState<WorkflowGateState>({ phase: 'loading' });
+  // A resumed session pinned to another published version runs that version
+  // (lib/pinned-flow.ts). Same mount, same reducer: only the flow's config moves.
+  // True when it moved, so the progress is restored onto the pinned flow.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const adoptSessionFlow = useCallback((started: StartSessionResponse): boolean => {
+    const current = stateRef.current;
+    if (current.phase !== 'ready') return false;
+    const pinned = pinnedFlowOf(current.flow, started);
+    if (!pinned) return false;
+    setState({ phase: 'ready', flow: pinned });
+    return true;
+  }, []);
   // Report the failure to onError at most once per api+workflowId (StrictMode
   // double-mounts the effect in dev).
   const reportedRef = useRef<string | null>(null);
@@ -846,6 +897,7 @@ function WorkflowGate(props: VerificationInnerProps) {
   return (
     <VerificationInner
       {...merged}
+      onSessionStarted={adoptSessionFlow}
       serverConfigOverride={{
         status: 'ready',
         idTypes: state.flow.idTypes,

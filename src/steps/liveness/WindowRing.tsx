@@ -8,7 +8,7 @@ import { outlineSegments, segmentFill } from '../../lib/window-segments';
 // The progress line of the full-screen camera: CaptureRing's line, traced
 // around the tall window instead of a circle. Empty when the test starts,
 // closed at the shutter, one way only, starting and ending at twelve o'clock.
-// Green from its first pixel, over a track in the frame's own colour.
+// Green from its first pixel, over a white bed.
 //
 // It is cut into equal PARTS with a small gap between them, one per stage of
 // the test (positioning, each step, the capture), as the React Native and
@@ -26,8 +26,12 @@ import { outlineSegments, segmentFill } from '../../lib/window-segments';
 // over a busy camera picture (user, 2026-11-17).
 export const RING_STROKE = 6;
 const STROKE = RING_STROKE;
-/** The line's colour while all is well: a faint wash of the workflow's colour. */
-export const RING_TRACK = 'color-mix(in srgb, var(--primary) 35%, transparent)';
+/** The line's bed while all is well: white at 35%, as the document camera's
+ *  lines on its dark surround (2026-12-02); it was a wash of the workflow's
+ *  colour, drawn for a light surround. */
+export const RING_TRACK = 'rgba(255,255,255,0.35)';
+/** The bed while the camera is still starting: fainter. */
+export const RING_TRACK_LOADING = 'rgba(255,255,255,0.2)';
 /** The clear gap between the window's edge and the inside of the line. */
 export const RING_GAP = 7;
 /** How far the line reaches past the window, its stroke included. */

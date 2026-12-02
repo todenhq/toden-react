@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { CountryRegionPicker } from './CountryRegionPicker';
 
 // A country row is a primary control on a phone: it has to be big enough for a
-// thumb to land on the row it aimed at. A 40px flag inside 16px of padding makes
-// a 72px row, the same on React Native and Flutter.
+// thumb to land on the row it aimed at. A 44px ringed flag inside 16px of padding
+// makes a 76px row, the same on React Native and Flutter.
 
 function rows(html: string): string[] {
   return html.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? [];
@@ -25,10 +25,10 @@ describe('a country row', () => {
     }
   });
 
-  it('gives each row a 40px flag', () => {
+  it('gives each row a 44px flag ringed in its own colour (2026-12-01)', () => {
     for (const row of rows(html)) {
-      expect(row).toMatch(/class="[^"]*\bh-10\b[^"]*\bw-10\b/);
-      expect(row).not.toMatch(/\bh-8\b/);
+      expect(row).toMatch(/class="[^"]*\bh-11\b[^"]*\bw-11\b[^"]*\bborder-4\b/);
+      expect(row).toMatch(/border-color:#[0-9a-f]{6}8c/i);
     }
   });
 });

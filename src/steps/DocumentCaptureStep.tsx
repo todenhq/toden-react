@@ -9,10 +9,10 @@ import {
 	Loader2,
 	Camera,
 	TriangleAlert,
-	CreditCard,
 	ImageUp,
 } from '../components/icons';
 import { StepHeader } from "../components/StepHeader";
+import { useReopenEmptyCheck } from "../hooks/useReopenEmptyCheck";
 import { ReadyPrimer } from "../components/ReadyPrimer";
 import { documentReady } from "../components/ready-primer-content";
 import { ImageCropper } from "../components/ImageCropper";
@@ -42,6 +42,7 @@ import { BackButton } from "../components/viewfinder/ImmersiveControls";
 import { documentHintIsAction, immersiveHintTone } from "../components/viewfinder/immersive-glass";
 import { SIDE_MARGIN, safeTop, topBarTop } from "../lib/immersive-layout";
 import { InlineOverlay } from "../components/viewfinder/InlineOverlay";
+import { CAPTURED_TICK_MS } from "../components/viewfinder/CapturedTick";
 import { useSetImmersiveCapture } from "../components/immersive-capture";
 import { isDesktopDevice } from "../lib/device";
 import {
@@ -78,7 +79,13 @@ import { DocumentHandover } from "./DocumentHandover";
 import { DocumentUploadPanel } from "./DocumentUploadPanel";
 import { DocumentCaptureWarning } from "./DocumentCaptureWarning";
 import { useDocumentCaptureCheck } from "./use-document-capture-check";
-import type { CaptureSide } from "../lib/document-capture-check";
+import {
+	canSwitchDocumentCountry,
+	issuerIsOffered,
+	wrongCountryIssuer,
+	type CaptureSide,
+} from "../lib/document-capture-check";
+import { applicantCountryOptions } from "../lib/business-application";
 import {
 	DocumentFramingGate,
 	documentBoxFrom,
@@ -102,10 +109,10 @@ import {
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { useText } from "../i18n";
 import { captureRejectedDetail, journeyUpload } from "../lib/journey";
-import { recordJourneyEvent } from "../lib/step-log";
+import { recordCountryChoice, recordJourneyEvent } from "../lib/step-log";
 import { isBusinessFlow } from "../lib/business";
 import { countryOnIdStep } from "../lib/id-selection-layout";
-import type { VerificationStep } from "../types/config";
+import type { AnyCountry, VerificationStep } from "../types/config";
 
 // Scan phases:
 //   front         — camera open for front side
@@ -164,6 +171,13 @@ const FLIP_TAPPED_MS = 1500;
 const FLIP_UNTAPPED_MS = 5000;
 
 export function DocumentCaptureStep() {
+	// No ID picked on a multi-ID run: the last ID is reopened, before paint,
+	// rather than an empty capture with every ID ticked.
+	const emptyCheck = useReopenEmptyCheck();
+	return emptyCheck ? null : <DocumentCapture />;
+}
+
+function DocumentCapture() {
 	const { state, dispatch } = useVerificationContext();
 	const config = useVerificationConfig();
 	const t = useText();
@@ -263,6 +277,11 @@ export function DocumentCaptureStep() {
 	const recordingStartedAtRef = useRef<number | null>(null);
 	const [recordedEnough, setRecordedEnough] = useState(true);
 	const [holdingShutter, setHoldingShutter] = useState(false);
+	// The side just taken: its tick shows in the frame for a moment before the
+	// flow moves on, and is announced (viewfinder/CapturedTick.tsx; 2026-12-02,
+	// as the mobile SDKs). Auto-capture and the shutter wait while it shows.
+	const [captured, setCaptured] = useState<"front" | "back" | null>(null);
+	const capturedTimerRef = useRef<number | null>(null);
 
 	// Every camera surface below (the primers, the stream, detection, the light
 	// meter, immersive mode, recording) gates on this, so upload-only keeps them
@@ -284,8 +303,8 @@ export function DocumentCaptureStep() {
 	// "Now turn it over", played IN the camera's frame: the frame's own sample
 	// turns from the front to the back where it stands (DocumentGhost), and the
 	// camera keeps running from the front to the back. It used to stop
-	// at the shutter, show the turn-over in a layout of its own (with the badge
-	// row back above it), then start again behind a spinner once the turn-over
+	// at the shutter, show the turn-over in a layout of its own (with the step's
+	// header back above it), then start again behind a spinner once the turn-over
 	// ended: the camera read as ending and starting again, and the screen moved
 	// twice (user, 2026-11-18). Only on the camera path, with the camera
 	// already allowed; otherwise the turn-over stands on its own as before.
@@ -368,7 +387,7 @@ export function DocumentCaptureStep() {
 		canvasRef: detectionCanvasRef,
 		// Not while the shutter's zoom plays: the camera keeps running under it
 		// now, and a second photo must not be taken of the side just taken.
-		enabled: cameraActive && camera.isReady && !captureZoom,
+		enabled: cameraActive && camera.isReady && !captureZoom && !captured,
 		// The photo waits for its recording; the card stays found and judged.
 		holdCapture: !recordedEnough || leaveQuestionOpen,
 		faceRef,
@@ -404,7 +423,7 @@ export function DocumentCaptureStep() {
 	const setImmersiveCapture = useSetImmersiveCapture();
 	// Deliberately NOT gated on `camera.isReady`: the stream takes a moment to
 	// come up after the primer closes, and waiting for it rendered the inline
-	// layout — header, badge, letterboxed box, hint — for that beat before
+	// layout — header, letterboxed box, hint — for that beat before
 	// swapping to full screen. The flash read as two different screens. Going
 	// immersive the instant the primers are done means the spinner appears in
 	// the surface the camera is about to fill.
@@ -707,20 +726,42 @@ export function DocumentCaptureStep() {
 			video && bounds && video.videoWidth > 0 ? grabFrameSnapshot(video) : null;
 		detection.reset();
 		stopDocRecorder(true);
-		if (snap && bounds && !prefersReducedMotion()) {
-			setCaptureZoom({
-				snapshot: snap.url,
-				videoW: snap.w,
-				videoH: snap.h,
-				bounds,
-				mirror: mirrorPreview,
-				captured,
-			});
-		} else {
-			storeCapture(captured, "camera");
-		}
+		afterCapturedTick(() => {
+			if (snap && bounds && !prefersReducedMotion()) {
+				setCaptureZoom({
+					snapshot: snap.url,
+					videoW: snap.w,
+					videoH: snap.h,
+					bounds,
+					mirror: mirrorPreview,
+					captured,
+				});
+			} else {
+				storeCapture(captured, "camera");
+			}
+		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [detection.capturedImage, lightLevel]);
+
+	// Left during the tick (Back, the flow closing): the photo is not handed on.
+	useEffect(
+		() => () => {
+			if (capturedTimerRef.current !== null) window.clearTimeout(capturedTimerRef.current);
+			capturedTimerRef.current = null;
+			setCaptured(null);
+		},
+		[phase],
+	);
+
+	/** Shows the side's tick in the frame, then moves on with `then`. */
+	function afterCapturedTick(then: () => void) {
+		setCaptured(phase === "back" ? "back" : "front");
+		capturedTimerRef.current = window.setTimeout(() => {
+			capturedTimerRef.current = null;
+			setCaptured(null);
+			then();
+		}, CAPTURED_TICK_MS);
+	}
 
 	// Finish the zoom-crop animation: drop the overlay and commit the still.
 	const finishCaptureZoom = useCallback(() => {
@@ -934,7 +975,7 @@ export function DocumentCaptureStep() {
 		// Not stopped: see the auto-capture above.
 		detection.reset();
 		setUploadError(null);
-		storeCapture(compressed, "camera");
+		afterCapturedTick(() => storeCapture(compressed, "camera"));
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		camera,
@@ -1114,7 +1155,8 @@ export function DocumentCaptureStep() {
 		camera.stop();
 		setCaptureZoom(null);
 		detection.reset();
-		dispatch({ type: "SET_STEP", payload: "id-type" });
+		// Flagged as Back, so an ID list of one steps on back past itself.
+		dispatch({ type: "SET_STEP", payload: "id-type", back: true });
 	};
 
 	// A document from another country (the capture check's `country: false`):
@@ -1124,14 +1166,81 @@ export function DocumentCaptureStep() {
 		!isBusinessFlow(config) && (config.countries?.length ?? 0) > 1
 			? countryOnIdStep(config) ? "id-type" : "country-select"
 			: null;
+
+	// The country the document names, when the server says (2026-12-01), and
+	// whether the flow can switch to it with the same ID and keep the photos:
+	// the countries the picker offers, the ID types offered there, and never in
+	// a multi-ID run, whose committed IDs belong to the picked country.
+	const documentIssuer = captureProblems ? wrongCountryIssuer(captureProblems) : null;
+	const countryOptions = changeCountryStep ? applicantCountryOptions(config) : [];
+	const ownCountryList = config.countries?.find((c) => c.country === config.country)?.idTypes;
+	const canSwitchCountry = canSwitchDocumentCountry({
+		issuer: documentIssuer,
+		idType: state.selectedIdType,
+		countryOptions,
+		countries: config.countries,
+		// `config.idTypes` is the picked country's own list when it has one;
+		// only otherwise is it the flow's list that other countries fall back to.
+		rootIdTypes: ownCountryList?.length ? undefined : config.idTypes,
+		serverIdTypes: config.serverConfig.idTypes,
+		multiId: multiIdPlan(config, state, config.serverConfig.idTypes) !== null,
+	});
+
+	// The one-tap switch. The ID type, photos and uploads stay (the server reuses
+	// its reading of them), so it moves on exactly as a clean Continue does, but
+	// only once the config has taken the new country: what follows the capture
+	// (liveness, the steps after it) is read for that country, not the old one.
+	const [switchedTo, setSwitchedTo] = useState<AnyCountry | null>(null);
+	const handleSwitchCountry = () => {
+		if (!documentIssuer) return;
+		// The applicant's choice, so it is on the journey; the ID stays as it is.
+		recordCountryChoice(state.selectedCountry ?? config.country, documentIssuer);
+		dispatch({ type: "SWITCH_DOCUMENT_COUNTRY", payload: documentIssuer as AnyCountry });
+		// Only the country is settled: a cut-off photo, or a face or barcode the
+		// check could not read, is still raised, as after a clean Continue, rather
+		// than slipping through to be declined later.
+		const rest = (captureProblems ?? []).filter((p) => p.kind !== "wrong_country");
+		if (rest.length > 0) {
+			setCaptureProblems(rest);
+			return;
+		}
+		setSwitchedTo(documentIssuer as AnyCountry);
+	};
+	useEffect(() => {
+		if (!switchedTo || config.country !== switchedTo) return;
+		setSwitchedTo(null);
+		advance();
+	}, [switchedTo, config.country, advance]);
+
 	const handleChangeCountry = () => {
 		clearCaptureCheck();
 		camera.stop();
 		setCaptureZoom(null);
 		detection.reset();
-		dispatch({ type: "CLEAR_DOCUMENT_FRONT" });
-		dispatch({ type: "CLEAR_DOCUMENT_BACK" });
+		if (canSwitchCountry && documentIssuer && state.selectedIdType) {
+			// The photos are kept for now: picking the document's own country
+			// brings them back to this review, any other pick drops them (the
+			// reducer's SET_COUNTRY and SELECT_ID_TYPE).
+			dispatch({
+				type: "SET_COUNTRY_SWITCH_HINT",
+				payload: { country: documentIssuer as AnyCountry, idType: state.selectedIdType },
+			});
+		} else {
+			dispatch({ type: "CLEAR_DOCUMENT_FRONT" });
+			dispatch({ type: "CLEAR_DOCUMENT_BACK" });
+		}
 		dispatch({ type: "SET_STEP", payload: changeCountryStep! });
+	};
+
+	// A document from the picked country instead: start again from its front.
+	// The back held is the other document's, so it goes too.
+	const handleScanAnother = () => {
+		if (isTwoSided && backPreview) {
+			renewCapture(recordingTokenRef.current, "back");
+			setBackPreview(null);
+			dispatch({ type: "CLEAR_DOCUMENT_BACK" });
+		}
+		retakeFront();
 	};
 
 	// ---------------------------------------------------------------------------
@@ -1197,12 +1306,6 @@ export function DocumentCaptureStep() {
 		: "uploadDocument.description.review";
 	const description = t(descriptionKey, doc);
 
-	const stepProgress =
-		isTwoSided && (phase === "front" || phase === "front-preview") ?
-			t("uploadDocument.progress", { current: 1, total: 2 })
-		: phase === "back" ? t("uploadDocument.progress", { current: 2, total: 2 })
-		: null;
-
 	// ---------------------------------------------------------------------------
 	// Render
 	// ---------------------------------------------------------------------------
@@ -1257,60 +1360,25 @@ export function DocumentCaptureStep() {
 		<div
 			className={cn(
 				'animate-slide-up',
-				// Immersive drops the stack spacing along with the header and badge:
+				// Immersive drops the stack spacing along with the header:
 				// the camera is the only child, and `space-y-5` would push it down by
 				// a gap with nothing above it.
 				immersive ? 'flex min-h-0 flex-1 flex-col' : 'space-y-5',
 				// Review opts into the modal's flex layout (like CountrySelectStep) so
 				// its action bar can be pinned instead of scrolling out of sight.
-				// space-y-5 is KEPT there: the header and the document badge above are
-				// siblings, and collapsing their spacing to pin a footer would trade
-				// one layout bug for another.
+				// space-y-5 is KEPT there: the header and the review are siblings,
+				// and collapsing their spacing to pin a footer would trade one layout
+				// bug for another.
 				phase === 'review' && 'flex min-h-0 flex-1 flex-col',
 			)}>
-			{/* Header and badge are the step's own chrome. In immersive capture the
-			    overlay carries both — the document pill names the document and the
-			    round control is the way back — so rendering them here would leave a
-			    band above a camera that is meant to own the screen. */}
+			{/* The header is the step's own chrome. It names the document and,
+			    on a two-sided one, the side ("Scan Back of Your …"), so nothing
+			    under it repeats either. In immersive capture the overlay carries
+			    it instead — the document pill names the document and the round
+			    control is the way back — so rendering it here would leave a band
+			    above a camera that is meant to own the screen. */}
 			{!immersive && (
 				<StepHeader title={title} description={description} onBack={handleBack} />
-			)}
-
-			{/* Document type badge + progress.
-			    Hidden while the viewfinder is up: the in-frame document pill now
-			    names the document and its country, and the side badge names the
-			    side, so this band would say the same thing twice, immediately
-			    above itself. It still carries the review and flip phases, which
-			    have no viewfinder to carry it for them. */}
-			{!immersive && !viewfinderVisible && (
-			<div className='flex flex-wrap items-center gap-2'>
-				<div className='flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary'>
-					<CreditCard
-						className={cn(
-							"h-4 w-4 shrink-0",
-							showFlipBanner && "animate-card-flip",
-						)}
-					/>
-					<span className='font-medium shrink-0'>
-						{t("uploadDocument.badge.required")}
-					</span>
-					<span className='min-w-0 wrap-break-word'>{documentName}</span>
-					{isTwoSided && phase !== "review" && (
-						<span className='shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold'>
-							{t(
-								phase === "back" ?
-									"uploadDocument.badge.backSide"
-								:	"uploadDocument.badge.frontSide",
-							)}
-						</span>
-					)}
-				</div>
-				{stepProgress && (
-					<span className='shrink-0 text-xs text-muted-foreground'>
-						{stepProgress}
-					</span>
-				)}
-			</div>
 			)}
 
 			{/* The document turning over, where there is no camera box to play it in.
@@ -1401,7 +1469,11 @@ export function DocumentCaptureStep() {
 							isBusy={isBusy}
 							onRetake={(side) => (side === "front" ? retakeFront() : retakeBack())}
 							onContinueAnyway={advance}
-							countryName={config.country ? regionCountryName(config.country) : ""}
+							pickedCountry={config.country ?? ""}
+							idType={state.selectedIdType}
+							issuerOffered={issuerIsOffered(documentIssuer, countryOptions)}
+							onSwitchCountry={canSwitchCountry ? handleSwitchCountry : undefined}
+							onScanAnother={handleScanAnother}
 							onChangeCountry={changeCountryStep ? handleChangeCountry : undefined}
 						/>
 					: uploadError ?
@@ -1481,7 +1553,10 @@ export function DocumentCaptureStep() {
 								? "min-h-0 flex-1 overflow-hidden"
 								: "overflow-hidden rounded-xl",
 						)}
-						style={immersive ? undefined : { aspectRatio: "16/10" }}
+						// Held to the window's height as well as the column's width, so a
+						// wide full-screen column never pushes the camera off a short
+						// screen; the room left is the header, strip and hints.
+						style={immersive ? undefined : { aspectRatio: "16/10", maxWidth: "calc((100dvh - 21rem) * 1.6)", marginInline: "auto" }}
 						onDragOver={allowUpload ? (e) => e.preventDefault() : undefined}
 						onDrop={allowUpload ? handleDrop : undefined}>
 						<video
@@ -1503,6 +1578,8 @@ export function DocumentCaptureStep() {
 						{(camera.isReady || turningOver) && !camera.error && !immersive && (
 							<InlineOverlay
 								side={phase === "back" || turningOver ? "back" : "front"}
+								twoSided={isTwoSided}
+								captured={!!captured}
 								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel)}
 								specimen={specimen}
 								// The side's sample in the frame, the back's included: the turn-over
@@ -1521,7 +1598,7 @@ export function DocumentCaptureStep() {
 									hintIsAction: shutterBlocked || documentHintIsAction(guidance.hint),
 									blocked: shutterBlocked,
 								})}
-								busy={isCompressing || holdingShutter}
+								busy={isCompressing || holdingShutter || !!captured}
 								onCapture={handleManualCapture}
 								shutterBlockedReason={turningOver ? t("uploadDocument.flipBanner") : shutterBlockedReason}
 								hasTorch={torch.hasTorch}
@@ -1534,6 +1611,8 @@ export function DocumentCaptureStep() {
 						{(camera.isReady || turningOver) && !camera.error && immersive && (
 							<ImmersiveOverlay
 								side={phase === "back" || turningOver ? "back" : "front"}
+								twoSided={isTwoSided}
+								captured={!!captured}
 								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel)}
 								specimen={specimen}
 								// The side's sample in the frame, the back's included: the turn-over
@@ -1552,7 +1631,7 @@ export function DocumentCaptureStep() {
 									hintIsAction: shutterBlocked || documentHintIsAction(guidance.hint),
 									blocked: shutterBlocked,
 								})}
-								busy={isCompressing || holdingShutter}
+								busy={isCompressing || holdingShutter || !!captured}
 								torch={torch.torch}
 								hasTorch={torch.hasTorch}
 								onToggleTorch={torch.toggleTorch}
@@ -1568,6 +1647,11 @@ export function DocumentCaptureStep() {
 								primaryColor={config.appearance?.primaryColor ?? "#5645F5"}
 							/>
 						)}
+
+						{/* Says which side was taken, as the tick shows it. */}
+						<span className='sr-only' role='status' aria-live='polite'>
+							{captured ? (!isTwoSided ? "Document captured" : captured === "back" ? "Back captured" : "Front captured") : ""}
+						</span>
 
 						{!camera.isReady && !camera.error && !turningOver && (
 							<div className='absolute inset-0 flex items-center justify-center bg-black/70'>

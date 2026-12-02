@@ -5,6 +5,7 @@ import { recordStep } from '../lib/step-log';
 import { normalizeRestoredKeyPeople } from '../lib/key-person-normalize';
 import { documentPeopleReducer } from '../lib/document-people';
 import { withoutUnrecordedSelfie } from '../lib/liveness-resume';
+import { bankAccountResumeStep, restoredBankAccount } from '../lib/bank-account-resume';
 import { primeDeviceHints } from '../utils/device-metadata';
 import type { VerificationState, VerificationAction } from './types';
 import { IDLE_SELFIE_UPLOAD } from '../lib/selfie-upload-wait';
@@ -72,6 +73,33 @@ function reopenedSlot(state: VerificationState, slot: MultiIdSlotState): Partial
   };
 }
 
+/** The check being walked, as a slot: what a commit stores, and what a draft keeps. */
+function workingSlot(state: VerificationState): MultiIdSlotState {
+  return {
+    idType: state.selectedIdType ?? '',
+    idNumber: state.idNumber.trim() || undefined,
+    documentFront: state.mediaIds.documentFront,
+    documentBack: state.mediaIds.documentBack,
+    documentFrontImage: state.documentFrontImage,
+    documentBackImage: state.documentBackImage,
+    documentFrontVideoBlob: state.documentFrontVideoBlob,
+    documentBackVideoBlob: state.documentBackVideoBlob,
+  };
+}
+
+/** The drafts without the one at `index` (its check was committed). */
+function draftsWithout(state: VerificationState, index: number): VerificationState['multiIdDrafts'] {
+  if (!state.multiIdDrafts?.[index]) return state.multiIdDrafts;
+  const { [index]: _committed, ...rest } = state.multiIdDrafts;
+  return rest;
+}
+
+/** Any part of a multi-ID run walked: a committed ID, one held behind a
+ *  reopened slot, or a slot index past the first. */
+function hasMultiIdProgress(state: VerificationState): boolean {
+  return state.multiIdSlots.length > 0 || state.multiIdHeldSlots.length > 0 || state.multiIdSlotIndex > 0;
+}
+
 export const initialVerificationState: VerificationState = {
   currentStep: 'consent',
   openingStep: 'consent',
@@ -84,6 +112,7 @@ export const initialVerificationState: VerificationState = {
   resumedApplication: null,
   selectedCountry: null,
   countryAutoPicked: false,
+  countrySwitchHint: null,
   selectedIdType: null,
   multiIdSlotIndex: 0,
   multiIdSlots: [],
@@ -168,9 +197,21 @@ export function verificationReducer(state: VerificationState, action: Verificati
       }) as { step: typeof action.payload.step; mediaIds: typeof action.payload.mediaIds };
       const { data } = action.payload;
       const d = (data ?? {}) as Partial<VerificationState>;
+      // The bank account restores only while this flow's step still offers
+      // its country and it still passes the step's checks; one that cannot
+      // sends a person past the step back to it (lib/bank-account-resume.ts).
+      const savedBank = (data as { bankAccount?: unknown } | undefined)?.bankAccount;
+      const bankAccount = restoredBankAccount(savedBank, action.flow?.bankAccount);
+      const resumeStep = bankAccountResumeStep(step, {
+        saved: savedBank,
+        restored: bankAccount,
+        block: action.flow?.bankAccount,
+        business: action.flow?.business === true,
+      });
       return {
         ...state,
-        ...(step ? { currentStep: step as VerificationState['currentStep'] } : {}),
+        ...(resumeStep ? { currentStep: resumeStep as VerificationState['currentStep'] } : {}),
+        ...(bankAccount ? { bankAccount } : {}),
         ...(mediaIds ? { mediaIds: { ...state.mediaIds, ...mediaIds } } : {}),
         ...(d.selectedCountry ? { selectedCountry: d.selectedCountry } : {}),
         ...(d.selectedIdType ? { selectedIdType: d.selectedIdType } : {}),
@@ -312,7 +353,7 @@ export function verificationReducer(state: VerificationState, action: Verificati
       return { ...initialVerificationState };
 
     case 'SET_STEP':
-      return { ...state, currentStep: action.payload, error: null };
+      return { ...state, currentStep: action.payload, error: null, arrivedBack: action.back === true };
 
     case 'SET_OPENING_STEP':
       return state.openingStep === action.payload ? state : { ...state, openingStep: action.payload };
@@ -324,34 +365,65 @@ export function verificationReducer(state: VerificationState, action: Verificati
       // committed slots hold the previous country's IDs, which its registers
       // cannot verify, so the run restarts rather than carrying them over.
       const changed = state.selectedCountry !== action.payload;
+      // After a document from another country, the photos are held only for
+      // the country the document names, with the ID type they were taken as.
+      // Any other pick, the original country again included, drops them.
+      const hint = state.countrySwitchHint;
+      const resumes = !!hint && changed && hint.country === action.payload && hint.idType === state.selectedIdType;
       return {
         ...state,
         selectedCountry: action.payload,
         countryAutoPicked: action.type === 'SET_COUNTRY_AUTO',
-        selectedIdType: changed ? null : state.selectedIdType,
-        ...(changed && state.multiIdSlots.length > 0
-          ? { multiIdSlots: [], multiIdHeldSlots: [], multiIdSlotIndex: 0, idNumber: '' }
+        countrySwitchHint: null,
+        selectedIdType: changed && !resumes ? null : state.selectedIdType,
+        ...(hint && !resumes ? withoutDocument(state) : {}),
+        // Held IDs (a reopened first slot) count too: the next country may
+        // not run multi-ID at all, and must not inherit half a run.
+        ...(changed && hasMultiIdProgress(state)
+          ? { multiIdSlots: [], multiIdHeldSlots: [], multiIdSlotIndex: 0, multiIdDrafts: {}, idNumber: '' }
           : {}),
       };
     }
+
+    // The document's own country, switched to from the capture check. Unlike
+    // SET_COUNTRY it keeps the ID type, the photos, their recordings and their
+    // uploads: the same document is now from the selected country, and the
+    // server reuses the reading it already made. Never offered in a multi-ID
+    // run, whose committed slots belong to the old country, so one is refused.
+    case 'SWITCH_DOCUMENT_COUNTRY':
+      if (hasMultiIdProgress(state)) return state;
+      return { ...state, selectedCountry: action.payload, countryAutoPicked: false, countrySwitchHint: null };
+
+    case 'SET_COUNTRY_SWITCH_HINT':
+      return { ...state, countrySwitchHint: action.payload };
 
     // Another ID's photos, recordings and number are not this one's. A new
     // capture replaces a side before it uploads, but a number-only ID uploads
     // nothing, so picked in place of a photographed one it was committed (and
     // submitted) with that document; and a document ID picked after a
     // number-only one carried its number. The same ID picked again keeps them.
-    case 'SELECT_ID_TYPE':
-      return state.selectedIdType === action.payload
-        ? state
-        : {
-            ...state,
-            selectedIdType: action.payload,
-            ...withoutDocument(state),
-            idNumber: '',
-            // A different ID for a reopened slot can change what the IDs after
-            // it may be, so they are walked again.
-            multiIdHeldSlots: [],
-          };
+    // Photos still held for a country switch that did not happen (see
+    // `countrySwitchHint`) are of a document from another country, so picking
+    // an ID without that switch drops them, the same ID included.
+    case 'SELECT_ID_TYPE': {
+      if (state.selectedIdType === action.payload) {
+        return state.countrySwitchHint ? { ...state, ...withoutDocument(state), countrySwitchHint: null } : state;
+      }
+      const picked = {
+        ...state,
+        selectedIdType: action.payload,
+        ...withoutDocument(state),
+        idNumber: '',
+        countrySwitchHint: null,
+        // A different ID for a reopened slot can change what the IDs after
+        // it may be, so they are walked again.
+        multiIdHeldSlots: [],
+      };
+      // A later check walked before, the same ID picked again: what it held
+      // comes back (its number, its photos).
+      const draft = state.multiIdDrafts?.[state.multiIdSlotIndex];
+      return draft?.idType === action.payload ? { ...picked, ...reopenedSlot(picked, draft) } : picked;
+    }
 
     // Multi-ID: commit the current slot's evidence and move on — to the next
     // slot's picker, or to liveness after the last. The run-level state
@@ -382,6 +454,7 @@ export function verificationReducer(state: VerificationState, action: Verificati
         ],
         multiIdHeldSlots: [],
         multiIdSlotIndex: state.multiIdSlotIndex + 1 + state.multiIdHeldSlots.length,
+        multiIdDrafts: draftsWithout(state, state.multiIdSlotIndex),
         currentStep: action.payload.nextStep,
         selectedIdType: null,
         idNumber: '',
@@ -408,6 +481,10 @@ export function verificationReducer(state: VerificationState, action: Verificati
       if (!last) return state;
       return {
         ...state,
+        // The check being left keeps what it held, for when it is reached again.
+        ...(state.selectedIdType
+          ? { multiIdDrafts: { ...state.multiIdDrafts, [state.multiIdSlotIndex]: workingSlot(state) } }
+          : {}),
         ...reopenedSlot(state, last),
         multiIdSlots: state.multiIdSlots.slice(0, -1),
         multiIdHeldSlots: [],

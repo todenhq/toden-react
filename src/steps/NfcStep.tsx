@@ -3,7 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { StepHeader } from '../components/StepHeader';
 import { NfcScanIllustration } from '../components/NfcScanIllustration';
-import { NfcReadProgress } from '../components/NfcReadProgress';
+import { NfcReadRing } from '../components/NfcReadRing';
+import { NfcSuccessPanel } from '../components/NfcSuccessPanel';
+import type { ChipHolder } from '../components/NfcScannedSummary';
+import { CAPTURED_TICK_MS } from '../components/viewfinder/CapturedTick';
 import { NfcIntro } from '../components/NfcIntro';
 import { isPassportId } from '../lib/nfc-intro';
 import { previewStageAt, type NfcReadStage } from '../lib/nfc-read-stages';
@@ -50,6 +53,7 @@ export function NfcStep() {
   // The explanation first, as on a phone: the read waits for Continue.
   const [introDone, setIntroDone] = useState(false);
   const stage = usePreviewRead(config.previewMode === true && introDone);
+  const read = useReadShown(stage);
   const header = (
     <StepHeader
       title={t('nfc.title')}
@@ -73,20 +77,43 @@ export function NfcStep() {
     );
   }
 
+  // Once read, the ring closes and its tick shows for a moment, then the
+  // success screen, as a captured document side does (2026-12-02).
+  if (read) {
+    return (
+      <div className="flex min-h-full flex-col animate-fade-in">
+        <NfcSuccessPanel holder={PREVIEW_HOLDER} source="chip" onContinue={advance} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-slide-up">
       {header}
 
-      <NfcScanIllustration />
-
-      {/* The read as the phone narrates it: waiting for the chip, then each
-          step ticking off. The note that computers and phones without NFC
+      {/* Once the chip is found, the ring takes the screen (2026-12-02): the
+          illustration has done its job of showing where to hold the phone.
+          Until then the illustration, and the one thing happening: waiting
+          for the chip. Its field is already moving, so there is no spinner
+          beside the words. The note that computers and phones without NFC
           skip this step is the org's to know, so it lives in the builder's
           chip panel, not on the applicant's screen. */}
-      <NfcReadProgress stage={stage} />
+      {stage === 'waiting' ? (
+        <>
+          <NfcScanIllustration />
+          <p role="status" className="text-center text-base font-semibold text-foreground">
+            {t('nfc.waiting')}
+          </p>
+        </>
+      ) : (
+        <div className="pt-6">
+          <NfcReadRing stage={stage} />
+        </div>
+      )}
 
-      {/* The builder's way to the next step. On a phone, Continue only comes
-          once the chip has been read, on the screen with its photo. */}
+      {/* The builder's way past the read without waiting for it. On a phone,
+          Continue only comes once the chip has been read, on the screen with
+          its photo. */}
       {config.previewMode && (
         <Button onClick={advance} className="w-full h-12 rounded-xl text-base font-medium">
           {t('common.continue')}
@@ -107,6 +134,30 @@ export function NfcStep() {
       )}
     </div>
   );
+}
+
+/**
+ * The details the preview's success screen shows back: synthetic, specimen
+ * values (never real applicant data), so the org sees the grouped card its
+ * applicants see filled with their chip's own name and number.
+ */
+const PREVIEW_HOLDER: ChipHolder = { firstName: 'Sample', lastName: 'Specimen', documentNumber: 'A00000000' };
+
+/**
+ * True CAPTURED_TICK_MS after the read reaches `done`: long enough for the
+ * ring's tick to register before the success screen replaces it.
+ */
+function useReadShown(stage: NfcReadStage): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (stage !== 'done') {
+      setShown(false);
+      return;
+    }
+    const timer = setTimeout(() => setShown(true), CAPTURED_TICK_MS);
+    return () => clearTimeout(timer);
+  }, [stage]);
+  return shown;
 }
 
 /**

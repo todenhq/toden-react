@@ -42,9 +42,10 @@ const MAX_RADIUS_PX = 32;
  * `@theme` defines, so reading that would reopen the bleed the block exists to
  * close. Only this function sets `--verification-radius-*`.
  *
- * Proportional rather than absolute, so the visual RELATIONSHIP between a card
- * (2xl) and an input (xl) survives: at 0 everything squares off together; at 24
- * everything softens together.
+ * Proportional below the base, so the smaller rungs keep their relationship
+ * to it: at 0 everything squares off together; at 24 everything softens
+ * together. The rungs above the base (2xl, 3xl) are capped at it, so nothing
+ * is rounder than the workflow asked for.
  */
 export function radiusVars(borderRadius?: number): Record<string, string> {
   if (borderRadius == null || !Number.isFinite(borderRadius)) return {};
@@ -54,11 +55,17 @@ export function radiusVars(borderRadius?: number): Record<string, string> {
 
   // `--radius` is kept in step for anything reading the bare token directly.
   const vars: Record<string, string> = { '--radius': `${base}px` };
+  // Round to 0.5px: sub-pixel radii render inconsistently across browsers and
+  // buy nothing visually.
+  const scaled = (px: number) => `${Math.round(px * ratio * 2) / 2}px`;
   for (const [rung, px] of Object.entries(RADIUS_LADDER_PX)) {
-    // Round to 0.5px: sub-pixel radii render inconsistently across browsers and
-    // buy nothing visually.
-    vars[`--verification-radius-${rung}`] = `${Math.round(px * ratio * 2) / 2}px`;
+    // No corner rounder than the workflow's own (2026-12-02, as the mobile
+    // SDKs' applyRadiusScale): the rungs above the base stop at its value.
+    vars[`--verification-radius-${rung}`] = scaled(Math.min(px, BASE_RADIUS_PX));
   }
+  // The desktop window's own outer corners are not corners of that kind: they
+  // keep the uncapped 2xl rung, scaled, as the sheets keep their curve.
+  vars['--verification-radius-window'] = scaled(RADIUS_LADDER_PX['2xl']);
   return vars;
 }
 

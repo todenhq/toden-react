@@ -29,6 +29,9 @@ export function useDocumentCaptureCheck() {
 			const business = config.subjectType === "business";
 			const workflowId = business ? config.applicantWorkflowId : config.workflowId;
 			const sessionId = business ? null : state.sessionId;
+			// The back's check names the front's upload, so the server reads the two
+			// sides as one document. The front always uploads before the back.
+			const frontMediaId = uploads.find((upload) => upload.side === "front")?.mediaId;
 			const results = await Promise.all(
 				uploads.map(async ({ side, mediaId }) => {
 					const result = await config.api.checkDocumentCapture({
@@ -38,6 +41,7 @@ export function useDocumentCaptureCheck() {
 						idType,
 						...(workflowId ? { workflowId } : {}),
 						...(sessionId ? { sessionId } : {}),
+						...(side === "back" && frontMediaId ? { frontMediaId } : {}),
 					});
 					// The side is the one asked about, whatever came back.
 					return result ? { ...result, side } : null;

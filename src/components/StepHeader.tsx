@@ -4,7 +4,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { MoveLeft } from './icons';
 import { Button } from './ui/button';
-import { CountryFlag } from './CountryFlag';
+import { FlagMark } from './CountryFlag';
 import { cn } from '../lib/utils';
 import { useStepHeaderSlot } from './step-header-slot';
 import { useBackAvailable } from './opening-step';
@@ -44,10 +44,15 @@ export function StepHeader({ title, description, onBack, country, className }: S
         </Button>
       )}
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold leading-tight font-heading">{title}</h2>
-          {country && <CountryFlag code={country} title={country} className="h-5 w-5" />}
-        </div>
+        {/* No title, no heading: a screen that names itself (the address
+            intro) still gets the back arrow. */}
+        {title || country ? (
+          <div className="flex items-center gap-2">
+            {title ? <h2 className="text-lg font-semibold leading-tight font-heading">{title}</h2> : null}
+            {/* Ringed in the flag's own colour, as the country lists draw it (2026-12-01). */}
+            {country && <FlagMark code={country} size="title" title={country} />}
+          </div>
+        ) : null}
         {description && (
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         )}

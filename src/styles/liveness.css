@@ -1,0 +1,18 @@
+/* liveness motion and styles, owned by that area (2026-12-02). */
+
+/* The line round the face window breathes while no face is found yet, as the
+   document camera's corners do while it looks (steps/liveness/LiveView.tsx):
+   full to 45% and back over 1.8s. Opacity only, so it costs nothing over the
+   live picture. Still for reduced motion. */
+@keyframes liveness-ring-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.verification-root .liveness-ring-breathe {
+  animation: liveness-ring-breathe 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .verification-root .liveness-ring-breathe {
+    animation: none;
+  }
+}

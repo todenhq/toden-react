@@ -9,8 +9,9 @@ import { useText } from '../../i18n';
 // Surfaces for content over the camera.
 //
 // The room behind the camera can be any colour, so words never sit on it
-// directly: each carries its own surface. Frosted where the phone can afford
-// it, opaque where it cannot (use-blur-budget.ts).
+// directly: each carries its own surface. The pills are the document camera's
+// dark glass; the panel is frosted where the phone can afford it, opaque where
+// it cannot (use-blur-budget.ts).
 // ---------------------------------------------------------------------------
 
 /** Whether surfaces under this point may blur what is behind them. */
@@ -29,22 +30,19 @@ function useSurfaceStyle(opacity: number): React.CSSProperties {
   };
 }
 
-/** A pill for a line of text. One line fills the ends fully round; a wrapped
- *  second line keeps soft corners instead of being squeezed into a capsule. */
-export function Pill({
-  children,
-  opacity = 0.78,
-  className,
-  ...rest
-}: React.HTMLAttributes<HTMLDivElement> & { opacity?: number }) {
+/** A pill for a line of text, on the document camera's dark glass
+ *  (IMMERSIVE_GLASS; 2026-12-02, as the mobile SDKs) with white words: the two
+ *  cameras' pills read as one set. Flat, as that glass is. One line fills the
+ *  ends fully round; a wrapped second line keeps soft corners instead of being
+ *  squeezed into a capsule (a pill's own shape, kept off the radius cap). */
+export function Pill({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       {...rest}
       className={cn(
-        'inline-flex max-w-full items-center rounded-3xl border border-border px-[18px] py-2.5',
+        'inline-flex max-w-full items-center rounded-[24px] border border-[rgba(255,255,255,0.14)] bg-[rgba(12,14,22,0.62)] px-[18px] py-2.5 text-white',
         className,
       )}
-      style={useSurfaceStyle(opacity)}
     >
       {children}
     </div>
@@ -77,7 +75,7 @@ export function Reassurance({ visible = true }: { visible?: boolean }) {
         visible ? 'opacity-100' : 'opacity-0',
       )}
     >
-      <Pill className="gap-1.5 text-xs text-muted-foreground">
+      <Pill className="gap-1.5 text-xs text-[rgba(255,255,255,0.85)]">
         <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />
         <span>{t('presence.camera.secure')}</span>
       </Pill>
@@ -95,7 +93,7 @@ export function StepCount({ step, total, visuallyHidden = false }: { step: numbe
   if (visuallyHidden) return <p className="sr-only">{t('presence.camera.stepCount', { step, total })}</p>;
   return (
     <div className="flex justify-center">
-      <Pill className="text-xs font-semibold tabular-nums text-foreground">
+      <Pill className="text-xs font-semibold tabular-nums text-white">
         {t('presence.camera.stepCount', { step, total })}
       </Pill>
     </div>

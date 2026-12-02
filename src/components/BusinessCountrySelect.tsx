@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronsUpDown, Search } from './icons';
-import { CountryFlag } from './CountryFlag';
+import { FlagMark } from './CountryFlag';
 import { cn } from '../lib/utils';
 import { businessCountryName, groupBusinessCountries } from '../lib/business';
 import { groupCountriesByRegion } from '../lib/regions';
@@ -153,7 +153,7 @@ export function BusinessCountrySelect({
           disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-accent/40',
         )}
       >
-        <CountryFlag code={value} className="h-5 w-5" title={businessCountryName(value)} />
+        <FlagMark code={value} size="sm" title={businessCountryName(value)} />
         <span className="flex-1 truncate">{businessCountryName(value)}</span>
         {!disabled && <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />}
       </button>
@@ -187,16 +187,12 @@ export function BusinessCountrySelect({
                   type="button"
                   onClick={() => pick(pinned)}
                   className={cn(
-                    'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-base transition-colors sm:text-sm',
+                    'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-base transition-colors sm:text-sm',
                     'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
                     pinned === value && 'bg-primary/5 font-medium',
                   )}
                 >
-                  <CountryFlag
-                    code={pinned}
-                    className="h-5 w-5"
-                    title={businessCountryName(pinned)}
-                  />
+                  <FlagMark code={pinned} title={businessCountryName(pinned)} />
                   <span className="truncate">{businessCountryName(pinned)}</span>
                   {/* Says WHY this one is at the top, which "Suggested" would
                       not: it is either the country the field arrived holding,
@@ -228,12 +224,12 @@ export function BusinessCountrySelect({
                         type="button"
                         onClick={() => pick(c.code)}
                         className={cn(
-                          'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-base transition-colors sm:text-sm',
+                          'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-base transition-colors sm:text-sm',
                           'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
                           isSelected && 'bg-primary/5 font-medium',
                         )}
                       >
-                        <CountryFlag code={c.code} className="h-5 w-5" title={c.name} />
+                        <FlagMark code={c.code} title={c.name} />
                         <span className="flex-1 truncate">{c.name}</span>
                         {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
                       </button>

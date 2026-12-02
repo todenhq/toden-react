@@ -30,6 +30,16 @@ export function handoffRootTemplate(snapshot: HandoffSessionSnapshot): Record<st
   return template;
 }
 
+/**
+ * The part of a template that says what the session verifies: present only for
+ * a business (KYB) mount, whose session must be started as one even when the
+ * rest of its template could not be read.
+ */
+export function businessSubjectOf(template: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (template['subjectType'] !== 'business') return undefined;
+  return { subjectType: 'business', ...(template['business'] ? { business: template['business'] } : {}) };
+}
+
 export class HandoffParentError extends Error {
   constructor(message = 'We could not safely continue this verification on another device. Please try again.') {
     super(message);

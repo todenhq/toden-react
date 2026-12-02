@@ -78,7 +78,9 @@ export function Field({
 
 export function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    // Sentence case, as the chip intro's labels (2026-12-02): capitals
+    // shouted over the fields they introduce.
+    <p className="text-[13px] font-semibold text-muted-foreground">
       {children}
     </p>
   );

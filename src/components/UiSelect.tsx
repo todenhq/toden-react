@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronsUpDown, Search } from './icons';
+import { ChevronsUpDown, Search } from './icons';
 
 import { cn } from '../lib/utils';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
@@ -140,6 +140,7 @@ export function UiSelect<T extends string>({
         role="listbox"
       >
           {searchable && (
+            // The country picker's search row: plain, a hairline under it.
             <div className="flex items-center gap-2 border-b border-border px-3">
               <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               <input
@@ -167,15 +168,17 @@ export function UiSelect<T extends string>({
                   onChange(o.value);
                   setOpen(false);
                 }}
+                // The country picker's row (CountrySummarySelect; 2026-12-02,
+                // as the mobile SDKs): 56px, rounded, the current answer
+                // filled rather than ticked, a fill under the pointer too.
                 className={cn(
-                  'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
-                  'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
-                  o.value === value && 'bg-primary/5 font-medium',
+                  'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-base transition-colors sm:text-sm',
+                  'hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none',
+                  o.value === value && 'bg-secondary font-medium',
                 )}
               >
                 {o.icon}
                 <span className="flex-1 truncate">{o.label}</span>
-                {o.value === value && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
               </button>
             ))}
           </div>

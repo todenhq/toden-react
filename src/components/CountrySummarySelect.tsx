@@ -4,7 +4,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MapPin, Search, X } from './icons';
 import { cn } from '../lib/utils';
-import { CountryFlag } from './CountryFlag';
+import { FlagMark } from './CountryFlag';
 import { DropdownSurface } from './DropdownSurface';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
@@ -152,7 +152,8 @@ export function CountrySummarySelect({
 
   const flag = (code: string | null, size: string) =>
     code ? (
-      <CountryFlag code={code} className={cn(size, 'shrink-0 rounded-full ring-2 ring-background shadow-sm')} title={regionCountryName(code)} />
+      // Ringed in the flag's own colour, as the country lists draw it (2026-12-01).
+      <FlagMark code={code} size="row" title={regionCountryName(code)} />
     ) : (
       <span aria-hidden className={cn(size, 'flex shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
         <MapPin className="h-4 w-4" />
@@ -168,14 +169,16 @@ export function CountrySummarySelect({
     </span>
   );
 
-  const ROW = 'flex w-full items-center gap-3 rounded-2xl border bg-background px-3 py-2.5';
+  // py-1.5 with the 48px ringed flag keeps the row the height py-2.5 gave the
+  // 40px flag (2026-12-01): the flag grows into the padding, not the row.
+  const ROW = 'flex w-full items-center gap-3 rounded-2xl border bg-background px-3 py-1.5';
 
   // One country on offer, or a locked answer: a settled fact, no pill.
   if (countries.length === 1 || (disabled && value)) {
     const only = disabled && value ? value : countries[0]!;
     return (
       <div className={cn(ROW, 'border-border', disabled && 'bg-muted/30')}>
-        {flag(only, 'h-10 w-10')}
+        {flag(only, 'h-12 w-12')}
         {text(regionCountryName(only))}
       </div>
     );
@@ -193,12 +196,12 @@ export function CountrySummarySelect({
         onPointerMove={() => setActive(index)}
         onClick={() => pick(code)}
         className={cn(
-          'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-base sm:text-sm',
+          'flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5 text-base sm:text-sm',
           index === active && 'bg-accent',
           selected && 'font-medium',
         )}
       >
-        <CountryFlag code={code} className="h-5 w-5 shrink-0" title={regionCountryName(code)} />
+        <FlagMark code={code} title={regionCountryName(code)} />
         <span className="truncate">{regionCountryName(code)}</span>
         {tag && (
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -284,7 +287,7 @@ export function CountrySummarySelect({
           open ? 'border-primary ring-4 ring-primary/10' : 'border-border hover:border-primary/40 hover:bg-primary/[0.02]',
         )}
       >
-        {flag(value, 'h-10 w-10')}
+        {flag(value, 'h-12 w-12')}
         {text(value ? regionCountryName(value) : copy.placeholder, !value)}
         <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/10 py-1 pl-3 pr-2 text-xs font-semibold text-primary">
           {value ? copy.change : copy.choose}
@@ -300,7 +303,8 @@ export function CountrySummarySelect({
       {sheet && (
         <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && close()}>
           <DrawerContent direction="bottom" className="max-h-[85%]">
-            <SheetHeader title={label} onClose={close} />
+            {/* The country picker keeps its own style, header included (2026-12-02). */}
+            <SheetHeader title={label} onClose={close} classic />
             {body}
           </DrawerContent>
         </Drawer>

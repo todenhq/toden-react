@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
 import { Check, ChevronsUpDown, Search } from './icons';
 import { Input } from './ui/input';
-import { CountryFlag } from './CountryFlag';
+import { CountryFlag, FlagMark } from './CountryFlag';
 import { cn } from '../lib/utils';
 import { formatNationalNumber } from '../lib/phone-format';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
@@ -301,12 +301,12 @@ function CountryRow({
       type="button"
       onClick={() => onPick(option.code)}
       className={cn(
-        'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
+        'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors',
         'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
         selected && 'bg-primary/5 font-medium',
       )}
     >
-      <CountryFlag code={option.code} className="h-5 w-5" title={option.name} />
+      <FlagMark code={option.code} title={option.name} />
       <span className="flex-1 truncate">{option.name}</span>
       {badge && (
         <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1.5 text-[10px] font-medium leading-4 text-primary">

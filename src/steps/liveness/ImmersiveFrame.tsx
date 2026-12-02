@@ -3,12 +3,14 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   livenessCutout,
+  livenessScrimColour,
   livenessTint,
   tintPath,
   type Size,
   aboveHeight,
   windowTop as windowTopOf,
 } from '../../lib/liveness-cutout';
+import { TOP_BAR_HEIGHT, TOP_BAR_OFFSET } from '../../lib/immersive-layout';
 import { ImmersiveControls } from './ImmersiveControls';
 import { SurfaceBlurContext } from './surfaces';
 
@@ -20,18 +22,21 @@ import { SurfaceBlurContext } from './surfaces';
 // actually on screen.
 //
 //   preview   the camera (or the photo), filling the box
-//   surround  blur, then a tint of the flow's background, over everything but
-//             the window
+//   surround  blur, then the document camera's black scrim, over everything
+//             but the window (the flow's background in a dark room, where it
+//             lights the face)
 //   cutout    what is drawn ON the window: its line and the marks inside it
 //   above     the instruction, resting just above the window
 //   below     what starts just under it: the step count, or the retry
 //   footer    what rests on the bottom edge
 // ---------------------------------------------------------------------------
 
-/** What back and close take at the top, with the gaps around them. */
-const CONTROLS_BAND = 60;
+/** What back and close take at the top, with the gaps around them: the
+ *  document camera's top bar (lib/immersive-layout), its offset, its 44px
+ *  height and a gap under it. */
+const CONTROLS_BAND = TOP_BAR_OFFSET + TOP_BAR_HEIGHT + 8;
 /** The gap over those buttons (ImmersiveControls). */
-const CONTROLS_TOP_GAP = 8;
+const CONTROLS_TOP_GAP = TOP_BAR_OFFSET;
 // Barely there, as Apple's face recognition camera: the room stays readable
 // round the window, softened rather than frosted. Lowered twice at the user's
 // asking (2026-11-17): 5px still read as frosted glass.
@@ -99,7 +104,8 @@ export function ImmersiveFrame({
           never reaches it. */}
       <div
         ref={rootRef}
-        className="relative min-h-0 flex-1 overflow-hidden bg-background xl:min-h-[min(680px,84vh)]"
+        // Black under the camera, as the document camera's (2026-12-02).
+        className="relative min-h-0 flex-1 overflow-hidden bg-black xl:min-h-[min(680px,84vh)]"
       >
         <div className="absolute inset-0">{preview}</div>
         {laidOut && (
@@ -111,10 +117,17 @@ export function ImmersiveFrame({
                 style={{ backdropFilter: BLUR, WebkitBackdropFilter: BLUR, clipPath: clip }}
               />
             )}
+            {/* Black, as the document camera's surround (2026-12-02); the
+                flow's light background only in a dark room, where it lights
+                the face. */}
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 bg-background transition-opacity duration-300 ease-out motion-reduce:transition-none"
-              style={{ opacity: livenessTint({ dimRoom, blurs }), clipPath: clip }}
+              className="pointer-events-none absolute inset-0 transition-[opacity,background-color] duration-300 ease-out motion-reduce:transition-none"
+              style={{
+                backgroundColor: livenessScrimColour(dimRoom),
+                opacity: livenessTint({ dimRoom, blurs }),
+                clipPath: clip,
+              }}
             />
             <div
               className="absolute"

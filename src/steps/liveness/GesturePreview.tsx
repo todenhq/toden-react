@@ -125,7 +125,10 @@ function usePrefersReducedMotion(): boolean {
 
 export function GesturePreview({
   gestures = ALL_GESTURES,
-  width = 176,
+  // A little larger since the ready screen dropped its box (2026-12-02, as
+  // the mobile SDKs), as the document's picture is: the picture is what the
+  // screen is about.
+  width = 196,
 }: {
   /** The gestures to run through, round and round. None: it comes in and
    *  holds still, as a passive check asks, and the line closes as it does. */
@@ -287,7 +290,7 @@ export function GesturePreview({
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div
             ref={tickRef}
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--verification-success)] shadow-lg"
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--verification-success)]"
             style={{
               opacity: 0,
               transform: 'scale(0.4)',

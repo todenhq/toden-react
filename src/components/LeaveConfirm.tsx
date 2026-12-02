@@ -4,11 +4,11 @@ import React, { useRef } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Button } from './ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from './ui/drawer';
+import { WindowDialog } from './WindowDialog';
+import { SheetHero } from './SheetParts';
+import { CircleAlert } from './icons';
 import { useText } from '../i18n';
 import { leaveDescriptionKey } from '../lib/leave-confirm';
-import { useModalSurface } from '../lib/modal-surface';
-import { usePortalHost } from '../lib/sdk-frame-context';
-import { useThemeVars } from '../lib/theme-context';
 import { useDesktopPointer } from '../lib/use-desktop-pointer';
 import { cn } from '../lib/utils';
 
@@ -47,61 +47,20 @@ export function LeaveConfirm({
 
   if (desktop) {
     return (
-      <LeaveDialog open={open} onStay={onStay} onOpenAutoFocus={focusStay}>
+      <WindowDialog open={open} role="alertdialog" onOpenChange={(next) => !next && onStay()} onOpenAutoFocus={focusStay}>
         <LeaveConfirmBody shape="dialog" resumable={resumable} stayRef={stayRef} onStay={onStay} onLeave={onLeave} />
-      </LeaveDialog>
+      </WindowDialog>
     );
   }
   return (
     // No background scaling: it opens over the flow's own window.
     <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && onStay()}>
       <DrawerContent role="alertdialog" direction="bottom" onOpenAutoFocus={focusStay}>
-        <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5">
+        <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
           <LeaveConfirmBody shape="sheet" resumable={resumable} stayRef={stayRef} onStay={onStay} onLeave={onLeave} />
         </div>
       </DrawerContent>
     </Drawer>
-  );
-}
-
-/** The desktop dialog: centred inside the SDK window, its scrim over only that window. */
-function LeaveDialog({
-  open,
-  onStay,
-  onOpenAutoFocus,
-  children,
-}: {
-  open: boolean;
-  onStay: () => void;
-  onOpenAutoFocus: (event: Event) => void;
-  children: React.ReactNode;
-}) {
-  const surface = useModalSurface();
-  const portalHost = usePortalHost();
-  const themeVars = useThemeVars();
-  // Inside the modal the window is the containing block; on a hosted page the
-  // page is the window, so the dialog is fixed to the viewport instead.
-  const place = surface ? 'absolute' : 'fixed';
-  return (
-    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onStay()}>
-      <DialogPrimitive.Portal container={surface ?? portalHost ?? undefined}>
-        <DialogPrimitive.Overlay className={cn(place, 'inset-0 z-50 rounded-[inherit] bg-black/60 motion-safe:animate-fade-in')} />
-        <DialogPrimitive.Content
-          role="alertdialog"
-          style={themeVars}
-          onOpenAutoFocus={onOpenAutoFocus}
-          className={cn(
-            'verification-root',
-            place,
-            'left-1/2 top-1/2 z-50 max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-[420px] -translate-x-1/2 -translate-y-1/2',
-            'overflow-y-auto rounded-2xl border border-border bg-background p-6 text-foreground shadow-xl focus:outline-none',
-            'motion-safe:animate-fade-in',
-          )}
-        >
-          {children}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
   );
 }
 
@@ -128,10 +87,13 @@ export function LeaveConfirmBody({
   const Title = shape === 'dialog' ? DialogPrimitive.Title : DrawerTitle;
   const Description = shape === 'dialog' ? DialogPrimitive.Description : DrawerDescription;
   return (
-    <div className="space-y-5">
-      <div className={cn('space-y-1.5', shape === 'sheet' && 'text-center')}>
-        <Title className="font-heading text-lg font-bold leading-7 text-foreground">{t('general.leave.title')}</Title>
-        <Description className="text-sm text-muted-foreground">{t(leaveDescriptionKey(resumable))}</Description>
+    <div className="space-y-6">
+      {/* The chip intro's opening (2026-12-02, as the mobile SDKs): the hero
+          in its soft rings, then the question and its line, left-aligned. */}
+      <div>
+        <SheetHero icon={CircleAlert} />
+        <Title className="mt-4 font-heading text-2xl font-semibold text-foreground">{t('general.leave.title')}</Title>
+        <Description className="mt-1 text-base text-muted-foreground">{t(leaveDescriptionKey(resumable))}</Description>
       </div>
       <div className={shape === 'dialog' ? 'flex flex-row-reverse gap-3 [&>*]:flex-1' : 'flex flex-col gap-2'}>
         <Button ref={stayRef} data-leave="stay" className={ACTION} onClick={onStay}>

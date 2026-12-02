@@ -3,16 +3,21 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { specimenSource, type DocumentSpecimenSubject } from '../components/viewfinder/DocumentGhost';
 import { documentGuideAspect } from '../lib/document-guide';
+import { roundedRectPath, roundedRectPerimeter } from '../components/viewfinder/guide-outline';
+import { FLIP_S as FLIP, PASS_S as PASS, REST_S as REST, SCAN_S as SCAN, SIDE_S as SIDE, holdLine, scanLoopSeconds } from '../lib/document-scan-timeline';
 
 // ---------------------------------------------------------------------------
 // A picture of the document scan, for the screen that comes before it: the
 // document the person chose, within the camera's frame marks with no backdrop
-// of its own (it sits in the screen's tinted box), drawn with the same
-// sample the camera's guide shows (lib/document-specimen.ts, through
-// DocumentGhost's specimenSource), so the two screens show the same thing.
+// of its own (it stands on the page), drawn with the same sample the
+// camera's guide shows (lib/document-specimen.ts, through DocumentGhost's
+// specimenSource), so the two screens show the same thing.
 //
-// A band of light passes down it as it is read, then a light green cover and
-// a tick say it worked. A document with two sides turns over, catching the
+// It is read as the camera reads it now (redesign 2026-12-02, as the React
+// Native SDK's): no band of light sweeping down it, just the frame marks and
+// the hold line running round the document a little outside it, then a light
+// green cover and the tick a captured side shows. A document with two sides
+// turns over, catching the
 // light as it turns, and its back is read the same way; then it turns back
 // and starts again. A passport page, or any one-sided document, is read
 // again after a rest.
@@ -22,21 +27,18 @@ import { documentGuideAspect } from '../lib/document-guide';
 // the document in its frame, still.
 // ---------------------------------------------------------------------------
 
-/** How the loop runs, in seconds. */
-const SCAN = 1.6;
-const PASS = 0.8;
-const REST = 0.25;
-const FLIP = 0.75;
-/** One side: read it, the tick, a beat, turn it over. */
-const SIDE = SCAN + PASS + REST + FLIP;
 /** How long it takes to come in, once. */
 const COMING_IN = 0.5;
 /** The specimen's own corner, as a share of its width (rx 40 on 1000). */
 const CORNER = 0.04;
 /** Room between the document and the frame marks, either side and above and
  *  below: enough for the marks to sit clear of it, no more. */
-const ROOM_X = 20;
-const ROOM_Y = 22;
+const ROOM_X = 26;
+const ROOM_Y = 28;
+/** The hold line's gap round the document, inside the frame marks, as the
+ *  camera's line runs round its window and not on the document's edge. */
+const LINE_GAP = 9;
+const LINE_STROKE = 2.5;
 /** The document's width bounds, in CSS pixels. Between them it takes all the
  *  room it is given. */
 const MIN_WIDTH = 180;
@@ -111,6 +113,10 @@ export function DocumentScanPreview({
     width ?? Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, (room ?? FIRST_WIDTH + ROOM_X * 2) - ROOM_X * 2)));
   const docHeight = Math.round(docWidth / aspect);
   const radius = Math.round(docWidth * CORNER);
+  // Inside the sample's inked edge (its rect at 6 on 1000, stroked 10 wide).
+  const inkInset = Math.ceil(docWidth * 0.008);
+  const lineRadius = radius + LINE_GAP;
+  const outline = roundedRectPerimeter(docWidth + LINE_GAP * 2, docHeight + LINE_GAP * 2, lineRadius);
   // The camera's frame: room round the document, as the viewfinder leaves it.
   const frameWidth = docWidth + ROOM_X * 2;
   const frameHeight = docHeight + ROOM_Y * 2;
@@ -120,7 +126,7 @@ export function DocumentScanPreview({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<HTMLDivElement>(null);
-  const scanRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<SVGPathElement>(null);
   const glintRefs = useRef<(HTMLDivElement | null)[]>([]);
   const coverRef = useRef<HTMLDivElement>(null);
   const tickRef = useRef<HTMLDivElement>(null);
@@ -128,8 +134,8 @@ export function DocumentScanPreview({
   useEffect(() => {
     const stage = stageRef.current;
     const doc = docRef.current;
-    const scan = scanRef.current;
-    if (!stage || !doc || !scan) return undefined;
+    const line = lineRef.current;
+    if (!stage || !doc) return undefined;
     const glints = glintRefs.current.filter((el): el is HTMLDivElement => el != null);
     const glint = (opacity: number, at: number): void => {
       for (const el of glints) {
@@ -144,15 +150,19 @@ export function DocumentScanPreview({
         tickRef.current.style.transform = on ? 'scale(1)' : 'scale(0.4)';
       }
     };
-    /** The read: the band of light down the document, then the cover and tick. */
+    /** The read: the cover and tick once the hold line has closed. */
     const read = (t: number): void => {
-      const reading = t >= 0 && t < SCAN;
-      scan.style.opacity = reading ? String(Math.min(1, t / 0.18, (SCAN - t) / 0.18)) : '0';
-      scan.style.top = `${ease(t / SCAN) * 100}%`;
       pass(t >= SCAN && t < SCAN + PASS);
     };
+    /** The hold line round the document, as the camera draws it before the photo. */
+    const trace = (at: number): void => {
+      if (!line) return;
+      const { trace: round, opacity } = holdLine(twoSided, at);
+      line.style.opacity = String(opacity);
+      line.style.strokeDashoffset = String(outline * (1 - round));
+    };
     pass(false);
-    scan.style.opacity = '0';
+    trace(-1);
     glint(0, 130);
     doc.style.transform = 'none';
     if (reduceMotion) {
@@ -168,9 +178,10 @@ export function DocumentScanPreview({
       stage.style.opacity = String(arriving);
       stage.style.transform = `scale(${0.94 + 0.06 * ease(arriving)})`;
       const clock = Math.max(0, now - COMING_IN);
+      if (now >= COMING_IN) trace(clock % scanLoopSeconds(twoSided));
 
       if (!twoSided) {
-        read(clock % (SCAN + PASS + REST * 3));
+        read(clock % scanLoopSeconds(false));
       } else {
         const at = clock % (SIDE * 2);
         const onBack = at >= SIDE;
@@ -189,7 +200,7 @@ export function DocumentScanPreview({
       stage.style.opacity = '1';
       stage.style.transform = 'none';
     };
-  }, [reduceMotion, twoSided]);
+  }, [reduceMotion, twoSided, outline]);
 
   const docBox: React.CSSProperties = {
     left: (frameWidth - docWidth) / 2,
@@ -198,8 +209,16 @@ export function DocumentScanPreview({
     height: docHeight,
   };
   // The sample is printed a little see-through for the camera; here it sits on
-  // white, as a document does.
-  const face = 'absolute inset-0 overflow-hidden bg-white shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)]';
+  // white, as a document does. The white is tucked inside the sample's own
+  // inked edge, and there is no shadow: either showed as a thin line round the
+  // document (2026-12-02).
+  const face = 'absolute inset-0 overflow-hidden';
+  const backing = (
+    <div
+      className="absolute bg-white"
+      style={{ inset: inkInset, borderRadius: Math.max(0, radius - inkInset) }}
+    />
+  );
   // The frame marks in the workflow's colour, so they read on a light page and
   // a dark one alike.
   const corner = 'absolute h-5 w-5 border-primary/70';
@@ -214,6 +233,7 @@ export function DocumentScanPreview({
       <div ref={stageRef} className="absolute inset-0" style={{ opacity: reduceMotion ? 1 : 0, perspective: 900 }}>
         <div ref={docRef} className="absolute" style={{ ...docBox, transformStyle: 'preserve-3d' }}>
           <div className={face} style={{ borderRadius: radius, backfaceVisibility: 'hidden' }}>
+            {backing}
             <img src={front} alt="" className="absolute inset-0 size-full max-w-none" />
             <Glint ref={(el) => { glintRefs.current[0] = el; }} />
           </div>
@@ -222,24 +242,11 @@ export function DocumentScanPreview({
               className={face}
               style={{ borderRadius: radius, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
             >
+              {backing}
               <img src={back} alt="" className="absolute inset-0 size-full max-w-none" />
               <Glint ref={(el) => { glintRefs.current[1] = el; }} />
             </div>
           )}
-        </div>
-        {/* The band of light that reads it, inside its edges. */}
-        <div className="pointer-events-none absolute overflow-hidden" style={{ ...docBox, borderRadius: radius }}>
-          <div ref={scanRef} className="absolute inset-x-0 -translate-y-full" style={{ opacity: 0, top: 0 }}>
-            {/* A soft trail above a bright edge. */}
-            <div
-              className="h-8"
-              style={{
-                background:
-                  'linear-gradient(to bottom, transparent, color-mix(in srgb, var(--verification-success) 28%, transparent))',
-              }}
-            />
-            <div className="h-[2px] bg-[var(--verification-success)] shadow-[0_0_10px_2px_var(--verification-success)]" />
-          </div>
         </div>
       </div>
       {/* The camera's frame marks, as the viewfinder draws them. */}
@@ -247,6 +254,24 @@ export function DocumentScanPreview({
       <span className={`${corner} right-1.5 top-1.5 rounded-tr-[9px] border-r-[2.5px] border-t-[2.5px]`} />
       <span className={`${corner} bottom-1.5 left-1.5 rounded-bl-[9px] border-b-[2.5px] border-l-[2.5px]`} />
       <span className={`${corner} bottom-1.5 right-1.5 rounded-br-[9px] border-b-[2.5px] border-r-[2.5px]`} />
+      {/* The hold line: round the document as it is read, then closed while
+          the tick shows, as the camera draws it, in the text colour so it
+          shows on a light sheet and a dark one. Still pictures have none. */}
+      {!reduceMotion && (
+        <svg className="pointer-events-none absolute inset-0 text-foreground" width={frameWidth} height={frameHeight}>
+          <path
+            ref={lineRef}
+            d={roundedRectPath(ROOM_X - LINE_GAP, ROOM_Y - LINE_GAP, docWidth + LINE_GAP * 2, docHeight + LINE_GAP * 2, lineRadius)}
+            stroke="currentColor"
+            strokeWidth={LINE_STROKE}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${outline} ${outline}`}
+            strokeDashoffset={outline}
+            style={{ opacity: 0 }}
+          />
+        </svg>
+      )}
       {/* After each read, as in the liveness check: a light green cover over
           the document, and a tick. */}
       <div
@@ -257,7 +282,7 @@ export function DocumentScanPreview({
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div
           ref={tickRef}
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--verification-success)] shadow-lg"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--verification-success)]"
           style={{
             opacity: 0,
             transform: 'scale(0.4)',

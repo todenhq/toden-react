@@ -6,7 +6,7 @@ import { Loader2, Mail } from '../../components/icons';
 import { ContactCodeEntry } from '../ContactCodeEntry';
 import { useAddressFlow } from './use-address-flow';
 import { useAddressBook } from './use-address-book';
-import { AddressBookSheet, SavedAddressList, SheetActions, SheetHeading, BookIcon, EnterIcon } from './AddressBookParts';
+import { AddressBookSheet, SavedAddressList, SheetActions, SheetHeading, SheetNote, BookIcon, EnterIcon } from './AddressBookParts';
 import { useText } from '../../i18n';
 import { useVerificationConfig } from '../../context/VerificationConfigContext';
 import { offerTitleKey } from '../../lib/address-book';
@@ -34,7 +34,7 @@ export function SavedAddressSheet() {
   const only = book.addresses.length === 1 ? book.addresses[0]!.entryId : null;
   const picked = book.addresses.find((a) => a.entryId === (selected ?? only));
   const errorLine = book.error && (
-    <p role="alert" className="text-center text-sm text-destructive">
+    <p role="alert" className="text-sm text-destructive">
       {book.error}
     </p>
   );
@@ -47,7 +47,7 @@ export function SavedAddressSheet() {
 
   return (
     <AddressBookSheet onClose={book.close}>
-      <div key={book.phase} className="animate-slide-up space-y-4 motion-reduce:animate-none">
+      <div key={book.phase} className="animate-slide-up space-y-6 motion-reduce:animate-none">
         {book.phase === 'offer' ? (
           <>
             <SheetHeading
@@ -55,10 +55,10 @@ export function SavedAddressSheet() {
               title={t(offerTitleKey(config.userData?.firstName))}
               description={t('address.book.offer.description')}
             />
-            <p className="flex items-center justify-center gap-2 text-center text-sm text-muted-foreground">
-              <Mail className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="min-w-0 break-words">{t('address.book.offer.email', { email: book.email ?? '' })}</span>
-            </p>
+            {/* The email, the one thing to know, in the chip intro's tinted note. */}
+            <SheetNote icon={Mail}>
+              <span className="break-words">{t('address.book.offer.email', { email: book.email ?? '' })}</span>
+            </SheetNote>
             {errorLine}
             <SheetActions>
               <Button disabled={book.busy} onClick={() => void book.sendCode()} className={PRIMARY}>
@@ -108,10 +108,10 @@ export function SavedAddressSheet() {
             {book.addresses.length > 0 ? (
               <SavedAddressList addresses={book.addresses} selected={selected ?? only} onSelect={setSelected} />
             ) : (
-              <p className="text-center text-sm text-muted-foreground">{t('address.book.pick.none')}</p>
+              <p className="text-base text-muted-foreground">{t('address.book.pick.none')}</p>
             )}
             {book.hidden > 0 && (
-              <p className="text-center text-xs text-muted-foreground">{t('address.book.pick.stale')}</p>
+              <p className="text-sm text-muted-foreground">{t('address.book.pick.stale')}</p>
             )}
             {errorLine}
             <SheetActions>

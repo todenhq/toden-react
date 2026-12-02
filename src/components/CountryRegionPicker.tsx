@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, Search } from './icons';
 import { cn } from '../lib/utils';
-import { CountryFlag } from './CountryFlag';
+import { FlagMark } from './CountryFlag';
 import { groupCountriesByRegion, regionCountryName, type Region } from '../lib/regions';
 import { useText } from '../i18n';
 import type { AnyCountry } from '../types/config';
@@ -98,7 +98,7 @@ export function CountryRegionPicker({
                 : 'border-border hover:border-primary/40 hover:bg-muted/40',
             )}
           >
-            <CountryFlag code={pinned} className="h-10 w-10" title={regionCountryName(pinned)} />
+            <FlagMark code={pinned} title={regionCountryName(pinned)} />
             <span className="flex-1 text-base font-medium">{regionCountryName(pinned)}</span>
             {!appCountry && (
               <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
@@ -129,7 +129,7 @@ export function CountryRegionPicker({
                         : 'border-border hover:border-primary/40 hover:bg-muted/40',
                     )}
                   >
-                    <CountryFlag code={c.code} className="h-10 w-10" title={c.name} />
+                    <FlagMark code={c.code} title={c.name} />
                     <span className="flex-1 text-base font-medium">{c.name}</span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </button>

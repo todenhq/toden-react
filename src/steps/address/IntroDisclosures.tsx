@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, CircleHelp, ShieldCheck, SlidersHorizontal } from '../../components/icons';
 import { cn } from '../../lib/utils';
+import { SheetTile } from '../../components/SheetParts';
 import { useText, type TextFn } from '../../i18n';
 
 /**
@@ -42,29 +43,23 @@ export function IntroDisclosures({
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const DISCLOSURES = disclosuresFor(background, t);
   return (
-    <div className="overflow-hidden rounded-xl border border-border/60">
+    // The chip intro's soft grouped card (2026-12-02, as the mobile SDKs):
+    // no border, a hairline between rows, a round tinted tile per row.
+    <div className="divide-y divide-border overflow-hidden rounded-2xl bg-surface-soft">
       {DISCLOSURES.map(({ Icon, title, body }, i) => {
         const open = openIdx === i;
         return (
-          <div key={title} className="border-b border-border/60 last:border-b-0">
+          <div key={title}>
             <button
               type="button"
               onClick={() => setOpenIdx(open ? null : i)}
               aria-expanded={open}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40"
+              className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-primary/[0.04] active:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-300',
-                    open ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground',
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="text-sm font-medium">{title}</span>
-              </span>
+              <SheetTile icon={Icon} />
+              <span className="min-w-0 flex-1 text-base font-semibold text-foreground">{title}</span>
               <ChevronDown
+                aria-hidden
                 className={cn(
                   'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out',
                   open && 'rotate-180',
@@ -80,7 +75,7 @@ export function IntroDisclosures({
               <div className="overflow-hidden">
                 <p
                   className={cn(
-                    'px-3.5 pb-3.5 pl-[3.1rem] text-sm leading-relaxed text-muted-foreground transition-opacity duration-300',
+                    'pb-4 pl-[4.5rem] pr-4 text-base leading-relaxed text-muted-foreground transition-opacity duration-300',
                     open ? 'opacity-100' : 'opacity-0',
                   )}
                 >
