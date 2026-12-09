@@ -34,4 +34,5 @@ export const BUSINESS_APPLICANT_TEXTS: TextEntry[] = [
   },
   { key: 'business.applicant.nameLabel', label: 'Applicant: name label', default: 'Full name' },
   { key: 'business.applicant.namePlaceholder', label: 'Applicant: name placeholder', default: 'Enter your full name' },
+  { key: 'business.applicant.whoAreYou', label: 'Applicant: people list label', default: 'Who are you?' },
 ];

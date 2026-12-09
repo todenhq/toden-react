@@ -13,6 +13,7 @@ import { multiIdPlan } from '../lib/multi-id';
 import { captureLegIdType, livenessRunsFor } from '../lib/liveness-step';
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { validateIdNumber } from '../utils/validators';
+import { documentName } from '../lib/document-names';
 import type { AnyCountry } from '../types/config';
 import { useText } from '../i18n';
 import { useReopenEmptyCheck } from '../hooks/useReopenEmptyCheck';
@@ -38,7 +39,8 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
     : null;
 
   // What the field asks for — e.g. Tax ID is looked up by the person's NIN.
-  const idLabel = idTypeDef?.inputLabel ?? idTypeDef?.label ?? t('selectDocument.idInput.defaultLabel');
+  const idName = idTypeDef?.inputLabel ?? idTypeDef?.label;
+  const idLabel = idName ? documentName(idName, t) : t('selectDocument.idInput.defaultLabel');
 
   // ---------------------------------------------------------------------------
   // Derived state
@@ -51,7 +53,7 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
   // proves they know their own name, and asking for it invited the typo that
   // fails a lookup the register would have matched.
   const idValidation = state.selectedIdType
-    ? validateIdNumber(resolvedCountry, state.selectedIdType, state.idNumber)
+    ? validateIdNumber(resolvedCountry, state.selectedIdType, state.idNumber, t)
     : { valid: state.idNumber.trim() !== '', message: '' };
 
   const isFormValid = state.idNumber.trim() !== '' && idValidation.valid;

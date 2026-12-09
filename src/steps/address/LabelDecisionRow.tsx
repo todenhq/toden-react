@@ -40,7 +40,7 @@ export function LabelDecisionRow({ label, onKeep, onAdopt }: LabelDecisionRowPro
           </p>
         </div>
       </div>
-      <div className="flex gap-2 pl-11">
+      <div className="flex gap-2 ps-11">
         <Button onClick={onKeep} className="h-8 rounded-lg px-3 text-xs font-medium">
           {t('address.labelDecision.keep')}
         </Button>

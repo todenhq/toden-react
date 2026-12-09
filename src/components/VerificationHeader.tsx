@@ -9,6 +9,10 @@ import { themeRootOrDocument, useThemeRoot } from '../lib/sdk-frame-context';
 import { BrandLogoChip } from './BrandLogoChip';
 import { ProgressBar } from './ProgressBar';
 import { StepIndicator } from './StepIndicator';
+import { useText } from '../i18n';
+import { useOptionalVerificationConfig } from '../context/VerificationConfigContext';
+import { LanguageMenu } from './LanguageMenu';
+import { HeaderControls } from './HeaderControls';
 
 // The modal's chrome: org brand, window controls, and the flow's progress
 // indicator. Extracted from VerificationModal, which owns the flow state and the step
@@ -19,6 +23,7 @@ import { StepIndicator } from './StepIndicator';
 // ---------------------------------------------------------------------------
 
 function ThemeToggle() {
+  const t = useText();
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   // The SDK's theme root: SdkFrame's shadow frame when isolated (so the
   // toggle never rewrites the host page's <html> class), else documentElement.
@@ -37,8 +42,8 @@ function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-      aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="flex h-8 w-8 items-center justify-center relative rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
+      aria-label={t(dark ? 'general.header.lightMode' : 'general.header.darkMode')}
     >
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
@@ -50,6 +55,7 @@ function ThemeToggle() {
 // ---------------------------------------------------------------------------
 
 function HeaderBrand() {
+  const t = useText();
   const { logo, companyName } = useBranding();
   const [failed, setFailed] = useState(false);
   const showLogo = Boolean(logo) && !failed;
@@ -59,7 +65,7 @@ function HeaderBrand() {
       {showLogo && (
         <BrandLogoChip
           src={logo!}
-          alt={companyName ? `${companyName} logo` : 'Company logo'}
+          alt={companyName ? t('general.header.logoNamed', { company: companyName }) : t('general.header.logo')}
           onError={() => setFailed(true)}
         />
       )}
@@ -108,6 +114,8 @@ export function VerificationHeader({
   stepCount,
   titleSlotRef,
 }: VerificationHeaderProps): React.ReactElement {
+  const t = useText();
+  const languageSelector = useOptionalVerificationConfig()?.languageSelector === true;
   return (
     // The flow's own surface colour plus a full-width bottom border set the
     // header apart from the body, the same treatment as the RN and Flutter
@@ -120,7 +128,12 @@ export function VerificationHeader({
         // paddingBottom on the header container. It applies in BAR mode too:
         // the bar is absolutely positioned on the edge, so without this the
         // description would sit right on top of it.
-        'relative shrink-0 bg-muted pb-3 sm:pb-4',
+        'group/header relative shrink-0 bg-muted pb-3 sm:pb-4',
+        // With no title row (consent, submitted) and no step circles, the
+        // brand row is the header's only content: 20px above and below the
+        // controls, the height the Flutter sheet's header has there.
+        !(showProgress && !asBar) &&
+          'has-[>[data-title-slot]:empty]:pb-5 sm:has-[>[data-title-slot]:empty]:pb-5',
         // The bar sits ON this edge and paints its own track, so the border
         // would double it.
         !(showProgress && asBar) && 'border-b border-border',
@@ -136,10 +149,18 @@ export function VerificationHeader({
           1rem balances the row here and still adds the inset on mobile.
           Below sm every row is trimmed: on a phone the header, the map and the
           actions compete for one short column, and air is what gives. */}
-      <div className="relative flex items-center justify-between gap-2 px-6 pt-[calc(env(safe-area-inset-top)+0.625rem)] sm:pt-[calc(env(safe-area-inset-top)+1rem)]">
+      <div
+        className={cn(
+          'relative flex items-center justify-between gap-2 px-6 pt-[calc(env(safe-area-inset-top)+0.625rem)] sm:pt-[calc(env(safe-area-inset-top)+1rem)]',
+          !(showProgress && !asBar) &&
+            'group-has-[>[data-title-slot]:empty]/header:pt-[calc(env(safe-area-inset-top)+1.25rem)] sm:group-has-[>[data-title-slot]:empty]/header:pt-[calc(env(safe-area-inset-top)+1.25rem)]',
+        )}
+      >
         <HeaderBrand />
 
-        <div className="flex shrink-0 items-center gap-1">
+        <HeaderControls>
+          {/* The language picker, when the flow lets the person choose. */}
+          {languageSelector && <LanguageMenu />}
           {showThemeToggle !== false && <ThemeToggle />}
 
           {/* Expand / collapse toggle — desktop only; hidden when the flow is
@@ -148,8 +169,8 @@ export function VerificationHeader({
             <button
               type="button"
               onClick={onToggleExpand}
-              className="hidden xl:flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              className="hidden xl:flex h-8 w-8 items-center justify-center relative rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
+              aria-label={t(fullscreen ? 'general.header.exitFullscreen' : 'general.header.fullscreen')}
             >
               {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
@@ -163,13 +184,13 @@ export function VerificationHeader({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              aria-label="Close"
+              className="flex h-8 w-8 items-center justify-center relative rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
+              aria-label={t('common.close')}
             >
               <X className="h-4 w-4" />
             </button>
           )}
-        </div>
+        </HeaderControls>
       </div>
 
       {/* Row 2 — title, description, back arrow, country flag. Steps portal
@@ -177,6 +198,7 @@ export function VerificationHeader({
           the padding from showing on steps that render no title at all. */}
       <div
         ref={titleSlotRef}
+        data-title-slot=""
         className={cn(
           'px-6 pt-1.5 sm:pt-2 empty:hidden',
           fullscreen && column,

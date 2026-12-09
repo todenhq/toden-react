@@ -73,7 +73,7 @@ export function ConsentStep() {
   return (
     <div className="space-y-6 animate-slide-up">
       {redoNote && (
-        <div className="flex gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-left">
+        <div className="flex gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-start">
           <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-medium text-amber-700 dark:text-amber-300">

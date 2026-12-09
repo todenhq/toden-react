@@ -18,7 +18,7 @@ export function KeyPeopleOwnershipNote({ where }: { where: 'step' | 'submitted' 
     <div
       role="status"
       aria-live="polite"
-      className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-muted/40 p-3.5 text-left text-sm text-muted-foreground"
+      className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-muted/40 p-3.5 text-start text-sm text-muted-foreground"
     >
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
       <span>

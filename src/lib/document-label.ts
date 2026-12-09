@@ -1,3 +1,7 @@
+import { defaultText } from '../i18n/translate';
+import type { TextFn } from '../i18n/types';
+import { documentName } from './document-names';
+
 // ─── Document label for the capture chrome ──────────────────────────────────
 //
 // Port of the Flutter SDK's `shortDocumentLabel` in widgets/document_info_pill.dart.
@@ -18,10 +22,14 @@
  *
  * Hints keep the full label — the same rule as Flutter. A hint is a sentence
  * ("Point the camera at your …"), where the fuller name still reads naturally.
+ *
+ * In the flow's language (`t`): a name the SDK knows is translated
+ * (lib/document-names.ts); any other label is shown as it is.
  */
 export function shortDocumentLabel(
   idType: string | null | undefined,
   label: string,
+  t: TextFn = defaultText,
 ): string {
-  return idType === 'passport' ? 'Passport' : label;
+  return idType === 'passport' ? t('selectDocument.name.passport') : documentName(label, t);
 }

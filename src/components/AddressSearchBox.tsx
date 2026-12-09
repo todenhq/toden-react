@@ -87,14 +87,14 @@ export function AddressSearchBox({
           }}
           placeholder={t('address.search.placeholder')}
           className="h-11 rounded-xl"
-          aria-label="Search your address"
+          aria-label={t('address.search.label')}
         />
         <Button
           variant="outline"
           onClick={() => void search()}
           disabled={query.trim().length < 3 || searching}
           className="h-11 w-11 shrink-0 rounded-xl p-0"
-          aria-label="Search"
+          aria-label={t('address.search.button')}
         >
           {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
         </Button>
@@ -119,7 +119,7 @@ export function AddressSearchBox({
                       setQuery('');
                       onPick(hit);
                     }}
-                    className="flex w-full items-start gap-2 border-b border-border/60 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/50"
+                    className="flex w-full items-start gap-2 border-b border-border/60 px-3 py-2.5 text-start transition-colors last:border-b-0 hover:bg-muted/50"
                   >
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     <span className="text-sm leading-snug">{hit.label}</span>

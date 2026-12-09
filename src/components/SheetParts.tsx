@@ -3,6 +3,7 @@
 import React from 'react';
 import { cn } from '../lib/utils';
 import { BadgeCheck, type AppIconComponent } from './icons';
+import { useText } from '../i18n';
 
 // ---------------------------------------------------------------------------
 // The pieces every sheet and explaining screen is drawn from, in the chip
@@ -134,7 +135,7 @@ export function TileBadge({ n }: { n: number }) {
   return (
     <span
       aria-hidden
-      className="absolute -right-[5px] -top-[5px] flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface-soft bg-primary text-[10px] font-bold leading-3 tabular-nums text-primary-foreground"
+      className="absolute -end-[5px] -top-[5px] flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface-soft bg-primary text-[10px] font-bold leading-3 tabular-nums text-primary-foreground"
     >
       {n}
     </span>
@@ -202,7 +203,7 @@ export function SheetRow({
       {trailing}
     </>
   );
-  const layout = cn('flex w-full gap-4 p-4 text-left', children ? 'items-start' : 'items-center');
+  const layout = cn('flex w-full gap-4 p-4 text-start', children ? 'items-start' : 'items-center');
   if (!onClick) {
     return (
       <Tag aria-label={label} className={layout}>
@@ -282,6 +283,7 @@ export interface SheetReason {
  * where the order is the point (the address intro's three steps).
  */
 export function SheetReasons({ reasons, numbered = false }: { reasons: SheetReason[]; numbered?: boolean }) {
+  const t = useText();
   return (
     <SheetCard as="ol">
       {reasons.map((r, i) => (
@@ -301,7 +303,7 @@ export function SheetReasons({ reasons, numbered = false }: { reasons: SheetReas
             ) : null}
             <span className="block text-base font-semibold text-foreground">
               {r.title}
-              {r.done ? <span className="sr-only"> (done)</span> : null}
+              {r.done ? <span className="sr-only"> {t('common.doneMarker')}</span> : null}
             </span>
             <span className="mt-0.5 block text-sm text-muted-foreground">{r.caption}</span>
           </span>

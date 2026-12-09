@@ -90,5 +90,6 @@ export const BANK_ACCOUNT_TEXTS: TextGroup = {
     { key: 'bankAccount.length.atMost', label: 'Length: at most', default: 'at most {max} {unit}', placeholders: ['max', 'unit'] },
     { key: 'bankAccount.unit.digits', label: 'Unit: digits', default: 'digits' },
     { key: 'bankAccount.unit.characters', label: 'Unit: characters', default: 'characters' },
+    { key: 'bankAccount.field.accountNumber', label: 'Field: account number (older servers)', default: 'Account number' },
   ],
 };

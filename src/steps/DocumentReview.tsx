@@ -1,22 +1,33 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ImageUp, RotateCcw, X, ZoomIn } from '../components/icons';
-import { Button } from "../components/ui/button";
+import { useEffect, useId, useState } from "react";
+import { Check, RefreshCw } from '../components/icons';
+import { DocumentTile, type TileFace } from "../components/DocumentTile";
+import { DocumentViewer, type ViewerPage } from "../components/DocumentViewer";
+import { SideTabs } from "../components/SideTabs";
+import { flickSide, tabTurnWay, type TurnWay } from "../lib/card-flip";
 import { useText } from "../i18n";
-import { retakeLabelKey, type CaptureSide } from "../lib/document-capture-check";
-import { cn } from "../lib/utils";
+import { type CaptureSide } from "../lib/document-capture-check";
+import { CARD_GUIDE_ASPECT } from "../lib/document-guide";
 
 // ─── Document review ──────────────────────────────────────────────────────────
-// What the user sees once their document is captured. Stacking the sides
-// full-width pushed the back image AND Continue below the fold on a phone, and
-// people did not realise there was more to do. So the layout is now:
-//   • both sides SIDE BY SIDE at every breakpoint, "both captured" at a glance;
-//   • retake as a NAMED button under each thumbnail (an icon on the image was
-//     below a usable tap target); the photo carries labels, actions carry words;
+// What the user sees once their document is captured, drawn as the console's
+// result page draws a document (user, 2026-12-09):
+//   • ONE card (components/DocumentTile) at the column's width: the photo in
+//     the document's own shape with a real card's corners and the selfie
+//     window's fine ring round it;
+//   • a two-sided document has a Front / Back tab above the card
+//     (components/SideTabs), and choosing a side turns the card over to it as
+//     the capture guide's sample card turns (user: "keep one and add the tab,
+//     so clicking on front/back turns the front/back in a cool animation").
+//     A sideways flick on the card turns it too, the way the finger went:
+//     towards the start of the line the back, towards the end the front, as
+//     pages turn. A side with a capture problem carries a warning dot in its
+//     tab, and the card opens on it;
+//   • retake as a NAMED button under the card, for the side shown;
 //   • the action bar PINNED to the bottom, so Continue is always visible;
-//   • tap a thumbnail to enlarge it: side by side means smaller, and checking
-//     a capture is legible is the whole point of this screen.
+//   • tap the card to open the viewer (components/DocumentViewer) on the side
+//     shown: zoom, pan, rotate the view, and switch between the sides.
 
 interface Side {
 	side: CaptureSide;
@@ -28,13 +39,17 @@ interface Side {
 interface DocumentReviewProps {
 	front: string;
 	back?: string | null;
-	/** Overlay shown over each thumbnail while uploading. */
+	/** The document's shape, width over height (documentGuideAspect). */
+	aspect?: number;
+	/** Overlay shown over the card while uploading. */
 	uploadOverlay?: React.ReactNode;
 	isBusy: boolean;
 	onRetakeFront: () => void;
 	onRetakeBack: () => void;
 	/** "upload" when each side was picked from the device: it is replaced, not retaken. */
 	source?: "camera" | "upload";
+	/** The sides the capture check found a problem with: their tabs carry a dot, and the card opens on the first. */
+	problemSides?: readonly CaptureSide[];
 	/** Errors, retry notices and the Continue button — pinned below the images. */
 	children: React.ReactNode;
 }
@@ -42,29 +57,86 @@ interface DocumentReviewProps {
 export function DocumentReview({
 	front,
 	back,
+	aspect = CARD_GUIDE_ASPECT,
 	uploadOverlay,
 	isBusy,
 	onRetakeFront,
 	onRetakeBack,
 	source = "camera",
+	problemSides,
 	children,
 }: DocumentReviewProps) {
 	const t = useText();
-	const [zoomed, setZoomed] = useState<Side | null>(null);
+	const panelId = useId();
+	const tabsId = useId();
+	const [viewing, setViewing] = useState<number | null>(null);
 	const uploaded = source === "upload";
-	const ActionIcon = uploaded ? ImageUp : RotateCcw;
-	const actionLabel = t(uploaded ? "uploadDocument.replace" : "common.retake");
 
 	const sides: Side[] = [
 		{ side: "front", src: front, label: t("uploadDocument.review.front"), onRetake: onRetakeFront },
 		...(back ? [{ side: "back" as const, src: back, label: t("uploadDocument.review.back"), onRetake: onRetakeBack }] : []),
 	];
 	const isTwoSided = sides.length > 1;
+
+	// The side shown: the first with a problem, else the front.
+	const firstProblem = sides.findIndex((s) => problemSides?.includes(s.side));
+	// The way the card turned to it: a tab's way, or the finger's for a flick.
+	const [side, setSide] = useState<{ shown: number; way?: TurnWay }>({ shown: Math.max(0, firstProblem) });
+	const shown = side.shown;
+	const setShown = (next: number) => setSide((s) => (s.shown === next ? s : { shown: next, way: tabTurnWay(s.shown, next) }));
+	const flick = (way: TurnWay, rtl: boolean) => {
+		const next = flickSide(way, rtl);
+		setSide((s) => (s.shown === next ? s : { shown: next, way }));
+	};
+	const problemKey = (problemSides ?? []).join(",");
+	useEffect(() => {
+		if (firstProblem >= 0) setShown(firstProblem);
+		// Only when the problems found change, not on every render.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [problemKey]);
+	const current = sides[Math.min(shown, sides.length - 1)];
+
+	const faces: TileFace[] = sides.map((s) => ({
+		key: s.side,
+		src: s.src,
+		alt: t(s.side === 'back' ? 'uploadDocument.sides.photoBack' : 'uploadDocument.sides.photoFront'),
+		viewLabel: t(s.side === 'back' ? 'uploadDocument.sides.viewBack' : 'uploadDocument.sides.viewFront'),
+	}));
+	const pages: ViewerPage[] = sides.map((s) => ({
+		key: s.side,
+		label: s.label,
+		src: s.src,
+		alt: t(s.side === 'back' ? 'uploadDocument.sides.enlargedBack' : 'uploadDocument.sides.enlargedFront'),
+	}));
 	const confirmation = t(
 		isTwoSided ?
 			uploaded ? "uploadDocument.review.bothAdded" : "uploadDocument.review.bothCaptured"
 		: uploaded ? "uploadDocument.review.photoAdded" : "uploadDocument.review.photoCaptured",
 	);
+	// The button names the side it retakes when there are two.
+	const actionLabel =
+		!isTwoSided ? t(uploaded ? "uploadDocument.replace" : "common.retake")
+		: current.side === "back" ? t(uploaded ? "uploadDocument.replaceBack" : "uploadDocument.retakeBack")
+		: t(uploaded ? "uploadDocument.replaceFront" : "uploadDocument.retakeFront");
+
+	const tabs =
+		isTwoSided ?
+			<div className='flex justify-center'>
+				<SideTabs
+					tabs={sides.map((s) => ({
+						key: s.side,
+						label: s.label,
+						attention: problemSides?.includes(s.side),
+						attentionLabel: t("uploadDocument.review.sideProblem", { side: s.label }),
+					}))}
+					selected={shown}
+					onSelect={setShown}
+					label={t("uploadDocument.viewer.sides")}
+					panelId={panelId}
+					idPrefix={tabsId}
+				/>
+			</div>
+		:	undefined;
 
 	return (
 		<div className='relative flex min-h-0 flex-1 flex-col'>
@@ -78,65 +150,33 @@ export function DocumentReview({
 			</p>
 
 			<div className='min-h-0 flex-1 overflow-y-auto'>
-				<div
-					className={cn(
-						"grid gap-3",
-						// Two columns on EVERY breakpoint, not just sm+ — the phone is
-						// exactly where stacking pushed the second side out of sight.
-						isTwoSided ? "grid-cols-2" : "grid-cols-1",
-					)}>
-					{sides.map((side) => (
-						<figure key={side.side} className='space-y-1'>
-							{/* The frame hugs the photo (`w-fit`) instead of the column.
-							    A capped image inside a full-width frame letterboxes, which
-							    on a wide desktop modal means large grey bars and badges
-							    stranded away from the picture's corners. */}
-							<div className='relative mx-auto w-fit max-w-full overflow-hidden rounded-xl border border-border bg-muted'>
-								<button
-									type='button'
-									onClick={() => setZoomed(side)}
-									className='block cursor-zoom-in'
-									aria-label={`View ${side.label.toLowerCase()} larger`}>
-									{/* Height cap, not width. `w-full` alone renders at the
-									    photo's natural aspect — a passport across a desktop
-									    modal is ~900px tall, which pushes Retake and Continue
-									    below the fold and makes reviewing a photo a scroll.
-									    The point of this screen is to see the photo AND the
-									    action at once. */}
-									<img
-										src={side.src}
-										alt={`${side.label} of document`}
-										className='max-h-[46vh] w-auto max-w-full object-contain'
-									/>
-									{/* Always visible, not hover-revealed: a phone has no
-									    hover, so a hover-only affordance is simply absent on
-									    the device most of these captures happen on. */}
-									<span className='absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60'>
-										<ZoomIn className='h-3.5 w-3.5 text-white' />
-									</span>
-								</button>
+				<div data-document-review-card className='mx-auto flex w-full max-w-[30rem] flex-col gap-1'>
+					<DocumentTile
+						faces={faces}
+						shown={shown}
+						turnWay={side.way}
+						onFlick={isTwoSided ? flick : undefined}
+						label={current.label}
+						header={tabs}
+						aspect={aspect}
+						onOpen={() => setViewing(shown)}
+						overlay={uploadOverlay}
+						frameProps={
+							isTwoSided ?
+								{ id: panelId, role: "tabpanel", "aria-labelledby": `${tabsId}-${current.side}` }
+							:	undefined
+						}
+					/>
 
-								<span className='absolute left-1.5 top-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white'>
-									{side.label}
-								</span>
-
-								{uploadOverlay}
-							</div>
-
-							{/* Retake (or Replace) as a NAMED control under the photo. It was
-							    a 24px unlabelled circle on the image: below a usable tap
-							    target and unreadable as a button. The photo now carries only
-							    labels; the actions have words. */}
-							<button
-								type='button'
-								onClick={side.onRetake}
-								disabled={isBusy}
-								className='flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-40'>
-								<ActionIcon className='h-3.5 w-3.5' />
-								{actionLabel}
-							</button>
-						</figure>
-					))}
+					{/* Retake (or Replace) as a NAMED control under the card, for the side shown. */}
+					<button
+						type='button'
+						onClick={current.onRetake}
+						disabled={isBusy}
+						className='flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-40'>
+						<RefreshCw className='h-3.5 w-3.5' />
+						{actionLabel}
+					</button>
 				</div>
 
 				<p className='mt-1 text-center text-xs text-muted-foreground'>
@@ -147,54 +187,43 @@ export function DocumentReview({
 			{/* Pinned: the action can never end up below the fold. */}
 			<div className='shrink-0 pt-4'>{children}</div>
 
-			{/* Opaque and dark on purpose. A translucent tint of the theme
-			    background is nearly the colour already behind it in dark mode, so
-			    enlarging appeared to do nothing at all. An overlay has to announce
-			    itself as a new layer. */}
-			{zoomed && (
-				<div className='absolute inset-0 z-20 flex flex-col gap-2 bg-[#0A0A12]/95 p-2'>
-					<div className='flex shrink-0 items-center justify-between'>
-						<span className='rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white'>
-							{zoomed.label}
-						</span>
-						{/* A real target, not a bare glyph on a dark field. */}
-						<button
-							type='button'
-							onClick={() => setZoomed(null)}
-							aria-label='Close'
-							className='flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25'>
-							<X className='h-5 w-5' />
-						</button>
-					</div>
+			<DocumentViewer
+				pages={pages}
+				index={viewing}
+				onIndexChange={(i) => {
+					// The card follows, so it shows the side last looked at.
+					setViewing(i);
+					setShown(i);
+				}}
+				onClose={() => setViewing(null)}
+			/>
+		</div>
+	);
+}
 
-					{/* Clicking the image closes it — the same gesture that opened it,
-					    which is what people try first. */}
-					<button
-						type='button'
-						onClick={() => setZoomed(null)}
-						aria-label='Close enlarged view'
-						className='flex min-h-0 flex-1 cursor-zoom-out items-center justify-center'>
-						<img
-							src={zoomed.src}
-							alt={`${zoomed.label} of document, enlarged`}
-							className='max-h-full w-full rounded-xl object-contain'
-						/>
-					</button>
-
-					<Button
-						variant='secondary'
-						className='h-12 w-full shrink-0 gap-1.5 bg-white/15 text-white hover:bg-white/25'
-						disabled={isBusy}
-						onClick={() => {
-							const retake = zoomed.onRetake;
-							setZoomed(null);
-							retake();
-						}}>
-						<ActionIcon className='h-4 w-4' />
-						{t(retakeLabelKey(zoomed.side, uploaded))}
-					</Button>
-				</div>
-			)}
+/**
+ * The front alone, before the back is taken: the same card and viewer as the
+ * review, so the first look at a capture is the same as the last.
+ */
+export function DocumentFrontPreview({ src, aspect = CARD_GUIDE_ASPECT }: { src: string; aspect?: number }) {
+	const t = useText();
+	const [viewing, setViewing] = useState<number | null>(null);
+	return (
+		<div className='mx-auto w-full max-w-[30rem]'>
+			<DocumentTile
+				src={src}
+				label={t("uploadDocument.review.front")}
+				aspect={aspect}
+				viewLabel={t('uploadDocument.sides.viewFront')}
+				alt={t('uploadDocument.sides.photoFront')}
+				onOpen={() => setViewing(0)}
+			/>
+			<DocumentViewer
+				pages={[{ key: 'front', label: t("uploadDocument.review.front"), src, alt: t('uploadDocument.sides.enlargedFront') }]}
+				index={viewing}
+				onIndexChange={setViewing}
+				onClose={() => setViewing(null)}
+			/>
 		</div>
 	);
 }

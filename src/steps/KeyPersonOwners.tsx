@@ -55,7 +55,7 @@ export function KeyPersonOwners({
         <div key={index} className="flex items-start gap-2">
           <Input
             placeholder={t('keyPeople.form.owners.namePlaceholder')}
-            aria-label={`Owner ${index + 1} name`}
+            aria-label={t('keyPeople.form.owners.nameLabel', { number: index + 1 })}
             value={owner.name}
             onChange={(e) => patch(index, { name: e.target.value })}
             className="flex-1"
@@ -67,14 +67,14 @@ export function KeyPersonOwners({
               min={0}
               max={100}
               placeholder="%"
-              aria-label={`Owner ${index + 1} share`}
+              aria-label={t('keyPeople.form.owners.shareLabel', { number: index + 1 })}
               value={owner.ownershipPct}
               onChange={(e) => patch(index, { ownershipPct: e.target.value })}
-              className="pr-7 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="pe-7 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
             <span
               aria-hidden
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground"
+              className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground"
             >
               %
             </span>
@@ -83,7 +83,7 @@ export function KeyPersonOwners({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={`Remove owner ${index + 1}`}
+            aria-label={t('keyPeople.form.owners.removeLabel', { number: index + 1 })}
             onClick={() => onChange(owners.filter((_, i) => i !== index))}
           >
             <X className="h-4 w-4" />
@@ -99,7 +99,7 @@ export function KeyPersonOwners({
           className="w-full"
           onClick={() => onChange([...owners, { ...EMPTY }])}
         >
-          <Plus className="mr-1.5 h-3.5 w-3.5" />
+          <Plus className="me-1.5 h-3.5 w-3.5" />
           {t(owners.length === 0 ? 'keyPeople.form.owners.add' : 'keyPeople.form.owners.addAnother')}
         </Button>
       )}

@@ -5,6 +5,7 @@ import { BadgeCheck, CircleDashed, ShieldCheck, CircleX, type AppIconComponent }
 import { useVerificationContext } from '../../context/VerificationContext';
 import { useVerificationConfig } from '../../context/VerificationConfigContext';
 import type { VerificationState } from '../../context/types';
+import { useText } from '../../i18n';
 
 // The address flow's "Test result" box — the business flow's sandbox toggle
 // (BusinessDetailsStep), for the address RESULT. Shown only off-production,
@@ -24,7 +25,8 @@ type Outcome = NonNullable<VerificationState['addressSandboxOutcome']>;
 // operator picks here wears the same identity on the result page.
 const OPTIONS: Array<{
   value: Outcome;
-  label: string;
+  /** The tab's name, a catalogue key. */
+  labelKey: string;
   Icon: AppIconComponent;
   /** The icon's own colour while this tab is INACTIVE, so the row reads as
    *  four outcomes rather than one live state and three dead ones. */
@@ -34,28 +36,28 @@ const OPTIONS: Array<{
 }> = [
   {
     value: 'address_attested',
-    label: 'Attested',
+    labelKey: 'address.sandbox.attested',
     Icon: ShieldCheck,
     tint: 'text-emerald-600 dark:text-emerald-400',
     pill: 'bg-emerald-600',
   },
   {
     value: 'address_corroborated',
-    label: 'Corroborated',
+    labelKey: 'address.sandbox.corroborated',
     Icon: BadgeCheck,
     tint: 'text-sky-600 dark:text-sky-400',
     pill: 'bg-sky-600',
   },
   {
     value: 'address_collected',
-    label: 'Collected',
+    labelKey: 'address.sandbox.collected',
     Icon: CircleDashed,
     tint: 'text-muted-foreground',
     pill: 'bg-slate-600',
   },
   {
     value: 'address_mismatch',
-    label: 'Mismatch',
+    labelKey: 'address.sandbox.mismatch',
     Icon: CircleX,
     tint: 'text-red-600 dark:text-red-400',
     pill: 'bg-red-600',
@@ -65,6 +67,7 @@ const OPTIONS: Array<{
 export function AddressSandboxOutcome() {
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
+  const t = useText();
   const isSandbox = config.serverConfig?.environment !== 'PRODUCTION';
   if (!isSandbox || config.previewMode) return null;
 
@@ -77,10 +80,12 @@ export function AddressSandboxOutcome() {
     0,
     OPTIONS.findIndex((o) => o.value === shown),
   );
+  // The hint names the active pick in bold, so the sentence is split around it.
+  const [hintBefore = '', hintAfter = ''] = t('address.sandbox.hint', { outcome: '\u0001' }).split('\u0001');
 
   return (
     <div className="space-y-2 rounded-xl border border-dashed border-border p-3">
-      <span className="block text-sm font-medium">Test result</span>
+      <span className="block text-sm font-medium">{t('address.sandbox.label')}</span>
       {/* The active state SLIDES between the tabs (the business toggle's
           motion): equal columns are what let the indicator translate by
           exactly its own width per step. The fill colour rides the slide —
@@ -90,11 +95,12 @@ export function AddressSandboxOutcome() {
       <div className="relative grid w-full grid-cols-4 rounded-lg border border-input p-0.5">
         <span
           aria-hidden
-          className={`absolute inset-y-0.5 left-0.5 w-[calc(25%-1px)] rounded-md transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none ${OPTIONS[index]!.pill}`}
-          style={{ transform: `translateX(${index * 100}%)` }}
+          className={`absolute inset-y-0.5 start-0.5 w-[calc(25%-1px)] rounded-md rtl:[--seg-sign:-1] transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none ${OPTIONS[index]!.pill}`}
+          style={{ transform: `translateX(calc(${index * 100}% * var(--seg-sign, 1)))` }}
         />
-        {OPTIONS.map(({ value, label, Icon, tint }) => {
+        {OPTIONS.map(({ value, labelKey, Icon, tint }) => {
           const active = shown === value;
+          const label = t(labelKey);
           return (
             <button
               key={value}
@@ -120,8 +126,9 @@ export function AddressSandboxOutcome() {
         })}
       </div>
       <span className="block text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{OPTIONS[index]!.label}</span> is returned
-        instead of judging the pin.
+        {hintBefore}
+        <span className="font-medium text-foreground">{t(OPTIONS[index]!.labelKey)}</span>
+        {hintAfter}
       </span>
     </div>
   );

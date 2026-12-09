@@ -117,9 +117,9 @@ export const PREVIEW_BANKS: Readonly<Record<BankAccountCountry, readonly Bank[]>
 };
 
 /** Asked when a server answers without fields (one older than them): the account number, which every country needs. */
-export const FALLBACK_BANK_ACCOUNT_FIELDS: readonly BankAccountField[] = [
-  { key: 'accountNumber', label: 'Account number', kind: 'digits' },
-];
+export function fallbackBankAccountFields(t: TextFn = defaultText): readonly BankAccountField[] {
+  return [{ key: 'accountNumber', label: t('bankAccount.field.accountNumber'), kind: 'digits' }];
+}
 
 /** Whether a value is one of the countries a bank account can be checked in. */
 export function isBankAccountCountry(value: unknown): value is BankAccountCountry {

@@ -151,6 +151,11 @@ export const PROOF_OF_ADDRESS_TEXTS: TextGroup = {
     { key: 'proofOfAddress.action.file', label: 'Action: upload a file', default: 'Upload a file' },
     { key: 'proofOfAddress.action.fileHint', label: 'Action: upload a file hint', default: 'PDF or image' },
     { key: 'proofOfAddress.action.dropHint', label: 'Action: drop hint', default: 'or drop it here' },
+    {
+      key: 'proofOfAddress.action.fileOrDropHint',
+      label: 'Action: upload a file hint, with drop',
+      default: 'PDF or image, or drop it here',
+    },
     { key: 'proofOfAddress.uploading', label: 'Uploading', default: 'Uploading…' },
     {
       key: 'proofOfAddress.uploadHint',

@@ -4,7 +4,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Crop, Loader2, RefreshCw, X } from './icons';
 import { Button } from './ui/button';
 import { cn } from '../lib/utils';
-import { useText } from '../i18n';
+import { defaultText, useText } from '../i18n';
+import type { TextFn } from '../i18n/types';
 import { clockwiseQuarterTurns, turnCanvasBack } from '../lib/document-turn';
 import {
   clampCropRect,
@@ -76,20 +77,18 @@ const DIM = 'rgba(0,0,0,0.6)';
 const GRID = 'rgba(255,255,255,0.35)';
 const HELP = 'rgba(255,255,255,0.7)';
 
-// Fixed strings, as the scan screen's captions are: a catalogue key would have
-// to join the shared customisable-texts contract that every SDK must match.
-const HELP_TEXT = 'Drag the corners to the edges of your ID';
-const ROTATE_HINT = 'Turns the photo a quarter turn clockwise.';
-const BOX_LABEL = 'Crop frame. Use the arrow keys to move it.';
-const HANDLE_LABELS: Record<Exclude<CropHandle, 'move'>, string> = {
-  tl: 'Resize from the top left corner',
-  tr: 'Resize from the top right corner',
-  bl: 'Resize from the bottom left corner',
-  br: 'Resize from the bottom right corner',
-  t: 'Resize from the top edge',
-  r: 'Resize from the right edge',
-  b: 'Resize from the bottom edge',
-  l: 'Resize from the left edge',
+// Fixed words, as the scan screen's captions are (text keys, not
+// customisable). The handles name the photo's own corners, which do not
+// mirror in a right-to-left language.
+const HANDLE_LABEL_KEYS: Record<Exclude<CropHandle, 'move'>, string> = {
+  tl: 'uploadDocument.cropper.handleTopLeft',
+  tr: 'uploadDocument.cropper.handleTopRight',
+  bl: 'uploadDocument.cropper.handleBottomLeft',
+  br: 'uploadDocument.cropper.handleBottomRight',
+  t: 'uploadDocument.cropper.handleTop',
+  r: 'uploadDocument.cropper.handleRight',
+  b: 'uploadDocument.cropper.handleBottom',
+  l: 'uploadDocument.cropper.handleLeft',
 };
 const HANDLE_CURSORS: Record<CropHandle, string> = {
   move: 'move',
@@ -110,9 +109,9 @@ const ARROWS: Record<string, [number, number]> = {
 };
 
 /** The title: the document by name when it is known. */
-export function cropperTitle(documentLabel?: string): string {
+export function cropperTitle(documentLabel?: string, t: TextFn = defaultText): string {
   const label = documentLabel?.trim();
-  return label ? `Fit your ${label} in the frame` : 'Fit your ID in the frame';
+  return label ? t('uploadDocument.cropper.title', { document: label }) : t('uploadDocument.cropper.titleId');
 }
 
 /**
@@ -495,7 +494,7 @@ export function ImageCropper({
           <img
             ref={imgRef}
             src={shownSrc}
-            alt="Document"
+            alt={t('uploadDocument.cropper.photo')}
             draggable={false}
             // Hidden under the turning copy until the turned photo has loaded here.
             onLoad={() => {
@@ -551,7 +550,7 @@ export function ImageCropper({
           <div
             role="group"
             tabIndex={0}
-            aria-label={BOX_LABEL}
+            aria-label={t('uploadDocument.cropper.frame')}
             onPointerDown={beginDrag('move')}
             onKeyDown={onHandleKey('move')}
             className="absolute touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
@@ -562,7 +561,7 @@ export function ImageCropper({
               key={handle}
               role="button"
               tabIndex={0}
-              aria-label={HANDLE_LABELS[handle]}
+              aria-label={t(HANDLE_LABEL_KEYS[handle])}
               onPointerDown={beginDrag(handle)}
               onKeyDown={onHandleKey(handle)}
               className="absolute touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -611,7 +610,7 @@ export function ImageCropper({
             className="min-w-0 flex-1 truncate text-center text-[16px] font-semibold leading-[22px]"
             style={{ color: IMMERSIVE_GLASS.text }}
           >
-            {cropperTitle(documentLabel)}
+            {cropperTitle(documentLabel, t)}
           </h2>
           <div aria-hidden="true" className="shrink-0" style={{ width: TOP_BAR_HEIGHT, height: TOP_BAR_HEIGHT }} />
         </div>
@@ -627,7 +626,7 @@ export function ImageCropper({
             marginBottom: GUIDE_GAP_ABOVE_CONTROLS,
           }}
         >
-          {HELP_TEXT}
+          {t('uploadDocument.cropper.help')}
         </p>
 
         {/* Bottom bar: Rotate as a round glass button, then the primary action. */}
@@ -679,7 +678,7 @@ export function ImageCropper({
             </span>
           </div>
           <span id={rotateHintId} className="sr-only">
-            {ROTATE_HINT}
+            {t('uploadDocument.cropper.rotateHint')}
           </span>
 
           <button
@@ -739,7 +738,7 @@ export function ImageCropper({
           {t('uploadDocument.crop.rotate')}
         </Button>
         <span id={rotateHintId} className="sr-only">
-          {ROTATE_HINT}
+          {t('uploadDocument.cropper.rotateHint')}
         </span>
         <Button
           size="sm"

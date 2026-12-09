@@ -20,7 +20,7 @@ export function KeyPeopleDocumentsNote({ reading, added, kept = 0 }: { reading: 
       <div
         role="status"
         aria-live="polite"
-        className="flex w-full items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100 animate-fade-in"
+        className="flex w-full items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-start text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100 animate-fade-in"
       >
         <FileText className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
         <span className="text-sm leading-relaxed">
@@ -34,7 +34,7 @@ export function KeyPeopleDocumentsNote({ reading, added, kept = 0 }: { reading: 
       <div
         role="status"
         aria-live="polite"
-        className="flex w-full items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-left animate-fade-in"
+        className="flex w-full items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-start animate-fade-in"
       >
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15">
           <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden />
@@ -47,7 +47,7 @@ export function KeyPeopleDocumentsNote({ reading, added, kept = 0 }: { reading: 
     <div
       role="status"
       aria-live="polite"
-      className="relative w-full overflow-hidden rounded-2xl border border-primary/40 bg-primary/10 p-4 text-left shadow-sm animate-slide-up"
+      className="relative w-full overflow-hidden rounded-2xl border border-primary/40 bg-primary/10 p-4 text-start shadow-sm animate-slide-up"
     >
       <div className="flex items-start gap-3.5">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md">

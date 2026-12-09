@@ -75,6 +75,9 @@ export function describeOutcome(
   outcome: VerificationOutcome,
   copy?: { verified?: BiometricCopyText | null; declined?: BiometricCopyText | null },
   t: TextFn = defaultText,
+  // The stock wording in the flow's language (useStockText), to tell the org's
+  // own decline text from the SDK's: English would misjudge a translated one.
+  stock: TextFn = defaultText,
 ): ResultCopy {
   if (outcome.kind === 'timeout') return { tone: 'info', ...screen(t, 'result.faceCheck.timeout') };
   switch (outcome.status) {
@@ -84,7 +87,7 @@ export function describeOutcome(
       const words = screen(t, 'result.faceCheck.declined', copy?.declined);
       const orgChose =
         Boolean(copy?.declined?.description) ||
-        words.description !== defaultText('result.faceCheck.declined.description');
+        words.description !== stock('result.faceCheck.declined.description');
       return { tone: 'error', title: words.title, description: orgChose ? words.description : (outcome.reason ?? words.description) };
     }
     case 'in_review':

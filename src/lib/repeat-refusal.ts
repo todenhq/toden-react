@@ -47,12 +47,12 @@ export function repeatRefusalFrom(err: unknown): RepeatRefusal | null {
 }
 
 /** The still-being-checked track: received, being checked now, then the
- *  result. In lockstep with the RN and Flutter SDKs. */
-export const PENDING_TRACK: ReadonlyArray<{ stage: string; title: string; caption: string }> = [
-  { stage: 'Done', title: 'Details received', caption: 'We have everything we need from you.' },
-  { stage: 'Now', title: 'Being checked', caption: 'This can take a little while.' },
-  { stage: 'Next', title: "You'll hear back", caption: "We'll let you know the result." },
-];
+ *  result, as catalogue keys. In lockstep with the RN and Flutter SDKs. */
+export const PENDING_TRACK: ReadonlyArray<{ stage: string; title: string; caption: string }> = [1, 2, 3].map((n) => ({
+  stage: `general.verificationPending.step${n}.stage`,
+  title: `general.verificationPending.step${n}.title`,
+  caption: `general.verificationPending.step${n}.caption`,
+}));
 
 /** The catalogue keys for the refusal's title and description. */
 export function repeatRefusalKeys(code: RepeatRefusalCode): { title: string; description: string } {

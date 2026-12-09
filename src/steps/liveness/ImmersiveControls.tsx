@@ -22,8 +22,8 @@ export function ImmersiveControls({ onBack }: { onBack: () => void }) {
       className="pointer-events-none absolute inset-x-0 z-10"
       style={{ top: safeTop(TOP_BAR_OFFSET), height: TOP_BAR_HEIGHT }}
     >
-      {backAvailable ? <BackButton onClick={onBack} label={t('common.back')} className="absolute top-0" style={{ left: SIDE_MARGIN }} /> : null}
-      {close ? <CloseButton onClick={close} className="absolute top-0" style={{ right: SIDE_MARGIN }} /> : null}
+      {backAvailable ? <BackButton onClick={onBack} label={t('common.back')} className="absolute top-0" style={{ insetInlineStart: SIDE_MARGIN }} /> : null}
+      {close ? <CloseButton onClick={close} className="absolute top-0" style={{ insetInlineEnd: SIDE_MARGIN }} /> : null}
     </div>
   );
 }

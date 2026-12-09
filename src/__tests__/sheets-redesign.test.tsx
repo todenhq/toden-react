@@ -28,7 +28,7 @@ describe('the titled sheet header', () => {
     expect(header).toContain('font-heading text-2xl font-semibold');
     expect(header).toMatch(/<DrawerDescription className="mt-1 text-base">/);
     // 24px in from the edge, as the sheets' bodies.
-    expect(header).toContain('pb-4 pl-6 pr-3');
+    expect(header).toContain('pb-4 ps-6 pe-3');
   });
 
   it('keeps the old header for the selects and the country picker', () => {
@@ -57,7 +57,7 @@ describe('the sheets', () => {
   it('opens left-aligned, not centred', () => {
     expect(read('components/LeaveConfirm.tsx')).not.toContain("'text-center'");
     expect(fn(read('steps/address/AddressBookParts.tsx'), 'SheetHeading')).not.toContain('text-center');
-    expect(read('steps/WrongCountrySheet.tsx')).toContain("className='flex flex-col items-start text-left'");
+    expect(read('steps/WrongCountrySheet.tsx')).toContain("className='flex flex-col items-start text-start'");
   });
 
   it('puts the soft card under the date picker and the wrong-country comparison', () => {

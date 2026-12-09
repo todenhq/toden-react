@@ -1,5 +1,6 @@
 import type { TextGroup } from '../types';
 import { WELCOME_PROCESS_TEXTS } from './welcome-process';
+import { WELCOME_LANGUAGE_TEXTS } from './welcome-language';
 
 /** The opening (consent) screen: title, description, what happens next, legal line. */
 export const WELCOME_TEXTS: TextGroup = {
@@ -91,6 +92,7 @@ export const WELCOME_TEXTS: TextGroup = {
       multiline: true,
     },
     ...WELCOME_PROCESS_TEXTS,
+    ...WELCOME_LANGUAGE_TEXTS,
     {
       key: 'welcome.legal',
       label: 'Legal notice',

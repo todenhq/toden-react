@@ -7,11 +7,14 @@ import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { StepHeader } from '../components/StepHeader';
 import { CountryFlag } from '../components/CountryFlag';
-import { CountryRegionPicker } from '../components/CountryRegionPicker';
+import { CountryRegionPicker, SuggestedTag } from '../components/CountryRegionPicker';
+import { pinSuggestedRows } from '../lib/id-country-suggestions';
+import { useIdCountrySuggestions } from './useIdCountrySuggestions';
 import { businessCountryName, isBusinessFlow } from '../lib/business';
 import { applicantCountryOptions } from '../lib/business-application';
 import type { AnyCountry } from '../types/config';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import { recordCountryChoice } from '../lib/step-log';
 
 // Above this many offered countries, the flat button list becomes unusable, so
@@ -32,16 +35,20 @@ export function CountrySelectStep() {
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   const t = useText();
+  const { code: language } = useFlowLanguage();
 
   // Multi-region flows (and a mapped applicant workflow's overlay) carry
   // `countries`; a plain KYB applicant leg does not, so it falls back to the
   // org's GRANTED countries — the applicant may hold an ID issued anywhere
   // the org can verify. One helper, shared with the continue/back branches.
   const options = applicantCountryOptions(config);
-  // The country the app passed marks it and lists it first, ahead of the
-  // location guess; the person can still pick another (lib/app-country.ts).
-  const named = config.appCountry ?? null;
-  const selected = state.selectedCountry ?? named ?? null;
+  // Only an actual pick is marked. The country the app passed used to be
+  // (lib/app-country.ts), and people took a marked row as answered (user
+  // decision 2026-12-08). It is suggested instead, with the person's phone
+  // country, IP country and browser region (useIdCountrySuggestions.ts), on top.
+  const selected = state.selectedCountry ?? null;
+  const suggested = useIdCountrySuggestions(options);
+  const { pinned, rest } = pinSuggestedRows(options, suggested);
 
   const pick = (country: AnyCountry) => {
     // The country a document from elsewhere named, picked after the capture
@@ -74,27 +81,27 @@ export function CountrySelectStep() {
         <CountryRegionPicker
           countries={options}
           selected={selected}
-          geoCountry={config.serverConfig?.geoCountry}
-          appCountry={named}
+          suggested={suggested}
           onPick={pick}
         />
       ) : (
         <div className="flex flex-col gap-2">
-          {options.map((country) => (
+          {[...pinned, ...rest].map((country) => (
             <button
               key={country}
               type="button"
               onClick={() => pick(country)}
               className={cn(
-                'flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-colors',
+                'flex w-full items-center gap-4 rounded-xl border p-4 text-start transition-colors',
                 selected === country
                   ? 'border-primary bg-primary/5 ring-1 ring-primary/40'
                   : 'border-border hover:border-primary/40 hover:bg-muted/40',
               )}
             >
-              <CountryFlag code={country} className="h-10 w-10" title={businessCountryName(country)} />
-              <span className="flex-1 text-base font-medium">{businessCountryName(country)}</span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              <CountryFlag code={country} className="h-10 w-10" title={businessCountryName(country, language)} />
+              <span className="flex-1 text-base font-medium">{businessCountryName(country, language)}</span>
+              {pinned.includes(country) && <SuggestedTag label={t('selectDocument.country.suggested')} />}
+              <ChevronRight className="h-4 w-4 text-muted-foreground rtl:-scale-x-100" />
             </button>
           ))}
         </div>

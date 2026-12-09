@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PhotoOverlay, type PhotoOverlayProps } from './viewfinder/PhotoOverlay';
 import { TopBar } from './viewfinder/ImmersiveControls';
+import { defaultText } from '../i18n/translate';
 import {
   PHOTO_COPY,
   PHOTO_JPEG_QUALITY,
@@ -33,7 +34,7 @@ function overlay(over: Partial<PhotoOverlayProps> = {}) {
     <PhotoOverlay
       layout="immersive"
       title="Proof of address"
-      hint={PHOTO_COPY.fitDocument}
+      hint={defaultText(PHOTO_COPY.fitDocument)}
       onCapture={noop}
       onBack={noop}
       onClose={noop}
@@ -275,7 +276,8 @@ describe('the scan is unchanged', () => {
     }
     const bar = read('components/viewfinder/ImmersiveBottomBar.tsx');
     expect(bar).toContain('icon: ShutterIcon = ScanLine');
-    expect(bar).toContain("label = 'Capture document'");
+    expect(bar).toContain("label ?? t('uploadDocument.cameraBar.capture')");
+    expect(defaultText('uploadDocument.cameraBar.capture')).toBe('Capture document');
   });
 });
 
@@ -316,7 +318,8 @@ describe('the wiring', () => {
     expect(read('steps/SupportingDocumentCard.tsx')).toContain('const choose = () => (camera ? onTakePhoto() : inputRef.current?.click());');
     expect(read('steps/SupportingDocumentsStep.tsx')).toContain('onTakePhoto={() => camera.show(slot.key)}');
     const entrance = read('components/AddressPhotoUpload.tsx');
-    expect(entrance.match(/onClick=\{onTakePhoto\}/g)).toHaveLength(2);
+    // The empty dropzone, and Replace under the photo's card and on the restored stand-in.
+    expect(entrance.match(/onClick=\{onTakePhoto\}/g)).toHaveLength(3);
   });
 
   it('keeps Upload a file as it was', () => {

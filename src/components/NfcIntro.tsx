@@ -34,7 +34,7 @@ export function NfcIntro({
   onContinue: () => void;
 }) {
   const t = useText();
-  const copy = nfcIntroCopy({ passport, needsCode, platform: 'other' });
+  const copy = nfcIntroCopy({ passport, needsCode, platform: 'other' }, t);
   return (
     <div className="space-y-6">
       <div className="animate-fade-in">
@@ -66,7 +66,7 @@ export function NfcIntro({
               <span className="min-w-0">
                 <span className="block text-base font-semibold text-foreground">
                   {row.title}
-                  {row.done && <span className="sr-only"> (done)</span>}
+                  {row.done && <span className="sr-only"> {t('common.doneMarker')}</span>}
                 </span>
                 <span className="mt-0.5 block text-sm text-muted-foreground">{row.caption}</span>
               </span>

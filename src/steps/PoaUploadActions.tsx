@@ -18,7 +18,7 @@ function useTouchDevice(): boolean {
 // brand's colour, the file on the soft surface of the chip intro's cards,
 // each with its glyph in a round tile and a title over a hint.
 const TILE =
-  'flex min-h-[132px] flex-1 flex-col items-start justify-between gap-4 rounded-2xl p-4 text-left transition-[background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+  'flex min-h-[132px] flex-1 flex-col items-start justify-between gap-4 rounded-2xl p-4 text-start transition-[background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
 /**
  * How the document comes in, as the workflow's `proofOfAddress.capture` says:
@@ -101,7 +101,7 @@ export function PoaUploadActions({
               {dragging ? t('proofOfAddress.drop') : t('proofOfAddress.action.file')}
             </span>
             <span className="mt-0.5 block text-sm text-muted-foreground">
-              {touch ? t('proofOfAddress.action.fileHint') : `${t('proofOfAddress.action.fileHint')}, ${t('proofOfAddress.action.dropHint')}`}
+              {t(touch ? 'proofOfAddress.action.fileHint' : 'proofOfAddress.action.fileOrDropHint')}
             </span>
           </span>
         </button>

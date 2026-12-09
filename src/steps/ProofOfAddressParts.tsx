@@ -3,6 +3,7 @@
 import React from 'react';
 import { CountryFlag } from '../components/CountryFlag';
 import { regionCountryName } from '../lib/regions';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import { type TextFn } from '../i18n';
 import type { PoaDocumentType } from '../types/config';
 
@@ -29,8 +30,9 @@ export function poaKindLabel(type: PoaDocumentType, otherLabel: string | null, t
 }
 
 export function PoaFlag({ country, className }: { country: string | null; className: string }) {
+  const { code: language } = useFlowLanguage();
   if (!country) return null;
-  return <CountryFlag code={country} className={className} title={regionCountryName(country)} />;
+  return <CountryFlag code={country} className={className} title={regionCountryName(country, language)} />;
 }
 
 /** The chip intro's soft card (2026-12-02): the soft surface, no border. */

@@ -277,7 +277,7 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
               // A used-up code cannot be verified: the button sends a new one.
               disabled={!canSubmit}
             >
-              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
               {t(CONTACT_PRIMARY_LABEL[primary])}
             </Button>
           )}

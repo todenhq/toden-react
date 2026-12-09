@@ -27,7 +27,7 @@ export function CurrentLocationRow({
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex w-full items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-3 text-start transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span
         className={cn(
@@ -49,7 +49,7 @@ export function CurrentLocationRow({
           {hint ?? (locating ? t('address.currentLocation.finding') : t('address.currentLocation.hint'))}
         </span>
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
     </button>
   );
 }
@@ -68,10 +68,10 @@ export function LocateFab({ locating, onClick }: { locating: boolean; onClick: (
   return (
     <button
       type="button"
-      aria-label="Move the pin to my current location"
+      aria-label={t('address.locate.label')}
       onClick={onClick}
       disabled={locating}
-      className="absolute bottom-4 left-1/2 z-10 flex h-10 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-background pl-3 pr-3.5 shadow-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="absolute bottom-4 left-1/2 z-10 flex h-10 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-background ps-3 pe-3.5 shadow-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {locating ? (
         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />

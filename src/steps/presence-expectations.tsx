@@ -37,7 +37,7 @@ const steps = (t: TextFn): SheetReason[] => [
 export function PresenceExpectations() {
   const t = useText();
   return (
-    <div className="text-left">
+    <div className="text-start">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-primary">
         <span aria-hidden className="relative flex h-2 w-2">
           <span className="absolute h-2 w-2 rounded-full bg-primary/60 animate-ping motion-reduce:animate-none" />

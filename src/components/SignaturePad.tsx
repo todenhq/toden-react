@@ -189,7 +189,7 @@ export function SignaturePad({
           type="button"
           onClick={() => setExpanded((on) => !on)}
           aria-pressed={expanded}
-          className="absolute right-2 top-2 flex h-7 items-center gap-1 rounded-full border border-neutral-300 bg-white/95 px-2.5 text-[11px] font-semibold text-neutral-800 shadow-sm transition-colors before:absolute before:-inset-2 before:content-[''] hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800"
+          className="absolute end-2 top-2 flex h-7 items-center gap-1 rounded-full border border-neutral-300 bg-white/95 px-2.5 text-[11px] font-semibold text-neutral-800 shadow-sm transition-colors before:absolute before:-inset-2 before:content-[''] hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800"
         >
           {expanded ? (
             <Minimize2 className="h-3 w-3" aria-hidden="true" />
@@ -214,7 +214,7 @@ export function SignaturePad({
             type="button"
             onClick={clear}
             disabled={disabled}
-            className="absolute left-2 top-2 flex h-7 items-center gap-1 rounded-full border border-neutral-300 bg-white/95 px-2.5 text-[11px] font-semibold text-neutral-800 shadow-sm transition-colors before:absolute before:-inset-2 before:content-[''] hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800 disabled:opacity-50"
+            className="absolute start-2 top-2 flex h-7 items-center gap-1 rounded-full border border-neutral-300 bg-white/95 px-2.5 text-[11px] font-semibold text-neutral-800 shadow-sm transition-colors before:absolute before:-inset-2 before:content-[''] hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800 disabled:opacity-50"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             {clearLabel}

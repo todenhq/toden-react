@@ -66,7 +66,7 @@ export function BusinessRegionField({
         onChange={onRegion}
         searchable
         placeholder={t('business.search.regionPlaceholder')}
-        aria-label="State or region of registration"
+        aria-label={t('business.search.regionLabel')}
       />
     </div>
   );

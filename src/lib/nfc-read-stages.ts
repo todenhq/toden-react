@@ -3,6 +3,9 @@
 // these drive the builder preview, so what an org sees is the read its
 // applicants watch on their phones. Labels match the mobile SDKs word for word.
 
+import { defaultText } from '../i18n/translate';
+import type { TextFn } from '../i18n/types';
+
 export type NfcReadStage =
   | 'waiting'
   | 'authenticating'
@@ -25,24 +28,20 @@ export const NFC_READ_STEPS = [
   'readingDetails',
 ] as const;
 
+/** The text key for each stage, under the ring. Once read, the tick's words. */
+const STAGE_KEYS: Record<NfcReadStage, string> = {
+  waiting: 'nfc.stage.waiting',
+  authenticating: 'nfc.stage.authenticating',
+  readingData: 'nfc.stage.readingData',
+  readingSecurity: 'nfc.stage.readingSecurity',
+  readingPhoto: 'nfc.stage.readingPhoto',
+  readingDetails: 'nfc.stage.readingDetails',
+  done: 'nfc.stage.done',
+};
+
 /** The step in plain words, under the ring. Once read, the tick's words. */
-export function nfcStageLabel(stage: NfcReadStage): string {
-  switch (stage) {
-    case 'waiting':
-      return 'Waiting for the chip';
-    case 'authenticating':
-      return 'Unlocking the chip';
-    case 'readingData':
-      return 'Reading document details';
-    case 'readingSecurity':
-      return 'Reading security data';
-    case 'readingPhoto':
-      return 'Reading photo';
-    case 'readingDetails':
-      return 'Reading extra details';
-    case 'done':
-      return 'Chip read';
-  }
+export function nfcStageLabel(stage: NfcReadStage, t: TextFn = defaultText): string {
+  return t(STAGE_KEYS[stage]);
 }
 
 /**

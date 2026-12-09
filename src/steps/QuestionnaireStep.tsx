@@ -18,6 +18,7 @@ import { nextBusinessStep, prevBusinessStep } from '../lib/business-application'
 import { QuestionField } from './QuestionnaireFields';
 import type { QuestionnaireAnswerValue } from '../types/config';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 
 /**
  * Extra-info questionnaire (compliance declarations — income, source of funds,
@@ -30,6 +31,7 @@ export function QuestionnaireStep() {
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   const t = useText();
+  const { code: language } = useFlowLanguage();
   const [errors, setErrors] = useState<Record<string, string>>({});
   // A scoped business workflow asks about the company.
   const scopedBusiness = isScopedBusiness(config);
@@ -105,9 +107,9 @@ export function QuestionnaireStep() {
             field.type === 'money' ? 'questionnaire.error.invalidAmount' : 'questionnaire.error.invalidNumber',
           );
         } else if (field.min !== undefined && num < field.min) {
-          nextErrors[field.key] = t('questionnaire.error.min', { min: field.min.toLocaleString() });
+          nextErrors[field.key] = t('questionnaire.error.min', { min: field.min.toLocaleString(language) });
         } else if (field.max !== undefined && num > field.max) {
-          nextErrors[field.key] = t('questionnaire.error.max', { max: field.max.toLocaleString() });
+          nextErrors[field.key] = t('questionnaire.error.max', { max: field.max.toLocaleString(language) });
         }
       }
     }

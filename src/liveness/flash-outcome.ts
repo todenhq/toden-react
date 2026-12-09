@@ -33,5 +33,5 @@ export function flashOutcome(
   return mode === 'both' ? 'accept_gestures' : 'fallback_gestures';
 }
 
-/** Shown while the unmeasurable flash is retried. */
-export const FLASH_RETRY_GUIDANCE = 'Move away from bright light and hold still';
+/** The catalogue key for what is shown while the unmeasurable flash is retried. */
+export const FLASH_RETRY_GUIDANCE_KEY = 'presence.flash.retry';

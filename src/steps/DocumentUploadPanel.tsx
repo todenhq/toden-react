@@ -58,10 +58,7 @@ export function DocumentUploadPanel({
 		: desktop ? t("uploadDocument.upload.dragHere")
 		: t("uploadDocument.upload.addFromGallery");
 	const action = t(desktop ? "uploadDocument.upload.browseComputer" : "uploadDocument.upload.tapToChoose");
-	const label =
-		desktop ?
-			"Choose a photo from your computer"
-		:	"Choose a photo from your gallery or files";
+	const label = t(desktop ? "uploadDocument.upload.chooseComputer" : "uploadDocument.upload.chooseGallery");
 
 	return (
 		<div className='space-y-4'>
@@ -145,7 +142,7 @@ export function DocumentUploadPanel({
 							(busy || dragging) && "invisible",
 						)}>
 						{action}
-						<ArrowRight className='h-4 w-4 transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-0.5' />
+						<ArrowRight className='h-4 w-4 transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:motion-safe:group-hover:-translate-x-0.5' />
 					</span>
 				</button>
 			</div>

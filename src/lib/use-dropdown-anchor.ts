@@ -86,7 +86,7 @@ export function useDropdownAnchor(
   const themeVars = useContext(ThemeVarsContext);
   const portalFrame = usePortalHost();
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 288, maxHeight: 240 });
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 288, maxHeight: 240, rtl: false });
 
   const measure = useCallback(() => {
     const trigger = triggerRef.current;
@@ -129,7 +129,12 @@ export function useDropdownAnchor(
 
     // Viewport coordinates: the menu lives on the body now, so there is no
     // host offset to subtract and no transformed ancestor to correct for.
-    const left = clamp(rect.left, margin, Math.max(margin, window.innerWidth - menuWidth - margin));
+    // Right to left, the menu lines up with the trigger's right edge, and it
+    // takes the trigger's direction because the body does not carry the
+    // flow's `dir`.
+    const rtl = typeof getComputedStyle === 'function' && getComputedStyle(trigger).direction === 'rtl';
+    const edge = rtl ? rect.right - menuWidth : rect.left;
+    const left = clamp(edge, margin, Math.max(margin, window.innerWidth - menuWidth - margin));
 
     // Opening upwards needs the menu's real height to know where its TOP goes,
     // capped at what will fit.
@@ -137,9 +142,9 @@ export function useDropdownAnchor(
     const top = placeAbove ? rect.top - gap - menuHeight : rect.bottom + gap;
 
     setPos((prev) =>
-      prev.top === top && prev.left === left && prev.width === menuWidth && prev.maxHeight === maxHeight
+      prev.top === top && prev.left === left && prev.width === menuWidth && prev.maxHeight === maxHeight && prev.rtl === rtl
         ? prev
-        : { top, left, width: menuWidth, maxHeight },
+        : { top, left, width: menuWidth, maxHeight, rtl },
     );
   }, [host, triggerRef, gap, margin, minHeight, width, menuRef]);
 
@@ -192,6 +197,7 @@ export function useDropdownAnchor(
       top: pos.top,
       left: pos.left,
       width: pos.width,
+      direction: pos.rtl ? 'rtl' : 'ltr',
       // Radix sets pointer-events:none on the body while a dialog is open, so a
       // menu portaled here inherits it and becomes unclickable. Re-enabling it
       // on the menu itself is what makes the body a usable portal target - and

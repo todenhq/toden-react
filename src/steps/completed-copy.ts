@@ -44,6 +44,8 @@ export interface DecidedContext {
   reason: string | null;
   /** The org's own words for a biometric flow's verdict screens (lib/biometric-copy.ts). */
   words: ResolvedBiometricCopy;
+  /** The stock wording in the flow's language (useStockText), for describeOutcome. */
+  stock?: TextFn;
 }
 
 /**
@@ -90,7 +92,7 @@ export function decidedCopy(
       // default, the org's own copy, and a declined description that wins over
       // the server's reason, exactly as describeOutcome decides it there.
       if (ctx.scope === 'biometric-authentication') {
-        const r = describeOutcome({ kind: 'settled', status: outcome, reason: ctx.reason, reasonCode: null }, ctx.words, t);
+        const r = describeOutcome({ kind: 'settled', status: outcome, reason: ctx.reason, reasonCode: null }, ctx.words, t, ctx.stock);
         return { tone: TONE_OF[r.tone], title: r.title, description: r.description };
       }
       const kind: Kind = ctx.scope ?? (ctx.isBusiness ? 'business' : 'individual');

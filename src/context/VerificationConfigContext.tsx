@@ -20,6 +20,7 @@ import { useDeviceIntelSetup } from '../lib/use-device-intel-setup';
 import { prepareVoiceClips } from '../liveness/speech';
 import { withoutUnchosenIdTypes } from '../lib/chosen-only-ids';
 import { isRetiredIdType } from '../lib/retired-id-types';
+import { servedCameraColourCheck } from '../lib/camera-colour-switch';
 
 // ---------------------------------------------------------------------------
 // Config value — the subset of VerificationConfig that steps need at runtime
@@ -61,8 +62,21 @@ export interface ServerSdkConfig {
   addressSearchMode?: 'autocomplete' | 'basic';
   /** The Toden address book on this organisation (save + reuse switches). */
   addressBook?: { save: boolean; reuse: boolean };
+  /**
+   * The platform's off switch for the camera colour check: `false` when any
+   * served source switched it off for this organisation (/config, the
+   * workflow's config, the session's snapshot), absent when on. Read by the
+   * camera hooks only, through lib/camera-colour-switch.ts. Never an
+   * integrator option.
+   */
+  cameraColourCheck?: boolean;
   /** Loader error message, if `status === 'error'`. */
   error?: string;
+  /**
+   * The catalogue key for `error` when the SDK wrote it rather than the
+   * server, so the blocking screen shows it in the flow's language.
+   */
+  errorKey?: string;
   /** HTTP status of the failed config request, if `status === 'error'`. */
   statusCode?: number;
   /**
@@ -218,6 +232,8 @@ export interface VerificationConfigValue {
   texts?: WorkflowTexts;
   /** The language texts are shown in. Default `en`. */
   language?: string;
+  /** Lets the person change the language from the header. */
+  languageSelector?: boolean;
   /** Email OTP possession check (right after consent). */
   emailVerification?: EmailVerificationConfig;
   /** Phone OTP possession check (right after consent / email verification). */
@@ -319,11 +335,18 @@ const VerificationConfigContext = createContext<VerificationConfigValue | null>(
 // the modal should block on a clear error rather than silently degrade. Other
 // failures (network blips, 5xx) are non-fatal — the flow falls back to the prop
 // ID-type list and any real problem resurfaces at the verify step.
-function describeConfigError(err: unknown): { message: string; statusCode?: number; fatal: boolean; code: VerificationErrorCode } {
+function describeConfigError(err: unknown): {
+  message: string;
+  messageKey?: string;
+  statusCode?: number;
+  fatal: boolean;
+  code: VerificationErrorCode;
+} {
   if (err instanceof VerificationApiError) {
     if (err.statusCode === 401) {
       return {
         message: 'Invalid API key. Please check the API key configured in the SDK.',
+        messageKey: 'general.configError.invalidApiKey',
         statusCode: 401,
         fatal: true,
         code: 'invalid_api_key',
@@ -332,6 +355,7 @@ function describeConfigError(err: unknown): { message: string; statusCode?: numb
     if (err.statusCode === 403) {
       return {
         message: err.message || 'This API key is not permitted to use the verification SDK.',
+        messageKey: err.message ? undefined : 'general.configError.forbidden',
         statusCode: 403,
         fatal: true,
         code: 'feature_disabled',
@@ -373,9 +397,15 @@ type VerificationConfigProviderProps = Omit<VerificationConfigValue, 'serverConf
    * NOT fetch `/config` (not in the session-token scope).
    */
   serverConfigOverride?: ServerSdkConfig;
+  /**
+   * The camera colour check switch as /session/start served it on the
+   * session's config snapshot (lib/camera-colour-switch.ts). Folded into
+   * `serverConfig.cameraColourCheck`; internal, never a consumer prop.
+   */
+  sessionCameraColourCheck?: boolean;
 };
 
-export function VerificationConfigProvider({ children, apiOverride, serverConfigOverride, ...config }: VerificationConfigProviderProps) {
+export function VerificationConfigProvider({ children, apiOverride, serverConfigOverride, sessionCameraColourCheck, ...config }: VerificationConfigProviderProps) {
   const [serverConfig, setServerConfig] = useState<ServerSdkConfig>(
     serverConfigOverride ?? { status: 'loading', idTypes: [] },
   );
@@ -473,12 +503,13 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
           addressSearch: res.addressSearch,
           addressSearchMode: res.addressSearchMode,
           addressBook: res.addressBook,
+          cameraColourCheck: servedCameraColourCheck(res.cameraColourCheck),
         });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const { message, statusCode, fatal, code } = describeConfigError(err);
-        setServerConfig({ status: 'error', idTypes: [], error: message, statusCode, fatal });
+        const { message, messageKey, statusCode, fatal, code } = describeConfigError(err);
+        setServerConfig({ status: 'error', idTypes: [], error: message, errorKey: messageKey, statusCode, fatal });
         // Surface fatal auth failures (e.g. a wrong API key) to the consumer's
         // onError handler, once, so it isn't only visible inside the modal.
         if (fatal && reportedErrorRef.current !== api) {
@@ -518,10 +549,15 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
   // Retired types (BVN Premium) go for every mount (lib/retired-id-types).
   const servedConfig = useMemo<ServerSdkConfig>(() => {
     const offered = serverConfig.idTypes.filter((row) => !isRetiredIdType(row.country, row.idType));
-    return { ...serverConfig, idTypes: workflowMount ? withoutUnchosenIdTypes(offered, effective) : offered };
+    return {
+      ...serverConfig,
+      idTypes: workflowMount ? withoutUnchosenIdTypes(offered, effective) : offered,
+      // Off when the server config or the session's snapshot says so.
+      cameraColourCheck: servedCameraColourCheck(serverConfig.cameraColourCheck, sessionCameraColourCheck),
+    };
   },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [workflowMount, serverConfig, effective.country, effective.idTypes, effective.countries],
+    [workflowMount, serverConfig, sessionCameraColourCheck, effective.country, effective.idTypes, effective.countries],
   );
 
   const value = useMemo<VerificationConfigValue>(
@@ -585,6 +621,7 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
       config.consent,
       config.texts,
       config.language,
+      config.languageSelector,
       config.success,
       config.emailVerification,
       config.phoneVerification,

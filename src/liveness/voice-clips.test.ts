@@ -8,7 +8,7 @@ import {
   fakeServer,
   playedClips,
 } from '../__tests__/voice-test-doubles';
-import { normalisePhrase, phraseKeysByText, primaryLanguage } from './voice-clips';
+import { normalisePhrase, phraseKeysByText, primaryLanguage, type VoiceManifest } from './voice-clips';
 
 type VoiceClips = typeof import('./voice-clips');
 
@@ -252,5 +252,84 @@ describe('loading and playing clips', () => {
     clips.stopVoiceClip();
 
     expect(playedClips()[0].stop).toHaveBeenCalled();
+  });
+});
+
+// The flow's language first, the voice-guidance language behind it (kyc-core
+// docs/VOICE_GUIDANCE.md, "Other languages", 2026-12-07).
+describe('clips in the flow language', () => {
+  const MULTI: VoiceManifest = {
+    version: 'v2',
+    voices: {
+      elise: { languages: ['en'], gender: 'female', country: 'US' },
+      lucie: { languages: ['fr'], gender: 'female', country: 'FR' },
+      vitoria: { languages: ['pt-BR'], gender: 'female', country: 'BR' },
+    },
+    fallbackCountry: 'US',
+    fallbackCountries: { fr: 'FR', 'pt-BR': 'BR' },
+    phrases: {
+      en: { 'presence.position.holdStill': 'Hold still' },
+      fr: { 'presence.position.holdStill': 'Ne bougez plus' },
+      'pt-BR': { 'presence.position.holdStill': 'Fique parado' },
+    },
+  };
+  const source = (language: string) => ({
+    assetsUrl: ASSETS_URL,
+    language,
+    fallbackLanguage: 'en-US',
+    local: { choice: 'female' as const, country: 'NG', seed: 's' },
+  });
+
+  beforeEach(() => {
+    audio.reset();
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads the flow language where a voice speaks it, under the manifest\'s key for it', async () => {
+    const server = fakeServer({ manifest: MULTI });
+    vi.stubGlobal('fetch', server.fetch);
+    const clips = await freshClips();
+    await clips.loadVoiceClips(source('pt-BR'));
+    expect(server.urls()).toContain(`${ASSETS_URL}/v2/vitoria/pt-BR/presence.position.holdStill.mp3`);
+    expect(clips.clipLanguage()).toBe('pt-BR');
+    expect(clips.playVoiceClip('Fique parado')).toBe(true);
+  });
+
+  it('falls back to the voice-guidance language where none speaks the flow language, and says so', async () => {
+    const server = fakeServer({ manifest: MULTI });
+    vi.stubGlobal('fetch', server.fetch);
+    const clips = await freshClips();
+    await clips.loadVoiceClips(source('de'));
+    expect(server.urls().filter((url) => url.endsWith('.mp3'))).toEqual([`${ASSETS_URL}/v2/elise/en/presence.position.holdStill.mp3`]);
+    expect(clips.clipLanguage()).toBe('en-US');
+  });
+
+  it('says the clips\' language is not known while the manifest is coming, and none without a load', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const server = fakeServer({ manifest: MULTI });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      await held;
+      return server.fetch(url);
+    }));
+    const clips = await freshClips();
+    expect(clips.clipLanguage()).toBeNull();
+    const loaded = clips.loadVoiceClips(source('fr'));
+    expect(clips.clipLanguage()).toBeUndefined();
+    answer();
+    await loaded;
+    expect(clips.clipLanguage()).toBe('fr');
+  });
+
+  it('loads again when the flow language changes, the same tag in another case aside', async () => {
+    const server = fakeServer({ manifest: MULTI });
+    vi.stubGlobal('fetch', server.fetch);
+    const clips = await freshClips();
+    await clips.loadVoiceClips(source('pt-BR'));
+    await clips.loadVoiceClips(source('PT-br'));
+    expect(server.urls().filter((url) => url.endsWith('manifest.json'))).toHaveLength(1);
+    await clips.loadVoiceClips(source('fr'));
+    expect(server.urls().filter((url) => url.endsWith('manifest.json'))).toHaveLength(2);
   });
 });

@@ -88,4 +88,11 @@ export const BUSINESS_DETAILS_TEXTS: TextEntry[] = [
     default: 'Enter the registered business name',
   },
   { key: 'business.optional', label: 'Optional field marker', default: '(optional)' },
+  { key: 'business.search.label', label: 'Search: box label', default: 'Company name' },
+  { key: 'business.product.business', label: 'Product: business verification', default: 'Business verification' },
+  { key: 'business.product.businessTax', label: 'Product: business and tax ID', default: 'Business + Tax ID' },
+  { key: 'business.product.businessAddress', label: 'Product: business address', default: 'Business Address' },
+  { key: 'business.product.businessFilings', label: 'Product: company filings', default: 'Company Filings' },
+  { key: 'business.product.businessTaxId', label: 'Product: tax ID', default: 'Tax ID' },
+  { key: 'business.product.businessTin', label: 'Product: TIN', default: 'TIN' },
 ];

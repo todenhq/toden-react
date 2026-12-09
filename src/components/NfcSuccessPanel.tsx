@@ -27,6 +27,7 @@ const BADGE = 36;
 
 export function NfcSuccessPanel({
   holder,
+  documentWord = 'document',
   source = 'chip',
   portraitUrl,
   securityRead = true,
@@ -35,6 +36,8 @@ export function NfcSuccessPanel({
 }: {
   /** What was read, shown back; null when nothing could be parsed. */
   holder: ChipHolder | null;
+  /** The chosen ID as it reads mid-sentence ("passport"): "from your passport's secure chip". */
+  documentWord?: string;
   source?: 'chip' | 'camera';
   portraitUrl?: string | null;
   /** False when the chip's security file could not be read. */
@@ -60,7 +63,7 @@ export function NfcSuccessPanel({
             {portraitUrl ? (
               <img
                 src={portraitUrl}
-                alt="Photo from the document's chip"
+                alt={t('nfc.success.photoAlt')}
                 className="rounded-full bg-secondary object-cover"
                 style={{ width: inner, height: inner }}
               />
@@ -76,7 +79,7 @@ export function NfcSuccessPanel({
             {/* Punched out of the portrait rather than floating over it. */}
             <span
               aria-hidden
-              className="absolute bottom-0.5 right-0.5 flex items-center justify-center rounded-full border-[3px] border-background bg-[var(--verification-success,#0DA211)]"
+              className="absolute bottom-0.5 end-0.5 flex items-center justify-center rounded-full border-[3px] border-background bg-[var(--verification-success,#0DA211)]"
               style={{ width: BADGE, height: BADGE }}
             >
               <Check className="h-[18px] w-[18px] text-white" />
@@ -85,10 +88,10 @@ export function NfcSuccessPanel({
         </div>
 
         <h2 className={`mt-6 text-center font-heading text-3xl font-semibold text-foreground ${s[1]!.className}`} style={s[1]!.style}>
-          Chip read
+          {t('nfc.success.title')}
         </h2>
         <p className={`mt-2 text-center text-base text-muted-foreground ${s[2]!.className}`} style={s[2]!.style}>
-          {holder ? 'These details come from your document’s secure chip.' : 'The secure chip in your document was read.'}
+          {holder ? t('nfc.success.fromChip', { document: documentWord }) : t('nfc.success.read', { document: documentWord })}
         </p>
 
         {/* Said plainly rather than hidden: without the signed security file
@@ -102,8 +105,7 @@ export function NfcSuccessPanel({
           >
             <TriangleAlert aria-hidden className="h-[18px] w-[18px] shrink-0 text-[var(--verification-warning,#FFC107)]" />
             <span className="flex-1 text-sm text-foreground">
-              The document’s security file could not be read, so the chip data cannot be fully verified. You can scan
-              again or continue.
+              {t('nfc.success.securityUnread')}
             </span>
           </div>
         ) : null}
@@ -123,7 +125,7 @@ export function NfcSuccessPanel({
         </Button>
         {!securityRead && onRescan ? (
           <Button variant="ghost" onClick={onRescan} className="h-11 w-full rounded-xl text-sm font-medium">
-            Scan again
+            {t('nfc.success.scanAgain')}
           </Button>
         ) : null}
       </div>

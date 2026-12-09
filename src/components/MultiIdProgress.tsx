@@ -5,6 +5,7 @@
 // above the picker/evidence/liveness steps so a reader always knows which of
 // the run's IDs the screen is about and how many remain.
 
+import { documentName } from '../lib/document-names';
 import { Check } from './icons';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { cn } from '../lib/utils';
@@ -22,13 +23,15 @@ export function MultiIdProgress({
 }) {
   const config = useVerificationConfig();
   const t = useText();
-  const labelFor = (idType: string) =>
-    config.getIdTypeDefinition(idType)?.label ?? idType.toUpperCase();
+  const labelFor = (idType: string) => {
+    const label = config.getIdTypeDefinition(idType)?.label;
+    return label ? documentName(label, t) : idType.toUpperCase();
+  };
 
   return (
     <div
       className="mb-4 shrink-0 animate-fade-in"
-      aria-label={`ID ${Math.min(plan.index + 1, plan.count)} of ${plan.count}`}
+      aria-label={t('general.multiId.progress', { number: Math.min(plan.index + 1, plan.count), count: plan.count })}
     >
       <div className="flex items-center gap-2 overflow-x-auto rounded-xl border border-border bg-muted/40 px-3 py-2">
         {Array.from({ length: plan.count }, (_, i) => {

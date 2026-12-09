@@ -1110,6 +1110,12 @@ export interface VerificationConfig<C extends AnyCountry = AnyCountry> {
   language?: string;
 
   /**
+   * Lets the person change the language from the flow's header. A workflow may
+   * set it; this prop wins over the workflow's. Default off.
+   */
+  languageSelector?: boolean;
+
+  /**
    * Extra-info questionnaire shown after capture, right before submission —
    * compliance declarations like income, source of funds, expected volume.
    * Usually configured in the dashboard workflow builder (rides `workflowId`);

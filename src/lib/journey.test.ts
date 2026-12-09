@@ -150,6 +150,7 @@ describe('the closed details', () => {
   it('names a photo sent back and a network failure', () => {
     expect(captureRejectedDetail('not_complete')).toBe('cut_off');
     expect(captureRejectedDetail('no_barcode')).toBe('other');
+    expect(captureRejectedDetail('blurry')).toBe('blur');
     expect(networkDetail(Object.assign(new Error('x'), { name: 'AbortError' }), true)).toBe('timeout');
     expect(networkDetail(new TypeError('Failed to fetch'), false)).toBe('offline');
     expect(networkDetail(new TypeError('Failed to fetch'), true)).toBe('other');

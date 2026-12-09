@@ -26,7 +26,9 @@ import { useLiveness } from '../hooks/useLiveness';
 import { LeaveQuestionOpenContext } from '../components/leave-question';
 import type { PlanRequest } from '../liveness/direction-plan';
 import { useLightLevel, type TrackedFace } from '../hooks/useLightLevel';
-import { prepareVoiceClips, primeSpeech } from '../liveness/speech';
+import { useCameraColour } from '../hooks/useCameraColour';
+import { cameraColourCheckOn } from '../lib/camera-colour-switch';
+import { prepareVoiceClips, primeSpeech, setSpeechFlowLanguage, spokenLanguageOf } from '../liveness/speech';
 import { recordLivenessSignals, recordRecorderFailure } from '../lib/integrity-signals';
 import { markRecordingStart } from '../liveness/flash-timeline';
 import { withRetry } from '../lib/retry';
@@ -40,7 +42,7 @@ import {
   selfieCaptureSize,
 } from '../lib/capture-settings';
 import { challengeInstruction, isDirectionChallenge } from '../liveness/types';
-import { useText, type TextFn } from '../i18n';
+import { useFlowLanguage, useText, type TextFn } from '../i18n';
 import { usePortalHost } from '../lib/sdk-frame-context';
 import { LivenessHandover, useSelfieAutoAdvance } from './liveness-handover';
 import { SubmittingScreen } from './SubmittedScreens';
@@ -160,6 +162,9 @@ export function LivenessStep() {
   const { level: lightLevel } = useLightLevel(camera.videoRef, livenessActive, trackedFaceRef);
   const isDim = lightLevel === 'dark';
   const isBright = lightLevel === 'bright';
+  // An infrared or black and white feed is refused before the liveness starts.
+  const { gate: cameraColour } = useCameraColour(camera.videoRef, livenessActive, camera.stream, trackedFaceRef);
+  const noColour = cameraColour === 'no_colour';
 
   // How Presence Intelligence verifies: gesture challenges (default), the
   // screen-reflection flash sequence, or both. Workflow-configured.
@@ -167,10 +172,14 @@ export function LivenessStep() {
 
   // The workflow's Toden voice: its clips start loading as the step opens, in
   // the background. The device voice speaks any prompt whose clip is not in yet.
+  // It speaks the screen's language where it can (liveness/speech.ts), so the
+  // flow's language is set first: the clips are then asked for once, in it.
   const voiceAssetsUrl = config.api?.voiceAssetsUrl;
+  const { code: flowLanguage, pack: flowPack } = useFlowLanguage();
   useEffect(() => {
+    setSpeechFlowLanguage(spokenLanguageOf(flowLanguage, flowPack));
     prepareVoiceClips(voiceAssetsUrl);
-  }, [voiceAssetsUrl]);
+  }, [voiceAssetsUrl, flowLanguage, flowPack]);
 
   const livenessApi = config.api;
   const leaveQuestionOpen = useContext(LeaveQuestionOpenContext);
@@ -184,6 +193,7 @@ export function LivenessStep() {
     captureFrame: capture,
     compressImage: compress,
     lightLevel,
+    cameraColour,
     config: { mode: livenessMode, flashSequenceLength: config.flashSequenceLength, gestureSet: config.livenessGestureSet, directionCount: config.livenessDirectionCount },
     faceWindowRef,
     faceRef: trackedFaceRef,
@@ -441,7 +451,7 @@ export function LivenessStep() {
     } catch (err) {
       setRetryInfo(null);
       setIsUploading(false);
-      const verificationError = mapToVerificationError(err, 'upload');
+      const verificationError = mapToVerificationError(err, 'upload', t);
       setUploadError(verificationError.message);
       dispatch({ type: 'SET_SELFIE_UPLOAD', payload: { status: 'failed', message: verificationError.message } });
       safeReportError(config.onError, verificationError);
@@ -484,7 +494,9 @@ export function LivenessStep() {
 
   // What the selfie check asks for, if anything, and whether it is still answering.
   const checkAnswer = selfieCheck === 'idle' || selfieCheck === 'checking' ? null : selfieCheck;
-  const checkAdvice = selfieRetakeAdvice(checkAnswer, checkRetakes);
+  const checkAdvice = selfieRetakeAdvice(checkAnswer, checkRetakes, {
+    colourCheck: cameraColourCheckOn(config.serverConfig.cameraColourCheck),
+  });
   const checkPending = selfieCheck === 'checking';
   // Continue is held back while the check answers, and when it asks for a retake that cannot be skipped.
   const continueHeld = checkPending || Boolean(checkAdvice && !checkAdvice.canContinue);
@@ -698,7 +710,7 @@ export function LivenessStep() {
             head and shoulders. */}
         <div className="relative mx-auto w-44 sm:w-52 overflow-hidden rounded-2xl border-4 border-primary/20">
           {preview ? (
-            <img src={preview} alt="Selfie preview" className="aspect-[3/4] w-full object-cover" />
+            <img src={preview} alt={t('presence.review.selfieAlt')} className="aspect-[3/4] w-full object-cover" />
           ) : (
             // Restored session: the bytes are gone by design (only the mediaId
             // travels), so show a completed state rather than a broken image.
@@ -878,7 +890,11 @@ export function LivenessStep() {
   // 'multiple_faces' is a sentinel — render the friendly guidance, not the code.
   const warningText = hasMultipleFaces ? t('presence.position.multipleFaces') : challengeWarning;
 
-  const instructionText = isFaceMeshLoading
+  // Before the challenges only: once they run the feed is no longer judged.
+  const showsNoColour = noColour && (phase === 'loading' || phase === 'positioning');
+  const instructionText = showsNoColour
+    ? t('general.camera.noColour')
+    : isFaceMeshLoading
     ? t('presence.camera.preparingDetection')
     : hasPositionWarning
       ? warningText
@@ -968,13 +984,18 @@ export function LivenessStep() {
         tone={
           settingUp
             ? 'prompt'
-            : hasWrongGesture || hasPositionWarning
+            : hasWrongGesture || hasPositionWarning || showsNoColour
               ? 'warning'
               : phase === 'challenge_passed' || phase === 'complete'
                 ? 'done'
                 : 'prompt'
         }
-        warning={!settingUp && Boolean(hasWrongGesture || hasPositionWarning)}
+        warning={!settingUp && Boolean(hasWrongGesture || hasPositionWarning || showsNoColour)}
+        cameraSwitch={
+          showsNoColour && camera.canSwitch
+            ? { label: t('general.camera.switch'), onSwitch: camera.switchCamera }
+            : null
+        }
         gesture={narratedGesture}
         respondedAtRef={liveness.respondedAtRef}
         wrongWayCount={liveness.wrongWayCount}

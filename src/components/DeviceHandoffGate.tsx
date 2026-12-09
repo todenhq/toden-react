@@ -14,7 +14,7 @@ import {
   Sun,
   X,
 } from './icons';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, focusDialogItself } from './ui/dialog';
 import { Button } from './ui/button';
 import { PoweredBy } from './PoweredBy';
 import { BrandLogoChip } from './BrandLogoChip';
@@ -29,13 +29,17 @@ import { useDeviceHandoff } from '../hooks/useDeviceHandoff';
 import { HANDOFF_TOKEN_PREFIX } from '../hosted/token';
 import { hasNoWebcam } from '../lib/device';
 import { buildThemeVars, resolveOverlayColor } from '../lib/theme';
+import { ThemeVarsContext } from '../lib/theme-context';
 import { applyConfiguredTheme } from '../lib/apply-theme';
 import { useIsDark } from '../lib/use-is-dark';
 import { useBrandFonts } from '../lib/use-brand-fonts';
 import { cn } from '../lib/utils';
 import { useText } from '../i18n';
+import { useLanguageChoice } from '../i18n/useFlowLanguage';
+import { LanguageMenu } from './LanguageMenu';
 import { handoffLeaveErrorMessage } from '../lib/handoff-leave-error';
 import type { HandoffSessionSnapshot } from '../services/api';
+import { HeaderControls } from './HeaderControls';
 
 interface DeviceHandoffGateProps {
   /** PII-free config snapshot sent to the server to mint the session. */
@@ -63,6 +67,7 @@ interface DeviceHandoffGateProps {
 // Minimal theme toggle, mirroring VerificationModal's (kept local — the modal's isn't
 // exported and the gate renders outside it).
 function ThemeToggle() {
+  const t = useText();
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   // The SDK's theme root: SdkFrame's shadow frame when isolated (so the
   // toggle never rewrites the host page's <html> class), else documentElement.
@@ -79,8 +84,8 @@ function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-      aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="flex h-8 w-8 items-center justify-center relative rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
+      aria-label={t(dark ? 'general.header.lightMode' : 'general.header.darkMode')}
     >
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
@@ -88,6 +93,7 @@ function ThemeToggle() {
 }
 
 function HeaderBrand() {
+  const t = useText();
   const { logo, companyName } = useBranding();
   const [failed, setFailed] = useState(false);
   const showLogo = Boolean(logo) && !failed;
@@ -96,7 +102,7 @@ function HeaderBrand() {
       {showLogo && (
         <BrandLogoChip
           src={logo!}
-          alt={companyName ? `${companyName} logo` : 'Company logo'}
+          alt={companyName ? t('general.header.logoNamed', { company: companyName }) : t('general.header.logo')}
           onError={() => setFailed(true)}
         />
       )}
@@ -116,14 +122,25 @@ export default function DeviceHandoffGate({
   noHandoff,
 }: DeviceHandoffGateProps) {
   const config = useVerificationConfig();
+  // A language picked here travels to the phone: the snapshot the phone's
+  // session is minted from carries it, and a new pick mints a fresh code.
+  const chosenLanguage = useLanguageChoice()?.chosen ?? null;
+  const handoffSnapshot = chosenLanguage ? { ...snapshot, language: chosenLanguage } : snapshot;
   // A mobile-only workflow with handoff switched off has nothing to hand off
   // to — don't mint a session just to render a notice.
-  const handoff = useDeviceHandoff(config.api, snapshot, !noHandoff, {
+  const handoff = useDeviceHandoff(config.api, handoffSnapshot, !noHandoff, {
     parentSessionId,
     ensureParentSession: config.ensureHandoffParent,
     // A hosted page signs its requests with the attempt's own token.
     bearerIsParent: config.apiKey.startsWith(HANDOFF_TOKEN_PREFIX),
   });
+  const regenerateHandoff = handoff.regenerate;
+  const firstLanguage = useRef(chosenLanguage);
+  useEffect(() => {
+    if (chosenLanguage === firstLanguage.current) return;
+    firstLanguage.current = chosenLanguage;
+    regenerateHandoff();
+  }, [chosenLanguage, regenerateHandoff]);
   const t = useText();
   const { dispatch } = useVerificationContext();
   const [copied, setCopied] = useState(false);
@@ -233,18 +250,22 @@ export default function DeviceHandoffGate({
     else leave(onClose);
   };
 
+  // The gate's own theme for what it portals out (the language list), as the
+  // flow's modal provides it: otherwise a popover falls back to the defaults.
   return (
+    <ThemeVarsContext.Provider value={themeVars}>
     <Dialog open onOpenChange={(o) => { if (!o && !dismissBlocked) closeGate(); }}>
       <DialogContent
         className="verification-root"
         style={themeVars}
+        onOpenAutoFocus={focusDialogItself}
         overlayStyle={overlayColor ? { backgroundColor: overlayColor } : undefined}
         onPointerDownOutside={(e) => { if (dismissBlocked) e.preventDefault(); }}
         onEscapeKeyDown={(e) => { if (dismissBlocked) e.preventDefault(); }}
       >
         <VisuallyHidden>
-          <DialogTitle>Continue your verification</DialogTitle>
-          <DialogDescription>Continue on your phone or this device</DialogDescription>
+          <DialogTitle>{t('handoff.gate.dialogTitle')}</DialogTitle>
+          <DialogDescription>{t('handoff.gate.dialogDescription')}</DialogDescription>
         </VisuallyHidden>
 
         <div className="flex h-full flex-col overflow-hidden rounded-[inherit]">
@@ -253,19 +274,20 @@ export default function DeviceHandoffGate({
               the controls do not jump when the gate gives way to the flow. */}
           <div className="relative flex shrink-0 items-center justify-between gap-2 px-6 pb-3 pt-[calc(env(safe-area-inset-top)+0.625rem)] sm:pb-4 sm:pt-[calc(env(safe-area-inset-top)+1rem)]">
             <HeaderBrand />
-            <div className="flex shrink-0 items-center gap-1">
+            <HeaderControls surface="background">
+              {config.languageSelector === true && <LanguageMenu />}
               {showThemeToggle !== false && <ThemeToggle />}
               {!dismissBlocked && (
                 <button
                   type="button"
                   onClick={closeGate}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  aria-label="Close"
+                  className="flex h-8 w-8 items-center justify-center relative rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
+                  aria-label={t('common.close')}
                 >
                   <X className="h-4 w-4" />
                 </button>
               )}
-            </div>
+            </HeaderControls>
           </div>
 
           <div className="flex-1 overflow-y-auto p-6 animate-slide-up">
@@ -295,6 +317,7 @@ export default function DeviceHandoffGate({
         </div>
       </DialogContent>
     </Dialog>
+    </ThemeVarsContext.Provider>
   );
 }
 

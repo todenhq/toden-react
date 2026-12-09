@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CARD_FLIP_EASE, CARD_FLIP_MS, CARD_FLIP_PERSPECTIVE } from '../../lib/card-flip';
 import { documentGuideRect, type GuideBand, type GuideRect } from '../../lib/document-guide';
 import { specimenImageSource, specimenKind } from '../../lib/document-specimen';
 
@@ -26,9 +27,8 @@ import { specimenImageSource, specimenKind } from '../../lib/document-specimen';
 // 2026-11-18: a separate, smaller card turning over a dimmed camera, with the
 // frame gone until it ended, did not read as one movement).
 
-/** How long the side just taken is shown before it turns, and the turn. */
+/** How long the side just taken is shown before it turns (the turn: lib/card-flip). */
 export const GHOST_TURN_DELAY_MS = 600;
-const GHOST_TURN_MS = 800;
 
 /** When it starts to leave if nothing is framed: long enough to read it, find
  *  the document and bring it up to the camera. 3.5s since 2026-12-02 (it was
@@ -165,7 +165,7 @@ export function DocumentGhost({
     transform: `rotateY(${rotate}deg)`,
     backfaceVisibility: 'hidden' as const,
     WebkitBackfaceVisibility: 'hidden' as const,
-    transition: `transform ${GHOST_TURN_MS}ms cubic-bezier(0.65, 0, 0.35, 1)`,
+    transition: `transform ${CARD_FLIP_MS}ms ${CARD_FLIP_EASE}`,
   });
 
   return (
@@ -174,7 +174,7 @@ export function DocumentGhost({
         <img src={specimenSource(subject, subject.side, aspect, accent)} alt="" className="absolute" style={place} />
       )}
       {place && from && (
-        <div className="absolute" style={{ ...place, perspective: '900px' }} data-ghost-turn={turned ? 'turned' : 'from'}>
+        <div className="absolute" style={{ ...place, perspective: `${CARD_FLIP_PERSPECTIVE}px` }} data-ghost-turn={turned ? 'turned' : 'from'}>
           <img
             src={specimenSource(subject, from, aspect, accent)}
             alt=""

@@ -10,22 +10,21 @@
 import { IMAGE_MAX_BYTES } from './upload-limits';
 
 /**
- * Photo mode's own words. Hard-coded beside the scan's camera captions
- * (ImmersiveBottomBar's "Upload", "Light"): a catalogue key would have to be
- * added to the shared customisable-texts contract, which every SDK must match.
+ * Photo mode's own words, as text keys (fixed, not customisable, beside the
+ * scan's camera captions): read each with t().
  */
 export const PHOTO_COPY = {
   /** The shutter's accessible name. */
-  shutter: 'Take photo',
+  shutter: 'uploadDocument.photo.shutter',
   /** The upload button's screen-reader hint: the photo may not be of a document. */
-  uploadHint: 'Choose a photo instead of using the camera.',
+  uploadHint: 'uploadDocument.photo.uploadHint',
   /** The instruction for a document photo. */
-  fitDocument: 'Fit the whole document in view',
+  fitDocument: 'uploadDocument.photo.fitDocument',
   /** The entrance photo's title and instruction. */
-  entranceTitle: 'Entrance photo',
-  fitEntrance: 'Fit the door and the house number in the frame',
+  entranceTitle: 'uploadDocument.photo.entranceTitle',
+  fitEntrance: 'uploadDocument.photo.fitEntrance',
   /** Shown when the device has no camera at all. */
-  noCamera: 'No camera found on this device.',
+  noCamera: 'general.camera.notFound',
 } as const;
 
 /**

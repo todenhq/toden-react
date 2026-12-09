@@ -15,6 +15,7 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  focusDialogItself,
 } from './ui/dialog';
 import { VerificationHeader } from './VerificationHeader';
 import { SandboxBanner } from './SandboxBanner';
@@ -30,11 +31,11 @@ import { SessionRepeatScreen, useReportRepeat } from './SessionRepeatScreen';
 import { repeatRefusalKeys } from '../lib/repeat-refusal';
 import { sessionDeclinedCopy } from '../lib/session-declined';
 import { useReportUnsupportedScope } from './unsupported-scope';
-import { useText } from '../i18n';
+import { useFlowLanguage, useText } from '../i18n';
 import { cn } from '../lib/utils';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
-import { setSpeechApplicant } from '../liveness/speech';
+import { applicantVoiceCountry, setSpeechApplicant, setSpeechFlowLanguage, spokenLanguageOf } from '../liveness/speech';
 import { hasActiveQuestionnaire } from '../lib/questionnaire';
 import { hasProofOfAddressStep, hasAddressCollectionStep, poaCountryAccepted } from '../lib/post-capture';
 import { hasEmailVerificationStep, hasPhoneVerificationStep } from '../lib/contact-steps';
@@ -237,13 +238,26 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   // A workflow that speaks in the applicant's own accent chooses its voice from
-  // the country of the document being verified (liveness/speech.ts): the one
-  // picked in the flow, or the one the app passed. Said again as it changes.
-  const speechCountry = state.selectedCountry ?? config.country ?? null;
+  // the holder's nationality where the document names another than its own (a
+  // residence card), else from the country of the document being verified: the
+  // one picked in the flow, or the one the app passed (liveness/speech.ts).
+  // Said again as it changes.
+  const speechCountry = applicantVoiceCountry({
+    holderNationality: state.holderNationality,
+    selectedCountry: state.selectedCountry,
+    configCountry: config.country,
+  });
   const speechSeed = config.userId ?? null;
   useEffect(() => {
     setSpeechApplicant({ country: speechCountry, seed: speechSeed });
   }, [speechCountry, speechSeed]);
+  // The voice speaks the language the flow is shown in where it can, so its
+  // clips are asked for in it as soon as its pack is in, not only when the
+  // liveness step opens (kyc-core docs/VOICE_GUIDANCE.md, "Other languages").
+  const { code: flowLanguage, pack: flowPack } = useFlowLanguage();
+  useEffect(() => {
+    setSpeechFlowLanguage(spokenLanguageOf(flowLanguage, flowPack));
+  }, [flowLanguage, flowPack]);
   const t = useText();
   // Button presses for the verification timeline; named by catalogue key only (lib/click-log.ts).
   useEffect(() => (open ? startClickLog(t) : undefined), [open, t]);
@@ -324,7 +338,9 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   const configError = unsupportedScope
     ? t('general.configError.unsupportedScope')
     : config.serverConfig.status === 'error' && config.serverConfig.fatal
-      ? config.serverConfig.error ?? t('general.configError.description')
+      ? config.serverConfig.errorKey
+        ? t(config.serverConfig.errorKey)
+        : config.serverConfig.error ?? t('general.configError.description')
       : null;
   // Cancelled by the organisation (lib/session-cancelled.ts): terminal for this
   // run, reported to onError once.
@@ -522,7 +538,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
     <Dialog modal={!config.previewMode} open={open} onOpenChange={(isOpen) => { if (!isOpen) requestClose(); }}>
       <DialogContent
         ref={setSurface}
-        onOpenAutoFocus={(event) => { if (config.previewMode) event.preventDefault(); }}
+        onOpenAutoFocus={(event) => { if (config.previewMode) event.preventDefault(); else focusDialogItself(event); }}
         fullscreen={fullscreen}
         overlayClassName={litForCapture ? 'bg-white' : undefined}
         overlayStyle={!litForCapture && overlayColor ? { backgroundColor: overlayColor } : undefined}
@@ -543,8 +559,8 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
         onEscapeKeyDown={(e) => { if (dismissBlocked) e.preventDefault(); }}
       >
         <VisuallyHidden>
-          <DialogTitle>Identity Verification</DialogTitle>
-          <DialogDescription>Verify your identity with Toden</DialogDescription>
+          <DialogTitle>{t('general.dialog.title')}</DialogTitle>
+          <DialogDescription>{t('general.dialog.description')}</DialogDescription>
         </VisuallyHidden>
 
         {/* min-h-0 so the scrolling child can actually shrink: a flex item

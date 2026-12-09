@@ -1,4 +1,5 @@
 import type { TextGroup } from '../types';
+import { SELECT_DOCUMENT_NAME_TEXTS } from './selectDocument-names';
 
 /** Choosing where the ID was issued, which ID, and typing its number. */
 export const SELECT_DOCUMENT_TEXTS: TextGroup = {
@@ -25,6 +26,12 @@ export const SELECT_DOCUMENT_TEXTS: TextGroup = {
     { key: 'selectDocument.country.search', label: 'Country: search placeholder', default: 'Search countries…' },
     { key: 'selectDocument.country.yourLocation', label: 'Country: your location badge', default: 'Your location' },
     { key: 'selectDocument.country.noResults', label: 'Country: no results', default: 'No countries found.' },
+    { key: 'selectDocument.country.suggested', label: 'Country: suggested tag', default: 'Suggested' },
+    {
+      key: 'selectDocument.country.suggestedHint',
+      label: 'Country: suggestions hint',
+      default: 'Choose the country on your ID, even if you live somewhere else.',
+    },
     { key: 'selectDocument.region.africa', label: 'Region: Africa', default: 'Africa' },
     { key: 'selectDocument.region.europe', label: 'Region: Europe', default: 'Europe' },
     { key: 'selectDocument.region.americas', label: 'Region: Americas', default: 'Americas' },
@@ -69,5 +76,6 @@ export const SELECT_DOCUMENT_TEXTS: TextGroup = {
       default: 'Enter {digits}-digit {idLabel}',
       placeholders: ['digits', 'idLabel'],
     },
+    ...SELECT_DOCUMENT_NAME_TEXTS,
   ],
 };

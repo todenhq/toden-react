@@ -5,6 +5,8 @@ import { BadgeCheck, Building2, Check, FileText, Link2 } from '../components/ico
 import { CountryFlag } from '../components/CountryFlag';
 import { applicantRoleLabel } from '../lib/business-application';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
+import { regionCountryName } from '../lib/regions';
 import { cn } from '../lib/utils';
 import type { KeyPersonRole } from '../types/business';
 
@@ -44,13 +46,6 @@ const SECTIONS: Array<{ role: string; label: string }> = [
 
 const KNOWN_ROLES = new Set(SECTIONS.map((s) => s.role));
 
-function countryName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 /** Status pill per state: `label` is its text key. */
 const STATUS: Record<AwaitRow['status'], { label: string; className: string }> = {
@@ -88,7 +83,7 @@ export function KeyPeopleAwaitList({ rows }: { rows: AwaitRow[] }) {
   let entranceIndex = 0;
 
   return (
-    <div className="w-full space-y-4 text-left animate-fade-in motion-reduce:animate-none">
+    <div className="w-full space-y-4 text-start animate-fade-in motion-reduce:animate-none">
       {/* Everyone listed is somebody a check is asked of — the server leaves out
           anyone the flow asks nothing of, so there is no longer a subset to
           count. A screening-only signatory has no link and nothing anybody can
@@ -117,6 +112,7 @@ export function KeyPeopleAwaitList({ rows }: { rows: AwaitRow[] }) {
 
 function AwaitCard({ row, entranceDelayMs = 0 }: { row: AwaitRow; entranceDelayMs?: number }) {
   const t = useText();
+  const { code: language } = useFlowLanguage();
   const [copied, setCopied] = useState(false);
   const status = STATUS[row.status];
   // A company is not doing a KYC: it receives its own KYB application, so the
@@ -150,12 +146,12 @@ function AwaitCard({ row, entranceDelayMs = 0 }: { row: AwaitRow; entranceDelayM
           <p className="truncate text-base font-semibold">
             {row.name}
             {row.isApplicant && (
-              <span className="ml-1.5 text-xs font-normal text-muted-foreground">{t('keyPeople.await.you')}</span>
+              <span className="ms-1.5 text-xs font-normal text-muted-foreground">{t('keyPeople.await.you')}</span>
             )}
             {row.isCorporate && (
               // Readability over subtlety: foreground text on a bordered chip.
               // The muted-on-muted version disappeared on dark org themes.
-              <span className="ml-1.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 align-middle text-xs font-semibold normal-case text-foreground">
+              <span className="ms-1.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 align-middle text-xs font-semibold normal-case text-foreground">
                 <Building2 className="h-3.5 w-3.5" /> {t('keyPeople.await.company')}
               </span>
             )}
@@ -166,7 +162,7 @@ function AwaitCard({ row, entranceDelayMs = 0 }: { row: AwaitRow; entranceDelayM
               <>
                 <span>·</span>
                 <CountryFlag code={row.country} className="h-4 w-4" />
-                <span>{countryName(row.country)}</span>
+                <span>{regionCountryName(row.country, language)}</span>
               </>
             )}
           </p>

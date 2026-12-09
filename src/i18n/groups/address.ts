@@ -6,6 +6,7 @@ import { ADDRESS_DETAILS_ENTRIES } from './address-details';
 import { ADDRESS_FINISH_ENTRIES } from './address-finish';
 import { ADDRESS_BACKGROUND_ENTRIES } from './address-background';
 import { ADDRESS_BOOK_ENTRIES } from './address-book';
+import { ADDRESS_LABEL_ENTRIES } from './address-labels';
 
 /** The address flow, in the order the applicant meets it. */
 export const ADDRESS_TEXTS: TextGroup = {
@@ -19,5 +20,6 @@ export const ADDRESS_TEXTS: TextGroup = {
     ...ADDRESS_DETAILS_ENTRIES,
     ...ADDRESS_FINISH_ENTRIES,
     ...ADDRESS_BACKGROUND_ENTRIES,
+    ...ADDRESS_LABEL_ENTRIES,
   ],
 };

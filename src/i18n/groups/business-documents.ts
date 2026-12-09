@@ -1,4 +1,5 @@
 import type { TextEntry } from '../types';
+import { UPLOAD_HINT } from '../../lib/upload-limits';
 
 /** The business documents step. */
 export const BUSINESS_DOCUMENTS_TEXTS: TextEntry[] = [
@@ -78,9 +79,48 @@ export const BUSINESS_DOCUMENTS_TEXTS: TextEntry[] = [
   { key: 'business.documents.uploading', label: 'Documents: uploading', default: 'Uploading…' },
   { key: 'business.documents.replace', label: 'Documents: replace button', default: 'Replace' },
   { key: 'business.documents.errorFileType', label: 'Error: wrong file type', default: 'Please upload a PDF, JPG or PNG file.' },
+  { key: 'business.documents.errorPdfTooLarge', label: 'Error: PDF too large', default: 'PDF is too large (max 15 MB).' },
+  { key: 'business.documents.errorImageTooLarge', label: 'Error: image too large', default: 'Image is too large (max 5 MB).' },
+  { key: 'business.documents.uploadHint', label: 'Documents: accepted files', default: UPLOAD_HINT },
   {
     key: 'business.documents.errorUpload',
     label: 'Error: upload failed',
     default: 'Upload failed. Please check your connection and try again.',
+  },
+  {
+    key: 'business.documents.removeDocument',
+    label: 'Remove a document: button label',
+    default: 'Remove {document}',
+    placeholders: ['document'],
+  },
+  {
+    key: 'business.documents.replaceNamed',
+    label: 'Replace button label, with the document',
+    default: 'Replace: {document}',
+    placeholders: ['document'],
+  },
+  {
+    key: 'business.documents.removeNamed',
+    label: 'Remove button label, with the document',
+    default: 'Remove: {document}',
+    placeholders: ['document'],
+  },
+  {
+    key: 'business.documents.drop.titleNamed',
+    label: 'Drop zone label, with the document',
+    default: 'Drop your file here, or choose one: {document}',
+    placeholders: ['document'],
+  },
+  {
+    key: 'business.documents.changeNamed',
+    label: 'Earlier group label, with its document and detail',
+    default: '{document}. {detail}. Change',
+    placeholders: ['document', 'detail'],
+  },
+  {
+    key: 'business.documents.status.nextNamed',
+    label: 'Next group label, with its document and detail',
+    default: 'Next: {document}. {detail}',
+    placeholders: ['document', 'detail'],
   },
 ];

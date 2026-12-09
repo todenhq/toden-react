@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_TEXTS } from '../../i18n/catalogue';
 
 import { cornerBreath, dwellAnimation, roundedRectPath, roundedRectPerimeter } from './guide-outline';
 import { holdLine, scanLoopSeconds, traceBeats } from '../../lib/document-scan-timeline';
@@ -120,7 +121,8 @@ describe('the shutter', () => {
   it('is a solid white disc when it can fire and hollow glass while held back, with its reason in the label', () => {
     expect(bar).toMatch(/const solid = busy \|\| !blocked;/);
     expect(bar).toMatch(/backgroundColor: solid \? '#FFFFFF' : IMMERSIVE_GLASS\.fill/);
-    expect(bar).toMatch(/aria-label=\{blocked \? `\$\{label\}\. \$\{blockedReason\}` : label\}/);
+    expect(bar).toMatch(/aria-label=\{blocked \? t\('uploadDocument\.cameraBar\.captureBlocked', \{ label: name, reason: blockedReason \}\) : name\}/);
+    expect(DEFAULT_TEXTS['uploadDocument.cameraBar.captureBlocked']).toBe('{label}. {reason}');
     expect(bar).not.toMatch(/SHUTTER_IDLE_COLOUR/);
   });
 });
@@ -139,7 +141,11 @@ describe('the captured tick', () => {
   it('holds the hand-over for a moment and says which side was taken', () => {
     expect(step).toMatch(/afterCapturedTick\(\(\) => storeCapture\(compressed, "camera"\)\)/);
     expect(step).toMatch(/\}, CAPTURED_TICK_MS\);/);
-    expect(step).toMatch(/captured === "back" \? "Back captured" : "Front captured"/);
+    expect(step).toMatch(/captured === "back" \? "uploadDocument\.captured\.back" : "uploadDocument\.captured\.front"/);
+    expect([DEFAULT_TEXTS['uploadDocument.captured.back'], DEFAULT_TEXTS['uploadDocument.captured.front']]).toEqual([
+      'Back captured',
+      'Front captured',
+    ]);
   });
 
   it('holds auto-capture and the shutter while it shows, and drops the photo if the side is left', () => {

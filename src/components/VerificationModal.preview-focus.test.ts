@@ -16,7 +16,9 @@ describe('the preview dialog', () => {
     expect(modal).toContain('<Dialog modal={!config.previewMode}');
   });
 
+  // A real flow focuses the dialog itself on open, not its first header button
+  // (2026-12-08); the preview still leaves focus where it was.
   it('leaves focus where it was on mount, in preview mode only', () => {
-    expect(modal).toContain('onOpenAutoFocus={(event) => { if (config.previewMode) event.preventDefault(); }}');
+    expect(modal).toContain('onOpenAutoFocus={(event) => { if (config.previewMode) event.preventDefault(); else focusDialogItself(event); }}');
   });
 });

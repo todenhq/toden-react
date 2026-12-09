@@ -63,7 +63,6 @@ import {
   RadarIcon as HugeRadarIcon,
   ReceiptTextIcon as HugeReceiptTextIcon,
   RefreshCcw as HugeRefreshCcw,
-  RefreshCw as HugeRefreshCw,
   ScanFace as HugeScanFace,
   ScanLine as HugeScanLine,
   SearchIcon as HugeSearchIcon,
@@ -86,9 +85,8 @@ import {
   X as HugeX,
   XCircle as HugeXCircle,
   ZapIcon as HugeZapIcon,
-  ZoomIn as HugeZoomIn,
 } from '@hugeicons/core-free-icons';
-import { LONG_ARROW_LEFT } from './glyphs';
+import { LONG_ARROW_LEFT, REFRESH_CW } from './glyphs';
 import { createAppIcon } from './app-icon';
 
 export { ICON_SIZES, createAppIcon } from './app-icon';
@@ -178,7 +176,10 @@ export const Plus = createAppIcon(HugePlus, 'Plus');
 export const Radar = createAppIcon(HugeRadarIcon, 'Radar');
 export const ReceiptText = createAppIcon(HugeReceiptTextIcon, 'ReceiptText');
 export const RefreshCcw = createAppIcon(HugeRefreshCcw, 'RefreshCcw');
-export const RefreshCw = createAppIcon(HugeRefreshCw, 'RefreshCw');
+// The mobile SDKs' `refresh`: Hugeicons RefreshCwIcon, two arrows round a
+// circle, for Rotate and Retake in all three SDKs (see glyphs.ts). The
+// package's own `RefreshCw` alias here is the one-arrow RefreshIcon.
+export const RefreshCw = createAppIcon(REFRESH_CW, 'RefreshCw');
 // Lucide's `RotateCcw` is a circular arrow. Hugeicons' alias of that name
 // resolves to `RotateLeft01Icon`, which is a HAND rotating an object — so
 // every Retake and retry control drew a hand. It takes the same drawing as
@@ -211,4 +212,3 @@ export const Video = createAppIcon(HugeVideoIcon, 'Video');
 export const X = createAppIcon(HugeX, 'X');
 export const CircleX = createAppIcon(HugeXCircle, 'CircleX');
 export const Zap = createAppIcon(HugeZapIcon, 'Zap');
-export const ZoomIn = createAppIcon(HugeZoomIn, 'ZoomIn');

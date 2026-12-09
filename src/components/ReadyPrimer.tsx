@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { AppIconComponent } from './icons';
 import { cn } from '../lib/utils';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import { resolveText } from '../i18n/translate';
 import { Button } from './ui/button';
 import { SheetCard, SheetTile } from './SheetParts';
@@ -70,12 +71,13 @@ export function ReadyPrimer({
   className,
 }: ReadyPrimerProps) {
   const t = useText();
+  const { code, pack } = useFlowLanguage();
+  // The SDK's own wording in the flow's language, to tell a workflow's text from it.
+  const stock = (key: string) => resolveText(key, { vars: textVars, language: code, pack });
   const titled = textKeys ? t(textKeys.title, textVars) : title;
-  const heading =
-    ownTitleOnly && textKeys && titled === resolveText(textKeys.title, { vars: textVars }) ? '' : titled;
+  const heading = ownTitleOnly && textKeys && titled === stock(textKeys.title) ? '' : titled;
   const written = textKeys ? t(textKeys.body, textVars) : body;
-  const description =
-    ownBodyOnly && textKeys && written === resolveText(textKeys.body, { vars: textVars }) ? '' : written;
+  const description = ownBodyOnly && textKeys && written === stock(textKeys.body) ? '' : written;
   const rows = checklist.map((row, i) => {
     const key = textKeys?.checklist[i];
     return key ? { ...row, label: t(key, textVars) } : row;
@@ -96,8 +98,10 @@ export function ReadyPrimer({
       <div
         className={cn(
           'flex flex-col items-center gap-4 text-center',
+          // No side padding: the document's picture spans the column, as the
+          // card and the button under it do (2026-12-08, as the mobile SDKs).
           hero && !heroBoxed
-            ? 'px-2 pt-2 pb-1'
+            ? 'pt-2 pb-1'
             : cn('rounded-xl border border-primary/15 bg-primary/5', hero ? 'px-4 py-6' : 'px-6 py-9'),
         )}
       >

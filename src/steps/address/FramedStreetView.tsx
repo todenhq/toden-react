@@ -116,7 +116,7 @@ export function FramedStreetView({
         <iframe
           ref={iframeRef}
           src={src}
-          title="Street imagery. Drag to look around."
+          title={t('address.entrance.streetLabel')}
           className="absolute inset-0 h-full w-full border-0"
           sandbox="allow-scripts allow-same-origin"
         />

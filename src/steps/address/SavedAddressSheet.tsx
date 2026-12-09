@@ -38,7 +38,7 @@ export function SavedAddressSheet() {
       {book.error}
     </p>
   );
-  const spinner = book.busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />;
+  const spinner = book.busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />;
   const enterNew = (
     <Button variant="ghost" disabled={book.busy} onClick={book.close} className={PRIMARY}>
       {t('address.book.offer.new')}

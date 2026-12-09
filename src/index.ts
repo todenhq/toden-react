@@ -6,6 +6,8 @@
 export { Verification, useVerification } from './Verification';
 // The text catalogue: what the dashboard's Texts editor lists, and the defaults.
 export { TEXT_GROUPS, DEFAULT_TEXTS, BASE_LANGUAGE, resolveText } from './i18n';
+export { SUPPORTED_LANGUAGES, AUTO_LANGUAGE, matchLanguage, isRightToLeft, loadLanguagePack } from './i18n';
+export type { SupportedLanguage, LanguagePack } from './i18n';
 export type { TextEntry, TextGroup, WorkflowTexts } from './i18n';
 
 // Hosted "continue on your phone" entry — mounted by the Myaza-hosted

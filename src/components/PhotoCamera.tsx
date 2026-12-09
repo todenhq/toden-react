@@ -310,7 +310,7 @@ function PhotoCameraBody(p: BodyProps) {
               <p className="text-xs text-white/80">{t('uploadDocument.camera.deniedHint')}</p>
             </>
           ) : (
-            <p className="text-sm">{device === 'none' ? PHOTO_COPY.noCamera : camera.error}</p>
+            <p className="text-sm">{device === 'none' ? t(PHOTO_COPY.noCamera) : camera.error}</p>
           )}
           <div className="flex flex-wrap justify-center gap-2">
             {!noCameraApi && (
@@ -347,7 +347,7 @@ function PhotoCameraBody(p: BodyProps) {
             onClick={p.onBack}
             size={inlineLayout(0).topRowHeight}
             className="absolute z-20"
-            style={{ top: inlineLayout(0).edge, left: inlineLayout(0).edge }}
+            style={{ top: inlineLayout(0).edge, insetInlineStart: inlineLayout(0).edge }}
           />
         ))}
     </div>

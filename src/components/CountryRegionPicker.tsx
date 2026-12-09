@@ -6,10 +6,12 @@ import { cn } from '../lib/utils';
 import { FlagMark } from './CountryFlag';
 import { groupCountriesByRegion, regionCountryName, type Region } from '../lib/regions';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import type { AnyCountry } from '../types/config';
+import { pinSuggestedRows } from '../lib/id-country-suggestions';
 
 /** Continent headers, from the text catalogue. */
-const REGION_KEYS: Record<Region, string> = {
+export const REGION_KEYS: Record<Region, string> = {
   Africa: 'selectDocument.region.africa',
   Europe: 'selectDocument.region.europe',
   Americas: 'selectDocument.region.americas',
@@ -29,44 +31,35 @@ const REGION_KEYS: Record<Region, string> = {
 export function CountryRegionPicker({
   countries,
   selected,
-  geoCountry,
-  appCountry,
+  suggested,
   onPick,
 }: {
   countries: string[];
   selected: string | null;
   /**
-   * The visitor's IP country. Lifted out of its continent to the very top and
-   * tagged, so the one country most likely to be theirs is the first thing they
-   * see rather than something to scroll for.
+   * The likely countries for the ID (lib/id-country-suggestions.ts): lifted
+   * out of their continents to the very top and tagged "Suggested", so the
+   * countries most likely to be the person's are the first thing they see
+   * rather than something to scroll for. None is picked for them.
    */
-  geoCountry?: string | null;
-  /**
-   * The country the app passed (lib/app-country.ts). It takes the top row in
-   * place of the location guess, without the "Your location" tag: the app said
-   * so, the visitor's IP did not.
-   */
-  appCountry?: string | null;
+  suggested: readonly string[];
   onPick: (country: AnyCountry) => void;
 }) {
   const t = useText();
+  const { code: language } = useFlowLanguage();
   const [query, setQuery] = useState('');
   const { pinned, groups } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const visible = q
       ? countries.filter(
-          (c) => regionCountryName(c).toLowerCase().includes(q) || c.toLowerCase().includes(q),
+          (c) => regionCountryName(c, language).toLowerCase().includes(q) || c.toLowerCase().includes(q),
         )
       : countries;
-    const geo = (appCountry ?? geoCountry)?.toUpperCase();
     // Still subject to the search: typing narrows to what was asked for rather
     // than keeping a row that does not match it.
-    const hit = geo && visible.includes(geo) ? geo : null;
-    return {
-      pinned: hit,
-      groups: groupCountriesByRegion(hit ? visible.filter((c) => c !== hit) : visible),
-    };
-  }, [countries, query, geoCountry, appCountry]);
+    const split = pinSuggestedRows(visible, suggested);
+    return { pinned: split.pinned, groups: groupCountriesByRegion(split.rest, language) };
+  }, [countries, query, suggested, language]);
 
   return (
     // Fill the parent (the step body is flex-col h-full): search pinned, list
@@ -78,7 +71,7 @@ export function CountryRegionPicker({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('selectDocument.country.search')}
-          aria-label="Search countries"
+          aria-label={t('general.country.search')}
           className="h-12 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
         />
       </div>
@@ -87,28 +80,29 @@ export function CountryRegionPicker({
           runs down the sheet's edge rather than beside the cards, and the
           list scrolls to the sheet's bottom instead of stopping above it. */}
       <div className="-mx-6 -mb-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-6">
-        {pinned && (
-          <button
-            type="button"
-            onClick={() => onPick(pinned as AnyCountry)}
-            className={cn(
-              'flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-colors',
-              selected === pinned
-                ? 'border-primary bg-primary/5 ring-1 ring-primary/40'
-                : 'border-border hover:border-primary/40 hover:bg-muted/40',
-            )}
-          >
-            <FlagMark code={pinned} title={regionCountryName(pinned)} />
-            <span className="flex-1 text-base font-medium">{regionCountryName(pinned)}</span>
-            {!appCountry && (
-              <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                {t('selectDocument.country.yourLocation')}
-              </span>
-            )}
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
+        {pinned.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {pinned.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onPick(code as AnyCountry)}
+                className={cn(
+                  'flex w-full items-center gap-4 rounded-xl border p-4 text-start transition-colors',
+                  selected === code
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary/40'
+                    : 'border-border hover:border-primary/40 hover:bg-muted/40',
+                )}
+              >
+                <FlagMark code={code} title={regionCountryName(code, language)} />
+                <span className="flex-1 text-base font-medium">{regionCountryName(code, language)}</span>
+                <SuggestedTag label={t('selectDocument.country.suggested')} />
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+              </button>
+            ))}
+          </div>
         )}
-        {groups.length === 0 && !pinned ? (
+        {groups.length === 0 && pinned.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{t('selectDocument.country.noResults')}</p>
         ) : (
           groups.map((group) => (
@@ -123,7 +117,7 @@ export function CountryRegionPicker({
                     type="button"
                     onClick={() => onPick(c.code)}
                     className={cn(
-                      'flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-colors',
+                      'flex w-full items-center gap-4 rounded-xl border p-4 text-start transition-colors',
                       selected === c.code
                         ? 'border-primary bg-primary/5 ring-1 ring-primary/40'
                         : 'border-border hover:border-primary/40 hover:bg-muted/40',
@@ -131,7 +125,7 @@ export function CountryRegionPicker({
                   >
                     <FlagMark code={c.code} title={c.name} />
                     <span className="flex-1 text-base font-medium">{c.name}</span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
                   </button>
                 ))}
               </div>
@@ -140,5 +134,14 @@ export function CountryRegionPicker({
         )}
       </div>
     </div>
+  );
+}
+
+/** The "Suggested" pill on a pinned row: a likely country, never an answer. */
+export function SuggestedTag({ label }: { label: string }) {
+  return (
+    <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+      {label}
+    </span>
   );
 }

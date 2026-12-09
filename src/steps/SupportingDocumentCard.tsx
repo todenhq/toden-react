@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { BadgeCheck, Camera, Check, FileText, Loader2, PenLine, Upload, X } from '../components/icons';
 import { SheetTile, TileBadge } from '../components/SheetParts';
 import { SignaturePreview } from '../components/SignaturePreview';
-import { UploadedFileThumb } from '../components/UploadedFilePreview';
+import { UploadedFileThumb, UploadedImageTile, isImageFile } from '../components/UploadedFilePreview';
 import { useText } from '../i18n';
 import { BUSINESS_DOC_ACCEPTED_MIMES } from './BusinessDocumentSlot';
 import { SupportingDocumentSignature } from './SupportingDocumentSignature';
@@ -144,40 +144,44 @@ export function SupportingDocumentCard({
 
       <div className="border-t border-border p-3">
         {uploaded ? (
-          // The page colour inside the card's soft surface, as the slot.
-          <div className="flex items-center gap-3 rounded-2xl bg-background p-3">
-            {drawn && signed ? (
-              <SignaturePreview drawing={signed} label={t('supportingDocuments.signature.preview')} />
-            ) : drawn ? (
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
-                <PenLine className="h-4 w-4" />
-              </span>
-            ) : (
-              <UploadedFileThumb file={file} label={label} />
-            )}
-            <p className="min-w-0 flex-1 truncate text-sm font-medium">
-              {drawn ? t('supportingDocuments.signature.saved') : fileName}
-            </p>
-            <button
-              type="button"
-              className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
-              // Edit reopens the pad with the signature in it; replacing a file opens the picker.
-              onClick={() => (drawn ? onRemove() : choose())}
-            >
-              {drawn && <PenLine className="h-3.5 w-3.5" aria-hidden="true" />}
-              {t(drawn ? 'supportingDocuments.signature.redo' : 'supportingDocuments.card.replace')}
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove ${label}`}
-              onClick={() => {
-                setSigned(null);
-                onRemove();
-              }}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-soft hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <div className="space-y-3">
+            {/* A picture is shown as the review's document card, which opens the viewer. */}
+            {!drawn && <UploadedImageTile file={file} label={label} className="px-1 pt-1" />}
+            {/* The page colour inside the card's soft surface, as the slot. */}
+            <div className="flex items-center gap-3 rounded-2xl bg-background p-3">
+              {drawn && signed ? (
+                <SignaturePreview drawing={signed} label={t('supportingDocuments.signature.preview')} />
+              ) : drawn ? (
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
+                  <PenLine className="h-4 w-4" />
+                </span>
+              ) : isImageFile(file) ? null : (
+                <UploadedFileThumb file={file} label={label} />
+              )}
+              <p className="min-w-0 flex-1 truncate text-sm font-medium">
+                {drawn ? t('supportingDocuments.signature.saved') : fileName}
+              </p>
+              <button
+                type="button"
+                className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                // Edit reopens the pad with the signature in it; replacing a file opens the picker.
+                onClick={() => (drawn ? onRemove() : choose())}
+              >
+                {drawn && <PenLine className="h-3.5 w-3.5" aria-hidden="true" />}
+                {t(drawn ? 'supportingDocuments.signature.redo' : 'supportingDocuments.card.replace')}
+              </button>
+              <button
+                type="button"
+                aria-label={t('supportingDocuments.card.removeLabel', { document: label })}
+                onClick={() => {
+                  setSigned(null);
+                  onRemove();
+                }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-soft hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         ) : signing ? (
           <SupportingDocumentSignature
@@ -198,7 +202,7 @@ export function SupportingDocumentCard({
             aria-describedby={error ? errorId : undefined}
             // No dashed outline (2026-12-02): the page colour inside the
             // card, the glyph in the chip intro's round tinted tile.
-            className="flex min-h-11 w-full items-center gap-4 rounded-2xl bg-background p-4 text-left transition-colors hover:bg-primary/[0.05] active:bg-primary/[0.08] disabled:opacity-60"
+            className="flex min-h-11 w-full items-center gap-4 rounded-2xl bg-background p-4 text-start transition-colors hover:bg-primary/[0.05] active:bg-primary/[0.08] disabled:opacity-60"
           >
             <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
               {uploading ? (

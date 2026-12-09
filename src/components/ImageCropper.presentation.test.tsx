@@ -115,7 +115,7 @@ describe('the step', () => {
     expect(step).toContain('const cropFullScreen = !!cropperSrc && !isDesktopDevice();');
     expect(step).toContain('setImmersiveCapture(immersive || cropFullScreen);');
     expect(step).toContain("layout='immersive'");
-    expect(step).toMatch(/shortDocumentLabel\(state\.selectedIdType, idTypeLabel\)\s*:\s*undefined/);
+    expect(step).toMatch(/shortDocumentLabel\(state\.selectedIdType, idTypeLabel, t\)\s*:\s*undefined/);
   });
 
   it("gives both layouts the guide's shape and the turn back", () => {

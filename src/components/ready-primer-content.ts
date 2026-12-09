@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { DIRECTION_GESTURES, GesturePreview } from '../steps/liveness/GesturePreview';
 import { DocumentScanPreview } from '../steps/DocumentScanPreview';
 import type { DocumentSpecimenSubject } from './viewfinder/DocumentGhost';
-import { BellRing, FlashOff, Glasses, IdCard, LocateFixed, MapPin, MapPinned, ScanFace, ScanLine, Sun, Timer } from './icons';
+import { FlashOff, Glasses, IdCard, ScanFace, ScanLine, Sun, Timer } from './icons';
+import { DEFAULT_TEXTS } from '../i18n/catalogue';
 import type { ReadyPrimerProps } from './ReadyPrimer';
 
 /**
@@ -18,9 +19,11 @@ export type ReadyContent = Pick<
   'icon' | 'hero' | 'title' | 'body' | 'ownBodyOnly' | 'ownTitleOnly' | 'heroBoxed' | 'checklist' | 'textKeys'
 >;
 
-// `title`, `body` and the checklist hold the English defaults; `textKeys` name
-// the catalogue entries (`primer.*`) ReadyPrimer shows instead, so a workflow's
-// copy reaches every screen that spreads one of these in.
+// `textKeys` name the catalogue entries (`primer.*`) ReadyPrimer shows, so a
+// workflow's copy and the flow's language reach every screen that spreads one
+// of these in; `title`, `body` and the checklist are their English defaults,
+// read from the catalogue so the words live in one place.
+const english = (key: string): string => DEFAULT_TEXTS[key] ?? '';
 
 export const READY_DOCUMENT: ReadyContent = {
   icon: ScanLine,
@@ -31,12 +34,12 @@ export const READY_DOCUMENT: ReadyContent = {
     twoSided: true,
     accent: '#5645F5',
   }),
-  title: "You're about to scan your document",
-  body: "We'll read the details for you. Nothing is shared until you submit.",
+  title: english('primer.document.title'),
+  body: english('primer.document.body'),
   checklist: [
-    { icon: IdCard, label: 'Have your document with you' },
-    { icon: Sun, label: 'Find even lighting, avoid glare' },
-    { icon: Timer, label: 'Takes a few seconds' },
+    { icon: IdCard, label: english('primer.document.checklist1') },
+    { icon: Sun, label: english('primer.document.checklist2') },
+    { icon: Timer, label: english('primer.document.checklist3') },
   ],
   textKeys: {
     title: 'primer.document.title',
@@ -50,7 +53,7 @@ export const READY_LIVENESS: ReadyContent = {
   // The camera's own window, with a cartoon person running through the
   // gestures the camera may ask for.
   hero: createElement(GesturePreview),
-  title: "Let's confirm you're really here",
+  title: english('primer.selfie.title'),
   // The picture above the title shows what is about to happen, so the stock
   // sentence under it is left out. A workflow's own sentence is still shown.
   body: '',
@@ -58,9 +61,9 @@ export const READY_LIVENESS: ReadyContent = {
   // No "put your face in the circle": the picture above shows the window, and
   // the camera says it when the face is not in it (user, 2026-11-16).
   checklist: [
-    { icon: Glasses, label: 'Take off glasses, hats, caps or anything covering your face' },
-    { icon: Sun, label: 'Choose a bright spot, with the light in front of you' },
-    { icon: FlashOff, label: 'Keep glare and shiny reflections off your face' },
+    { icon: Glasses, label: english('primer.selfie.checklist2') },
+    { icon: Sun, label: english('primer.selfie.checklist4') },
+    { icon: FlashOff, label: english('primer.selfie.checklist5') },
   ],
   textKeys: {
     title: 'primer.selfie.title',
@@ -83,17 +86,6 @@ export const READY_LIVENESS_PASSIVE: ReadyContent = {
   // Nothing to copy: the person in the window holds still, as they will.
   hero: createElement(GesturePreview, { gestures: [] }),
   textKeys: { ...READY_LIVENESS.textKeys!, body: 'primer.selfie.bodyPassive' },
-};
-
-export const READY_ADDRESS: ReadyContent = {
-  icon: MapPin,
-  title: "Let's confirm your address",
-  body: "You'll place a pin exactly where you live. Over the next few days your phone quietly confirms you're really there. No paperwork, nothing else to do.",
-  checklist: [
-    { icon: MapPinned, label: 'Put the pin right on your building' },
-    { icon: LocateFixed, label: 'Keep location enabled on this phone' },
-    { icon: BellRing, label: "You'll be notified once it's confirmed" },
-  ],
 };
 
 /**

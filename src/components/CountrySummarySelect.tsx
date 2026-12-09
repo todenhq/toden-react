@@ -4,11 +4,14 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MapPin, Search, X } from './icons';
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import { FlagMark } from './CountryFlag';
 import { DropdownSurface } from './DropdownSurface';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
 import { groupCountriesByRegion, regionCountryName } from '../lib/regions';
+import { REGION_KEYS } from './CountryRegionPicker';
 import { Drawer, DrawerContent, SheetHeader } from './ui/drawer';
 
 /** At this width and above the list is a menu under the row; below it, a bottom sheet. */
@@ -23,6 +26,8 @@ export interface CountrySummaryCopy {
   noMatches: string;
   selected: string;
   yourLocation: string;
+  /** The tag on a suggested country (`suggested`). */
+  suggested?: string;
 }
 
 /**
@@ -49,6 +54,7 @@ export function CountrySummarySelect({
   onPick,
   label,
   geoCountry,
+  suggested,
   copy,
   disabled,
 }: {
@@ -59,10 +65,18 @@ export function CountrySummarySelect({
   label: string;
   /** The visitor's own country, from their IP, pinned when on offer. */
   geoCountry?: string | null;
+  /**
+   * Countries listed first, in this order, tagged `copy.suggested`, none of
+   * them picked: the ID's likely countries (lib/id-country-suggestions.ts).
+   */
+  suggested?: readonly string[];
   copy: CountrySummaryCopy;
   /** Settled and not to be changed (a register that has answered). */
   disabled?: boolean;
 }) {
+  const t = useText();
+  const { code: language } = useFlowLanguage();
+  const regionName = (region: string) => (region in REGION_KEYS ? t(REGION_KEYS[region as keyof typeof REGION_KEYS]) : region);
   const [open, setOpen] = useState(false);
   // A bottom sheet rather than a menu: a phone-width screen, at opening.
   const [sheet, setSheet] = useState(false);
@@ -76,22 +90,29 @@ export function CountrySummarySelect({
   const anchor = useDropdownAnchor(open, triggerRef, { width: 'trigger', menuRef });
 
   const q = query.trim().toLowerCase();
-  const matches = (code: string) => !q || regionCountryName(code).toLowerCase().includes(q) || code.toLowerCase().includes(q);
+  const matches = (code: string) => !q || regionCountryName(code, language).toLowerCase().includes(q) || code.toLowerCase().includes(q);
 
-  // The pins, then the regions: one flat order, which the keyboard walks.
+  // The pins, then the regions: one flat order, which the keyboard walks. The
+  // suggestions come first (user decision 2026-12-08), then the answer held,
+  // then the visitor's location; none is listed twice.
   const pins = useMemo(() => {
     const list: Array<{ code: string; tag: string }> = [];
-    if (value && countries.includes(value) && matches(value)) list.push({ code: value, tag: copy.selected });
+    const listed = (code: string) => list.some((p) => p.code === code);
+    for (const raw of suggested ?? []) {
+      const code = raw.toUpperCase();
+      if (!listed(code) && countries.includes(code) && matches(code)) list.push({ code, tag: copy.suggested ?? '' });
+    }
+    if (value && !listed(value) && countries.includes(value) && matches(value)) list.push({ code: value, tag: copy.selected });
     const geo = geoCountry?.toUpperCase();
-    if (geo && geo !== value && countries.includes(geo) && matches(geo)) list.push({ code: geo, tag: copy.yourLocation });
+    if (geo && !listed(geo) && countries.includes(geo) && matches(geo)) list.push({ code: geo, tag: copy.yourLocation });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, geoCountry, countries, q, copy.selected, copy.yourLocation]);
+  }, [value, geoCountry, suggested, countries, q, copy.selected, copy.yourLocation, copy.suggested, language]);
   const groups = useMemo(() => {
     const pinned = new Set(pins.map((p) => p.code));
-    return groupCountriesByRegion(countries.filter((code) => matches(code) && !pinned.has(code)));
+    return groupCountriesByRegion(countries.filter((code) => matches(code) && !pinned.has(code)), language);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [countries, q, pins]);
+  }, [countries, q, pins, language]);
   const order = useMemo(
     () => [...pins.map((p) => p.code), ...groups.flatMap((g) => g.countries.map((c) => c.code))],
     [pins, groups],
@@ -153,7 +174,7 @@ export function CountrySummarySelect({
   const flag = (code: string | null, size: string) =>
     code ? (
       // Ringed in the flag's own colour, as the country lists draw it (2026-12-01).
-      <FlagMark code={code} size="row" title={regionCountryName(code)} />
+      <FlagMark code={code} size="row" title={regionCountryName(code, language)} />
     ) : (
       <span aria-hidden className={cn(size, 'flex shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
         <MapPin className="h-4 w-4" />
@@ -179,7 +200,7 @@ export function CountrySummarySelect({
     return (
       <div className={cn(ROW, 'border-border', disabled && 'bg-muted/30')}>
         {flag(only, 'h-12 w-12')}
-        {text(regionCountryName(only))}
+        {text(regionCountryName(only, language))}
       </div>
     );
   }
@@ -201,8 +222,8 @@ export function CountrySummarySelect({
           selected && 'font-medium',
         )}
       >
-        <FlagMark code={code} title={regionCountryName(code)} />
-        <span className="truncate">{regionCountryName(code)}</span>
+        <FlagMark code={code} title={regionCountryName(code, language)} />
+        <span className="truncate">{regionCountryName(code, language)}</span>
         {tag && (
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             {tag}
@@ -234,7 +255,7 @@ export function CountrySummarySelect({
         {query && (
           <button
             type="button"
-            aria-label="Clear"
+            aria-label={t('general.clearSearch')}
             onClick={() => {
               setQuery('');
               searchRef.current?.focus();
@@ -254,9 +275,9 @@ export function CountrySummarySelect({
               <div className="mb-1 border-b border-border pb-1.5">{pins.map((p) => option(p.code, index++, p.tag))}</div>
             )}
             {groups.map((group) => (
-              <div key={group.region} role="group" aria-label={group.region} className="mb-1 last:mb-0">
+              <div key={group.region} role="group" aria-label={regionName(group.region)} className="mb-1 last:mb-0">
                 <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  {group.region}
+                  {regionName(group.region)}
                 </p>
                 {group.countries.map((c) => option(c.code, index++))}
               </div>
@@ -274,7 +295,7 @@ export function CountrySummarySelect({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${label}: ${value ? regionCountryName(value) : copy.placeholder}`}
+        aria-label={t('general.fieldValue', { label, value: value ? regionCountryName(value, language) : copy.placeholder })}
         onClick={() => {
           if (open) return close();
           setSheet(typeof window !== 'undefined' && !window.matchMedia(MENU_MIN_WIDTH).matches);
@@ -282,14 +303,14 @@ export function CountrySummarySelect({
         }}
         className={cn(
           ROW,
-          'group text-left transition-[border-color,box-shadow,background-color] duration-150 motion-reduce:transition-none',
+          'group text-start transition-[border-color,box-shadow,background-color] duration-150 motion-reduce:transition-none',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           open ? 'border-primary ring-4 ring-primary/10' : 'border-border hover:border-primary/40 hover:bg-primary/[0.02]',
         )}
       >
         {flag(value, 'h-12 w-12')}
-        {text(value ? regionCountryName(value) : copy.placeholder, !value)}
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/10 py-1 pl-3 pr-2 text-xs font-semibold text-primary">
+        {text(value ? regionCountryName(value, language) : copy.placeholder, !value)}
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/10 py-1 ps-3 pe-2 text-xs font-semibold text-primary">
           {value ? copy.change : copy.choose}
           <ChevronDown
             aria-hidden

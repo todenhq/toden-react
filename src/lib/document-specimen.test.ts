@@ -200,7 +200,7 @@ describe('specimenTitle', () => {
   });
 
   it('never writes the word Document when the ID has a name', () => {
-    expect(specimenTitle('drivers-license', 'Document')).toBe('Drivers License');
+    expect(specimenTitle('drivers-license', 'Document')).toBe('Drivers Licence');
   });
 
   it('calls a passport a passport', () => {

@@ -9,6 +9,7 @@ import { documentReady, READY_LIVENESS, READY_LIVENESS_DIRECTIONS, READY_LIVENES
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import { shortDocumentLabel } from '../lib/document-label';
 import { specimenTitle } from '../lib/document-specimen';
 import { regionCountryName } from '../lib/regions';
@@ -32,6 +33,7 @@ export function PreviewCapturePlaceholder({ kind }: { kind: 'document' | 'livene
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   const t = useText();
+  const { code: language } = useFlowLanguage();
   // The real steps open with a "here's what happens next" screen before the
   // camera. Preview mode swaps the WHOLE step for this placeholder, so without
   // repeating the gate here the builder would show a flow its end users never
@@ -47,7 +49,7 @@ export function PreviewCapturePlaceholder({ kind }: { kind: 'document' | 'livene
   const idTypeDef = state.selectedIdType ? config.getIdTypeDefinition(state.selectedIdType) : null;
   const fullName = idTypeDef?.label ?? state.selectedIdType ?? t('uploadDocument.documentFallback');
   // What the step calls it: "Passport", not "International Passport".
-  const documentName = { document: shortDocumentLabel(state.selectedIdType, fullName) };
+  const documentName = { document: shortDocumentLabel(state.selectedIdType, fullName, t) };
   const country = state.selectedCountry ?? config.country ?? null;
   const twoSided = (idTypeDef?.scanSides ?? 'front_only') === 'front_and_back';
   const documentKeys = twoSided
@@ -132,8 +134,8 @@ export function PreviewCapturePlaceholder({ kind }: { kind: 'document' | 'livene
                 name: documentName.document,
                 subject: {
                   idType: state.selectedIdType,
-                  title: specimenTitle(state.selectedIdType, fullName),
-                  country: country ? regionCountryName(country) : null,
+                  title: specimenTitle(state.selectedIdType, fullName, t),
+                  country: country ? regionCountryName(country, language) : null,
                   countryCode: country,
                 },
                 twoSided,

@@ -40,9 +40,12 @@ const ROOM_Y = 28;
 const LINE_GAP = 9;
 const LINE_STROKE = 2.5;
 /** The document's width bounds, in CSS pixels. Between them it takes all the
- *  room it is given. */
+ *  room it is given, so the frame marks line up with the card and the button
+ *  under it (user, 2026-12-08: capped at 340 they sat well inside both, as on
+ *  the mobile SDKs before 2026-12-07). The top only keeps a wide screen from
+ *  drawing a giant card. */
 const MIN_WIDTH = 180;
-const MAX_WIDTH = 340;
+const MAX_WIDTH = 560;
 /** Before it has been measured (and on the server). */
 const FIRST_WIDTH = 270;
 
@@ -250,10 +253,10 @@ export function DocumentScanPreview({
         </div>
       </div>
       {/* The camera's frame marks, as the viewfinder draws them. */}
-      <span className={`${corner} left-1.5 top-1.5 rounded-tl-[9px] border-l-[2.5px] border-t-[2.5px]`} />
-      <span className={`${corner} right-1.5 top-1.5 rounded-tr-[9px] border-r-[2.5px] border-t-[2.5px]`} />
-      <span className={`${corner} bottom-1.5 left-1.5 rounded-bl-[9px] border-b-[2.5px] border-l-[2.5px]`} />
-      <span className={`${corner} bottom-1.5 right-1.5 rounded-br-[9px] border-b-[2.5px] border-r-[2.5px]`} />
+      <span className={`${corner} left-0 top-0 rounded-tl-[9px] border-l-[2.5px] border-t-[2.5px]`} />
+      <span className={`${corner} right-0 top-0 rounded-tr-[9px] border-r-[2.5px] border-t-[2.5px]`} />
+      <span className={`${corner} bottom-0 left-0 rounded-bl-[9px] border-b-[2.5px] border-l-[2.5px]`} />
+      <span className={`${corner} bottom-0 right-0 rounded-br-[9px] border-b-[2.5px] border-r-[2.5px]`} />
       {/* The hold line: round the document as it is read, then closed while
           the tick shows, as the camera draws it, in the text colour so it
           shows on a light sheet and a dark one. Still pictures have none. */}

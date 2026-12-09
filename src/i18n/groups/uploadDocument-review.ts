@@ -156,6 +156,12 @@ export const UPLOAD_DOCUMENT_REVIEW_ENTRIES: TextEntry[] = [
     multiline: true,
   },
   {
+    key: 'uploadDocument.check.blurry',
+    label: 'Check: document too blurry',
+    default: 'Your photo is blurry. Hold your ID still, in good light, and retake it so the writing is sharp.',
+    multiline: true,
+  },
+  {
     key: 'uploadDocument.check.noFace',
     label: 'Check: no face on the front',
     default:
@@ -173,4 +179,10 @@ export const UPLOAD_DOCUMENT_REVIEW_ENTRIES: TextEntry[] = [
   { key: 'uploadDocument.retakeBack', label: 'Retake back button', default: 'Retake back' },
   { key: 'uploadDocument.replaceFront', label: 'Replace front button', default: 'Replace front' },
   { key: 'uploadDocument.replaceBack', label: 'Replace back button', default: 'Replace back' },
+  {
+    key: 'uploadDocument.review.sideProblem',
+    label: 'Review: the name of a side tab whose photo has a problem (read aloud)',
+    default: '{side}, needs a new photo',
+    placeholders: ['side'],
+  },
 ];

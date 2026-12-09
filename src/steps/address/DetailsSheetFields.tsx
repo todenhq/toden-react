@@ -5,6 +5,8 @@ import { CountryFlag } from '../../components/CountryFlag';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { useText } from '../../i18n';
+import { useFlowLanguage } from '../../i18n/useFlowLanguage';
+import { regionCountryName } from '../../lib/regions';
 
 /**
  * The edit-details form fields (200-line split from DetailsSheet). Every
@@ -60,7 +62,7 @@ export function Field({
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-sm font-medium leading-tight">
         {label}
-        {required && <span className="ml-0.5 text-destructive">*</span>}
+        {required && <span className="ms-0.5 text-destructive">*</span>}
       </Label>
       <Input
         id={id}
@@ -92,13 +94,10 @@ export function SectionHeading({ children }: { children: React.ReactNode }) {
  *  a flag, and no cursor pretending it edits. */
 export function CountryRow({ country }: { country: string | null }) {
   const t = useText();
+  const { code: language } = useFlowLanguage();
   if (!country) return null;
-  let name = country;
-  try {
-    name = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country;
-  } catch {
-    // The ISO code stands in where DisplayNames is unavailable.
-  }
+  // The ISO code stands in where DisplayNames is unavailable.
+  const name = regionCountryName(country, language);
   return (
     <div className="space-y-1.5">
       <span className="block text-sm font-medium leading-tight">{t('address.details.country')}</span>

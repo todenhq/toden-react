@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguageChoice } from '../i18n/useFlowLanguage';
 import { StyledQRCode } from './StyledQRCode';
 import { MYAZA_QR_LOGO } from '../lib/qr-logo';
 import { Check, Copy, Loader2, RefreshCcw, Smartphone } from './icons';
@@ -41,6 +42,7 @@ export function MobileHandoffSheet() {
 
   useEffect(() => { setIsDesktop(isDesktopDevice()); }, []);
 
+  const chosenLanguage = useLanguageChoice()?.chosen ?? null;
   const snapshot = useMemo<HandoffSessionSnapshot>(() => ({
     country: config.country,
     ...(config.idTypes ? { idTypes: config.idTypes } : {}),
@@ -56,12 +58,17 @@ export function MobileHandoffSheet() {
     ...(config.consent ? { consent: config.consent as Record<string, unknown> } : {}),
     ...(config.success ? { success: config.success as Record<string, unknown> } : {}),
     ...(config.texts ? { texts: config.texts } : {}),
+    // The language on screen continues on the other device: the one picked in
+    // the flow, else the one configured.
+    ...(chosenLanguage ?? config.language ? { language: chosenLanguage ?? config.language } : {}),
+    ...(config.languageSelector !== undefined ? { languageSelector: config.languageSelector } : {}),
     ...(config.metadata ? { metadata: config.metadata } : {}),
   }), [
     config.country, config.idTypes, config.enableSelfie, config.enableDocumentCapture,
     config.allowDocumentUpload, config.allowDocumentScan, config.documentReview, config.documentAudio, config.livenessAudio,
     config.enableLiveness, config.appearance,
     config.consent, config.success, config.texts, config.metadata,
+    chosenLanguage, config.language, config.languageSelector,
   ]);
 
   // Session is only created when the drawer is open (enabled=open).
@@ -212,7 +219,7 @@ export function MobileHandoffSheet() {
 
             {handoff.phase !== 'submitted' && (
               <Button variant="ghost" size="sm" className="w-full text-muted-foreground" disabled={returnBlocked} onClick={() => void stayHere()}>
-                {leaving && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                {leaving && <Loader2 className="me-2 h-3.5 w-3.5 animate-spin" />}
                 {t('handoff.sheet.stayButton')}
               </Button>
             )}

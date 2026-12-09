@@ -22,17 +22,6 @@ export const ADDRESS_FIELD_KEYS = [
 export type AddressFieldKey = (typeof ADDRESS_FIELD_KEYS)[number];
 export type AddressFieldMode = 'off' | 'optional' | 'required';
 
-export const ADDRESS_FIELD_LABELS: Record<AddressFieldKey, string> = {
-  propertyName: 'Building name',
-  propertyNumber: 'House or flat number',
-  street: 'Street name',
-  unit: 'Unit',
-  neighbourhood: 'Neighbourhood',
-  city: 'City',
-  state: 'State',
-  postcode: 'Area code',
-};
-
 /** A field's name as it reads inside the "This flow needs: …" error list. */
 export function addressFieldName(key: AddressFieldKey, t: TextFn = defaultText): string {
   return t(`address.fieldName.${key}`);

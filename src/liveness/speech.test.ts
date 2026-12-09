@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,6 +10,8 @@ import {
   playedClips,
   type FakeServer,
 } from '../__tests__/voice-test-doubles';
+
+import type { VoiceManifest } from './voice-clips';
 
 type Speech = typeof import('./speech');
 
@@ -424,5 +428,158 @@ describe('the device voice', () => {
     await vi.waitFor(() => expect(deviceSpoken()).toEqual(['Nod your head']));
     const utterance = synth.speak.mock.calls.at(-1)?.[0] as FakeUtterance & { voice: { name: string } };
     expect(utterance.voice.name).toBe('Samantha');
+  });
+});
+
+// ─── The flow's language (kyc-core docs/VOICE_GUIDANCE.md, "Other languages", 2026-12-07) ─
+
+describe('the voice in the flow language', () => {
+  const FRENCH = { 'Hold still': 'Ne bougez plus', 'Nod your head': 'Hochez la tête' };
+  const toEnglish = (text: string) => Object.entries(FRENCH).find(([, fr]) => fr === text)?.[0] ?? text;
+  const flow = { language: 'fr', toEnglish };
+  const MULTI: VoiceManifest = {
+    version: 'v2',
+    voices: {
+      lyra: { languages: ['en'], gender: 'female', country: 'GB' },
+      elise: { languages: ['en'], gender: 'female', country: 'US' },
+      lucie: { languages: ['fr'], gender: 'female', country: 'FR' },
+      vitoria: { languages: ['pt-BR'], gender: 'female', country: 'BR' },
+      ines: { languages: ['pt'], gender: 'female', country: 'PT' },
+    },
+    fallbackCountry: 'US',
+    fallbackCountries: { fr: 'FR', pt: 'PT', 'pt-BR': 'BR' },
+    phrases: {
+      en: { 'presence.position.holdStill': 'Hold still', 'presence.challenge.nod': 'Nod your head' },
+      fr: { 'presence.position.holdStill': 'Ne bougez plus', 'presence.challenge.nod': 'Hochez la tête' },
+      pt: { 'presence.position.holdStill': 'Não se mexa' },
+      'pt-BR': { 'presence.position.holdStill': 'Fique parado' },
+    },
+  };
+  const NO_FRENCH: VoiceManifest = {
+    ...MULTI,
+    voices: { lyra: MULTI.voices.lyra!, elise: MULTI.voices.elise! },
+    phrases: { en: MULTI.phrases.en! },
+  };
+  const clipUrls = () => server.urls().filter((url) => url.endsWith('.mp3'));
+  /** The text and language of every line the browser was asked to say. */
+  const deviceSaid = () =>
+    synth.speak.mock.calls
+      .map(([u]) => u as FakeUtterance)
+      .filter((u) => u.text !== '')
+      .map((u) => [u.text, { language: u.lang }]);
+
+  /** A French-reading flow (or none) with a female local voice for a French ID, every clip in. */
+  async function speakerIn(
+    language: typeof flow | null,
+    manifest: VoiceManifest = MULTI,
+    voices?: Array<{ name: string; lang: string }>,
+  ): Promise<Speech> {
+    server = fakeServer({ manifest });
+    vi.stubGlobal('fetch', server.fetch);
+    const speech = await freshSpeech(voices);
+    speech.configureSpeech({ localVoice: 'female' });
+    speech.setSpeechApplicant({ country: 'FR', seed: 'person-1' });
+    speech.setSpeechFlowLanguage(language);
+    speech.primeSpeech();
+    speech.prepareVoiceClips(ASSETS_URL);
+    await vi.waitFor(() => expect(server.urls()).toContain(`${ASSETS_URL}/manifest.json`));
+    await vi.waitFor(() => expect(audio.contexts.at(-1)?.decodeAudioData.mock.calls.length ?? 0).toBe(clipUrls().length));
+    // The last decode resolves a tick after it is called.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return speech;
+  }
+
+  it('says the shown line with a voice that speaks the flow language', async () => {
+    const speech = await speakerIn(flow);
+    speech.speak('Ne bougez plus');
+    expect(playedClips()).toHaveLength(1);
+    expect(clipUrls()).toEqual(expect.arrayContaining([expect.stringContaining('/lucie/fr/presence.position.holdStill.mp3')]));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(deviceSpoken()).toEqual([]);
+  });
+
+  it('asks for the region the manifest has words for (pt-BR), not its primary language', async () => {
+    const speech = await speakerIn({ language: 'pt-BR', toEnglish: (t) => t });
+    speech.speak('Fique parado');
+    expect(playedClips()).toHaveLength(1);
+    expect(clipUrls()).toEqual(expect.arrayContaining([expect.stringContaining('/vitoria/pt-BR/')]));
+  });
+
+  it('with no Toden voice in the flow language, the browser says the line in it when it can', async () => {
+    const speech = await speakerIn(flow, NO_FRENCH, [{ name: 'Thomas', lang: 'fr-FR' }]);
+    speech.speak('Ne bougez plus');
+    await vi.waitFor(() => expect(deviceSaid()).toEqual([['Ne bougez plus', { language: 'fr' }]]));
+    expect(playedClips()).toHaveLength(0);
+  });
+
+  it('else says the English line, by a Toden voice, as before', async () => {
+    const speech = await speakerIn(flow, NO_FRENCH);
+    speech.speak('Ne bougez plus');
+    expect(playedClips()).toHaveLength(1);
+    expect(clipUrls()).toEqual(expect.arrayContaining([expect.stringContaining('/elise/en/')]));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(deviceSpoken()).toEqual([]);
+  });
+
+  it('else the browser says the English line in English', async () => {
+    server = fakeServer({ manifest: MULTI, manifestStatus: 404 });
+    vi.stubGlobal('fetch', server.fetch);
+    const speech = await freshSpeech();
+    speech.configureSpeech({ localVoice: 'female' });
+    speech.setSpeechApplicant({ country: 'FR' });
+    speech.setSpeechFlowLanguage(flow);
+    speech.primeSpeech();
+    speech.prepareVoiceClips(ASSETS_URL);
+    await vi.waitFor(() => expect(server.fetch).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    speech.speak('Hochez la tête');
+    await vi.waitFor(() => expect(deviceSaid()).toEqual([['Nod your head', { language: 'en-US' }]]));
+  });
+
+  it('changes nothing while the screen is in English', async () => {
+    const speech = await speakerIn(null);
+    speech.speak('Hold still');
+    expect(clipUrls()).toEqual(expect.arrayContaining([expect.stringContaining('/en/presence.position.holdStill.mp3')]));
+    expect(clipUrls().some((url) => url.includes('/fr/'))).toBe(false);
+    expect(playedClips()).toHaveLength(1);
+  });
+
+  it('changes nothing where the voice already speaks the flow language', async () => {
+    server = fakeServer({ manifest: MULTI });
+    vi.stubGlobal('fetch', server.fetch);
+    const speech = await freshSpeech();
+    speech.configureSpeech({ localVoice: 'female', language: 'fr-FR' });
+    speech.setSpeechApplicant({ country: 'FR' });
+    speech.setSpeechFlowLanguage(flow);
+    speech.prepareVoiceClips(ASSETS_URL);
+    await vi.waitFor(() => expect(clipUrls().length).toBeGreaterThan(0));
+    expect(clipUrls().every((url) => url.includes('/lucie/fr/'))).toBe(true);
+  });
+
+  it('knows the English of a translated line, and has nothing to say while the screen is English', async () => {
+    const { spokenLanguageOf } = await freshSpeech();
+    const pack = { 'Hold still': 'Ne bougez plus' };
+    expect(spokenLanguageOf('fr', pack)?.language).toBe('fr');
+    expect(spokenLanguageOf('fr', pack)?.toEnglish('Ne bougez plus')).toBe('Hold still');
+    expect(spokenLanguageOf('fr', pack)?.toEnglish('Bonjour Ada')).toBe('Bonjour Ada');
+    expect(spokenLanguageOf('fr', null)).toBeNull();
+  });
+});
+
+// ─── Whose accent (kyc-core docs/VOICE_GUIDANCE.md, "Who speaks", 2026-12-08) ─
+
+describe('the country the voice is matched to', () => {
+  it("is the holder's nationality before the country of the document", async () => {
+    const { applicantVoiceCountry } = await freshSpeech();
+    expect(applicantVoiceCountry({ holderNationality: 'NG', selectedCountry: 'CI', configCountry: 'FR' })).toBe('NG');
+    expect(applicantVoiceCountry({ holderNationality: null, selectedCountry: 'CI', configCountry: 'FR' })).toBe('CI');
+    expect(applicantVoiceCountry({ holderNationality: null, selectedCountry: null, configCountry: 'FR' })).toBe('FR');
+    expect(applicantVoiceCountry({})).toBeNull();
+  });
+
+  it('is what the flow tells the voice', () => {
+    const source = readFileSync(join(new URL('.', import.meta.url).pathname, '../components/VerificationModal.tsx'), 'utf8');
+    expect(source).toContain('holderNationality: state.holderNationality');
+    expect(source).toContain('setSpeechApplicant({ country: speechCountry');
   });
 });

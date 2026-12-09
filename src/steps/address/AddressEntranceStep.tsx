@@ -15,7 +15,7 @@ import { StreetViewFramer } from './StreetViewFramer';
 import { FramedStreetView } from './FramedStreetView';
 import { streetViewFrameUrlOf } from '../../lib/map-frame';
 import { Landmark } from '../../components/icons';
-import { useText } from '../../i18n';
+import { defaultText, useText } from '../../i18n';
 
 /**
  * The entrance step: Street View FIRST — it opens automatically wherever
@@ -64,10 +64,11 @@ export function AddressEntranceStep() {
     <>
     {camera.open && (
       <PhotoCamera
-        title={PHOTO_COPY.entranceTitle}
-        instruction={PHOTO_COPY.fitEntrance}
-        fileName={photoFileName(PHOTO_COPY.entranceTitle)}
-        onPhoto={(file) => photo.current?.pick(file)}
+        title={t(PHOTO_COPY.entranceTitle)}
+        instruction={t(PHOTO_COPY.fitEntrance)}
+        // The file's name stays English whatever the flow's language.
+        fileName={photoFileName(defaultText(PHOTO_COPY.entranceTitle))}
+        onPhoto={(file) => photo.current?.pick(file, 'camera')}
         onDismiss={camera.dismiss}
         onUpload={() => photo.current?.chooseFile()}
       />
@@ -159,7 +160,7 @@ export function AddressEntranceStep() {
             required={flow.photoMode === 'required'}
             uploaded={photoUploaded}
             uploading={flow.uploading}
-            onPick={(file) => void flow.pickPhoto(file)}
+            onPick={(file, capture) => void flow.pickPhoto(file, capture)}
             onRemove={flow.removePhoto}
             onTakePhoto={() => camera.show(null)}
             controlRef={photo}

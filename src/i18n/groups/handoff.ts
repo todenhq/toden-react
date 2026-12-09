@@ -125,5 +125,12 @@ export const HANDOFF_TEXTS: TextGroup = {
     },
     { key: 'handoff.sheet.completed.closing', label: 'Mobile sheet: closing', default: 'Closing this flow…' },
     { key: 'handoff.sheet.stayButton', label: 'Mobile sheet: stay button', default: "I'll stay on this device" },
+    { key: 'handoff.gate.dialogTitle', label: 'Gate: dialog title (screen readers)', default: 'Continue your verification' },
+    {
+      key: 'handoff.gate.dialogDescription',
+      label: 'Gate: dialog description (screen readers)',
+      default: 'Continue on your phone or this device',
+    },
+    { key: 'handoff.qrCode', label: 'QR code description', default: 'QR code' },
   ],
 };

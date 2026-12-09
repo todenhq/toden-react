@@ -4,7 +4,11 @@ import { recordJourneyEvent } from '../lib/step-log';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { CAPTURE_WIDTH, CAPTURE_HEIGHT, type VideoCaptureConstraints } from '../lib/capture-settings';
 import { inspectCameraStream } from '../lib/integrity-signals';
-import { acquireCamera, type FacingMode } from './camera-acquire';
+import { acquireCamera, openByDeviceId, type FacingMode } from './camera-acquire';
+import { colourlessCameras, pickOtherCamera, videoInputs } from '../lib/camera-switch';
+import { cameraColourCheckOn } from '../lib/camera-colour-switch';
+import { useOptionalVerificationConfig } from '../context/VerificationConfigContext';
+import { useText } from '../i18n';
 
 export type { FacingMode };
 
@@ -27,6 +31,13 @@ export interface UseCameraReturn {
   permissionDenied: boolean;
   restart: (facingMode?: FacingMode) => void;
   stop: () => void;
+  /** More than one camera is attached, so the person can move to another. */
+  canSwitch: boolean;
+  /**
+   * Opens the next camera, one not yet found without colour where there is
+   * one (lib/camera-switch.ts). Offered when the feed shows no colour.
+   */
+  switchCamera: () => void;
 }
 
 function stopAllTracks(stream: MediaStream | null) {
@@ -43,16 +54,24 @@ export function useCamera({
   const streamRef = useRef<MediaStream | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isReady, setIsReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A catalogue key for the SDK's own messages, or the browser's raw message.
+  const [error, setError] = useState<{ key: string } | { raw: string } | null>(null);
+  const t = useText();
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [canSwitch, setCanSwitch] = useState(false);
 
   // Hold the latest resolution in a ref so `startCamera` stays stable even
   // though callers pass a fresh object literal each render (which would
   // otherwise restart the camera on every render).
   const resolutionRef = useRef(resolution);
   resolutionRef.current = resolution;
+  // With the colour check switched off by the platform (lib/camera-colour-switch.ts),
+  // a camera remembered as colourless is opened like any other. A ref, so
+  // `startCamera` stays stable.
+  const colourCheckOnRef = useRef(true);
+  colourCheckOnRef.current = cameraColourCheckOn(useOptionalVerificationConfig()?.serverConfig.cameraColourCheck);
 
-  const startCamera = useCallback(async (mode: FacingMode, signal?: AbortSignal) => {
+  const startCamera = useCallback(async (mode: FacingMode, signal?: AbortSignal, deviceId?: string) => {
     setError(null);
     setPermissionDenied(false);
     setIsReady(false);
@@ -61,7 +80,9 @@ export function useCamera({
     stopAllTracks(streamRef.current);
 
     try {
-      const mediaStream = await acquireCamera(mode, resolutionRef.current);
+      const mediaStream = deviceId
+        ? await openByDeviceId(deviceId, resolutionRef.current)
+        : await acquireCamera(mode, resolutionRef.current, { avoidColourless: colourCheckOnRef.current });
 
       // If the effect was cleaned up while we awaited, stop the new stream immediately
       if (signal?.aborted) {
@@ -91,13 +112,14 @@ export function useCamera({
         }
         if (!signal?.aborted) {
           setIsReady(true);
+          countCameras(setCanSwitch);
         }
       }
     } catch (err) {
       // Don't surface errors if the effect was already cleaned up
       if (signal?.aborted) return;
 
-      const message = err instanceof Error ? err.message : 'Camera access failed';
+      const message = err instanceof Error ? { raw: err.message } : { key: 'general.camera.failed' };
 
       // On the journey too, for drop-off insights (lib/step-log.ts).
       recordCameraFailure(err);
@@ -107,12 +129,12 @@ export function useCamera({
         (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')
       ) {
         setPermissionDenied(true);
-        setError('Camera permission denied. Please allow camera access and try again.');
+        setError({ key: 'general.camera.permissionDenied' });
       } else if (
         err instanceof DOMException &&
         err.name === 'NotFoundError'
       ) {
-        setError('No camera found on this device.');
+        setError({ key: 'general.camera.notFound' });
       } else {
         setError(message);
       }
@@ -128,6 +150,20 @@ export function useCamera({
       videoRef.current.srcObject = null;
     }
   }, []);
+
+  const switchCamera = useCallback(() => {
+    void (async () => {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      const current = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId;
+      let next: string | null = null;
+      try {
+        next = pickOtherCamera(await navigator.mediaDevices.enumerateDevices(), current, colourlessCameras());
+      } catch {
+        return;
+      }
+      if (next) await startCamera(facingMode, undefined, next);
+    })();
+  }, [startCamera, facingMode]);
 
   const restart = useCallback(
     (mode?: FacingMode) => {
@@ -154,7 +190,17 @@ export function useCamera({
     };
   }, [facingMode, enabled, startCamera]);
 
-  return { videoRef, stream, isReady, error, permissionDenied, restart, stop };
+  const shownError = error === null ? null : 'key' in error ? t(error.key) : error.raw;
+  return { videoRef, stream, isReady, error: shownError, permissionDenied, restart, stop, canSwitch, switchCamera };
+}
+
+/** Says whether more than one camera is attached. Ids are listed only once a camera is allowed. */
+function countCameras(set: (many: boolean) => void): void {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  navigator.mediaDevices
+    .enumerateDevices()
+    .then((devices) => set(videoInputs(devices).length > 1))
+    .catch(() => undefined);
 }
 
 /**

@@ -43,7 +43,7 @@ export function TuckedRow({
       >
         {number}
         {done && (
-          <span className="absolute -bottom-1 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--verification-success,#0DA211)] text-white ring-2 ring-[var(--background)]">
+          <span className="absolute -bottom-1 -end-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--verification-success,#0DA211)] text-white ring-2 ring-[var(--background)]">
             <Check className="h-2.5 w-2.5" strokeWidth={3} />
           </span>
         )}
@@ -69,16 +69,16 @@ export function TuckedRow({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${title}. ${detail}. ${t('business.documents.change')}`}
+        aria-label={t('business.documents.changeNamed', { document: title, detail })}
         className={cn(
           card,
-          '-mt-3 rounded-b-xl border-t-0 pb-2.5 pt-5 text-left transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none',
+          '-mt-3 rounded-b-xl border-t-0 pb-2.5 pt-5 text-start transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none',
         )}
       >
         {body}
         <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-primary">
           {t('business.documents.change')}
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+          <ChevronRight className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden />
         </span>
       </button>
     );
@@ -87,7 +87,7 @@ export function TuckedRow({
   return (
     <div
       role="note"
-      aria-label={`${t('business.documents.status.next')}: ${title}. ${detail}`}
+      aria-label={t('business.documents.status.nextNamed', { document: title, detail })}
       className={cn(card, '-mb-3 rounded-t-xl border-b-0 pb-5 pt-2.5')}
     >
       {body}

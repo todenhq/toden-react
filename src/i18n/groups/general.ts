@@ -1,6 +1,7 @@
 import type { TextGroup } from '../types';
 import { GENERAL_ERROR_TEXTS } from './general-errors';
 import { GENERAL_LEAVE_TEXTS } from './general-leave';
+import { GENERAL_CHROME_TEXTS } from './general-chrome';
 
 /** The modal's chrome and banners, the screens around the flow, and the general error messages. */
 export const GENERAL_TEXTS: TextGroup = {
@@ -77,6 +78,7 @@ export const GENERAL_TEXTS: TextGroup = {
     },
     ...GENERAL_ERROR_TEXTS,
     ...GENERAL_LEAVE_TEXTS,
+    ...GENERAL_CHROME_TEXTS,
     { key: 'general.attribution.label', label: 'Footer: attribution label', default: 'Protected by' },
   ],
 };

@@ -25,6 +25,8 @@ export interface VoiceManifest {
   neighbours?: Record<string, string[]>;
   /** The country whose voices speak when nothing nearer does (US); absent from an older server. */
   fallbackCountry?: string;
+  /** The same per clip language (`fr`: `FR`); English is `fallbackCountry`. Absent from an older server. */
+  fallbackCountries?: Record<string, string>;
   /** Language, then phrase key, then the exact text of that clip. */
   phrases: Record<string, Record<string, string>>;
 }
@@ -51,13 +53,19 @@ export interface LocalVoiceRequest {
   neighbours?: boolean;
 }
 
-/** Which clips to load: the server's voice assets, a BCP-47 language, and the voice. */
+/** Which clips to load: the server's voice assets, the language to speak in, and the voice. */
 export interface VoiceClipSource {
   /** e.g. `https://api.toden.co/api/v1/assets/voices`. */
   assetsUrl: string;
   /** The workflow's own Toden voice; with `local`, the voice for everyone it has no local voice for. */
   voice?: string;
+  /** The language to speak in: the flow's pack code or a BCP-47 tag (clipLanguageOf). */
   language: string;
+  /**
+   * Spoken in when `language` has no Toden voice: the workflow's voice
+   * language (English). Absent where `language` is that language already.
+   */
+  fallbackLanguage?: string;
   local?: LocalVoiceRequest;
 }
 
@@ -84,6 +92,20 @@ export function normalisePhrase(text: string): string {
 /** The primary subtag of a BCP-47 tag, lower case: `en-US` is `en`. */
 export function primaryLanguage(tag: string): string {
   return tag.split(/[-_]/)[0].toLowerCase();
+}
+
+/**
+ * The manifest's key for a language tag: the tag itself where the manifest has
+ * that region's words (`pt-BR`, `zh-TW`), else its primary subtag (`en-US` is
+ * `en`), else null for a language with no clips.
+ */
+export function clipLanguageOf(manifest: VoiceManifest, tag: string): string | null {
+  const wanted = tag.replace(/_/g, '-').toLowerCase();
+  const phrases = manifest.phrases ?? {};
+  const exact = Object.keys(phrases).find((key) => key.toLowerCase() === wanted);
+  if (exact) return exact;
+  const primary = primaryLanguage(tag);
+  return phrases[primary] ? primary : null;
 }
 
 /** FNV-1a, 32 bit: one person's seed to a number that is the same on every run and every Toden SDK. */
@@ -121,14 +143,16 @@ export function openVoiceGender(seed: string): 'female' | 'male' {
  *     first neighbour with a voice of the gender asked for, else the first
  *     with any (the accent is borrowed either way, so the gender decides);
  *  3. the workflow's own `voice`;
- *  4. an American voice (the manifest's `fallbackCountry`), of the gender asked for.
+ *  4. a voice from the language's own country (the manifest's
+ *     `fallbackCountries[language]`, else `fallbackCountry`, American), of
+ *     the gender asked for.
  *
  * `off` skips 1 and 2. Several voices are told apart by the person's seed, so
  * they keep one voice all session. Without `local` only 3 applies (the device
  * voice, never chosen here, is decided by the caller).
  */
 export function pickVoice(manifest: VoiceManifest, source: Pick<VoiceClipSource, 'voice' | 'language' | 'local'>): string | null {
-  const lang = primaryLanguage(source.language);
+  const lang = clipLanguageOf(manifest, source.language) ?? primaryLanguage(source.language);
   const voices = manifest.voices ?? {};
   const speaks = (id: string) => voices[id]?.languages?.includes(lang) === true;
   const workflowVoice = source.voice && speaks(source.voice) ? source.voice : null;
@@ -155,7 +179,8 @@ export function pickVoice(manifest: VoiceManifest, source: Pick<VoiceClipSource,
     }
   }
   if (workflowVoice) return workflowVoice;
-  const fallback = manifest.fallbackCountry ? from(manifest.fallbackCountry) : [];
+  const fallbackCountry = manifest.fallbackCountries?.[lang] ?? manifest.fallbackCountry;
+  const fallback = fallbackCountry ? from(fallbackCountry) : [];
   return fallback.length > 0 ? one(preferred(fallback)) : null;
 }
 
@@ -168,9 +193,9 @@ export function phraseKeysByText(
   voice: string,
   language: string,
 ): Map<string, string> | null {
-  const lang = primaryLanguage(language);
-  const phrases = manifest.phrases?.[lang];
-  if (!manifest.voices?.[voice]?.languages?.includes(lang) || !phrases) return null;
+  const lang = clipLanguageOf(manifest, language);
+  const phrases = lang ? manifest.phrases?.[lang] : undefined;
+  if (!lang || !manifest.voices?.[voice]?.languages?.includes(lang) || !phrases) return null;
   const keys = new Map<string, string>();
   for (const [key, text] of Object.entries(phrases)) {
     if (typeof text === 'string') keys.set(normalisePhrase(text), key);
@@ -189,6 +214,12 @@ let context: AudioContext | null = null;
 let loadedSource: string | null = null;
 let loadGeneration = 0;
 let keysByText = new Map<string, string>();
+/**
+ * Which of the source's languages the clips are in, once the manifest is in:
+ * its `language`, or its `fallbackLanguage` where that has none. Null while
+ * the manifest is coming or when neither has a voice.
+ */
+let chosenLanguage: string | null = null;
 const buffers = new Map<string, AudioBuffer>();
 let playing: AudioBufferSourceNode | null = null;
 /** A load is in flight for the current set: the manifest or some clips are still coming. */
@@ -274,9 +305,33 @@ async function fetchClip(url: string, ctx: AudioContext): Promise<AudioBuffer | 
   }
 }
 
-function clipUrl(source: VoiceClipSource, voice: string, version: string, key: string): string {
-  const segments = [version, voice, primaryLanguage(source.language), `${key}.mp3`];
-  return `${source.assetsUrl}/${segments.map(encodeURIComponent).join('/')}`;
+function clipUrl(assetsUrl: string, voice: string, version: string, lang: string, key: string): string {
+  const segments = [version, voice, lang, `${key}.mp3`];
+  return `${assetsUrl}/${segments.map(encodeURIComponent).join('/')}`;
+}
+
+interface SpokenPick {
+  /** The source's language the voice speaks (`language` or `fallbackLanguage`). */
+  language: string;
+  /** The manifest's key for it (clipLanguageOf), part of every clip URL. */
+  lang: string;
+  voice: string;
+  keys: Map<string, string>;
+}
+
+/**
+ * The first of the source's languages a Toden voice speaks, with that voice,
+ * the manifest's key for the language and its clips; null when neither has one.
+ */
+function spokenIn(manifest: VoiceManifest, source: VoiceClipSource): SpokenPick | null {
+  for (const language of [source.language, source.fallbackLanguage]) {
+    if (!language) continue;
+    const lang = clipLanguageOf(manifest, language);
+    const voice = lang ? pickVoice(manifest, { ...source, language }) : null;
+    const keys = lang && voice ? phraseKeysByText(manifest, voice, language) : null;
+    if (lang && voice && keys) return { language, lang, voice, keys };
+  }
+  return null;
 }
 
 /**
@@ -290,7 +345,8 @@ export async function loadVoiceClips(source: VoiceClipSource): Promise<void> {
   const local = source.local
     ? `${source.local.choice}:${source.local.country?.toUpperCase() ?? ''}:${source.local.seed}:${source.local.neighbours !== false}`
     : '';
-  const sourceId = `${source.assetsUrl}|${source.voice ?? ''}|${primaryLanguage(source.language)}|${local}`;
+  const languages = `${source.language.toLowerCase()}|${source.fallbackLanguage?.toLowerCase() ?? ''}`;
+  const sourceId = `${source.assetsUrl}|${source.voice ?? ''}|${languages}|${local}`;
   if (sourceId === loadedSource) return;
   resetVoiceClips();
   loadedSource = sourceId;
@@ -305,21 +361,23 @@ export async function loadVoiceClips(source: VoiceClipSource): Promise<void> {
 
   const manifest = await fetchManifest(source.assetsUrl);
   if (generation !== loadGeneration) return;
-  // Only now is it known who speaks: the manifest says which voices are whose.
-  const voice = manifest ? pickVoice(manifest, source) : null;
-  const keys = manifest && voice ? phraseKeysByText(manifest, voice, source.language) : null;
-  const ctx = keys ? ensureContext() : null;
-  if (!manifest || !voice || !keys || !ctx) {
+  // Only now is it known who speaks, and in which language: the manifest says
+  // which voices are whose and what each speaks.
+  const pick = manifest ? spokenIn(manifest, source) : null;
+  const ctx = pick ? ensureContext() : null;
+  if (!manifest || !pick || !ctx) {
     settle();
     return;
   }
+  const { voice, lang, keys } = pick;
   keysByText = keys;
+  chosenLanguage = pick.language;
   manifestKnown = true;
   notify();
 
   await Promise.all(
     [...new Set(keys.values())].map(async (key) => {
-      const buffer = await fetchClip(clipUrl(source, voice, manifest.version, key), ctx);
+      const buffer = await fetchClip(clipUrl(source.assetsUrl, voice, manifest.version, lang, key), ctx);
       if (buffer && generation === loadGeneration) {
         buffers.set(key, buffer);
         notify();
@@ -339,6 +397,16 @@ export function clipState(text: string): 'ready' | 'loading' | 'none' {
   if (key && buffers.has(key)) return 'ready';
   if (!loading) return 'none';
   return !manifestKnown || key ? 'loading' : 'none';
+}
+
+/**
+ * The language the clips are in (the source's `language` or its
+ * `fallbackLanguage`, as asked): undefined while the manifest is coming, null
+ * when there are none (no load, or neither language has a voice).
+ */
+export function clipLanguage(): string | null | undefined {
+  if (manifestKnown) return chosenLanguage;
+  return loading ? undefined : null;
 }
 
 /**
@@ -421,6 +489,7 @@ export function resetVoiceClips(): void {
   loadGeneration += 1;
   loadedSource = null;
   keysByText = new Map();
+  chosenLanguage = null;
   buffers.clear();
   loading = false;
   manifestKnown = false;

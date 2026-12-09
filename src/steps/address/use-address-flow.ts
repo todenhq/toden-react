@@ -16,6 +16,7 @@ import { usePinActions } from './use-pin-actions';
 import { geoDefaultCountry } from './country-adoption';
 import type { VerificationStep } from '../../types/config';
 import { useText } from '../../i18n';
+import type { UploadCapture } from '../../services/api';
 
 // The address flow's shared brain: every address step mounts this hook and
 // gets the same derived flags, the same step list, and the same actions —
@@ -106,11 +107,11 @@ export function useAddressFlow() {
   // move) live in use-pin-actions.ts — split per the 200-line rule.
   const pinActions = usePinActions({ config, state, dispatch, setError });
 
-  const pickPhoto = async (file: File) => {
+  const pickPhoto = async (file: File, capture: UploadCapture) => {
     setError(null);
     setUploading(true);
     try {
-      const mediaId = await uploadAddressPhoto(config.api, file, t);
+      const mediaId = await uploadAddressPhoto(config.api, file, capture, t);
       dispatch({ type: 'SET_MEDIA_ID', payload: { mediaType: 'addressPhoto', mediaId } });
       dispatch({ type: 'SET_ADDRESS_PHOTO_PREVIEW', payload: URL.createObjectURL(file) });
     } catch (err) {

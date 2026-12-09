@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ASSETS_URL, FakeAudioContext, MANIFEST, audio, fakeServer } from '../__tests__/voice-test-doubles';
-import { pickVoice, voiceSeedNumber, type VoiceManifest } from './voice-clips';
+import { clipLanguageOf, pickVoice, voiceSeedNumber, type VoiceManifest } from './voice-clips';
 
 // "Nigerians get a Nigerian voice, Kenyans get a Kenyan voice" (user,
 // 2026-11-21): a workflow's `localVoice` gives the applicant a Toden voice from
@@ -203,5 +203,46 @@ describe('loading a local voice', () => {
     const voicesAsked = server.urls().filter((url) => url.endsWith('.mp3')).map((url) => url.split('/').at(-3));
     expect(new Set(voicesAsked)).toEqual(new Set(['lyra', 'keith']));
     expect(voicesAsked.at(-1)).toBe('keith');
+  });
+});
+
+// "The voice speaks the language the flow is shown in" (product owner,
+// 2026-12-07; kyc-core docs/VOICE_GUIDANCE.md, "Other languages").
+describe('a voice in another language (2026-12-07)', () => {
+  const manifest: VoiceManifest = {
+    version: 'v',
+    voices: {
+      elise: { languages: ['en'], gender: 'female', country: 'US' },
+      lucie: { languages: ['fr'], gender: 'female', country: 'FR' },
+      bakumba: { languages: ['fr'], gender: 'male', country: 'SN' },
+      keli: { languages: ['fr'], gender: 'female', country: 'CI' },
+      vitoria: { languages: ['pt-BR'], gender: 'female', country: 'BR' },
+    },
+    neighbours: { TG: ['CI', 'SN'] },
+    fallbackCountry: 'US',
+    fallbackCountries: { fr: 'FR', 'pt-BR': 'BR' },
+    phrases: { en: { a: 'A' }, fr: { a: 'A' }, 'pt-BR': { a: 'A' } },
+  };
+  const person = (country: string) => ({ choice: 'any' as const, country, seed: 'p' });
+
+  it('keys a language by the region where the manifest has it, else its primary subtag', () => {
+    expect(clipLanguageOf(manifest, 'pt-BR')).toBe('pt-BR');
+    expect(clipLanguageOf(manifest, 'pt_br')).toBe('pt-BR');
+    expect(clipLanguageOf(manifest, 'fr-CA')).toBe('fr');
+    expect(clipLanguageOf(manifest, 'en-US')).toBe('en');
+    expect(clipLanguageOf(manifest, 'pt')).toBeNull();
+  });
+
+  it('gives a Senegalese ID a Senegalese voice in French, and a Togolese one a neighbour that speaks French', () => {
+    expect(pickVoice(manifest, { language: 'fr', local: person('SN') })).toBe('bakumba');
+    expect(pickVoice(manifest, { language: 'fr', local: { ...person('TG'), choice: 'female' } })).toBe('keli');
+    expect(pickVoice(manifest, { language: 'fr', local: { ...person('TG'), choice: 'male' } })).toBe('bakumba');
+  });
+
+  it('falls back to the language\'s own country, never to an American voice that cannot speak it', () => {
+    expect(pickVoice(manifest, { language: 'fr', local: person('BE') })).toBe('lucie');
+    expect(pickVoice(manifest, { language: 'fr', local: person('NG') })).toBe('lucie');
+    expect(pickVoice(manifest, { language: 'en', local: person('BE') })).toBe('elise');
+    expect(pickVoice(manifest, { language: 'pt-BR', local: person('PT') })).toBe('vitoria');
   });
 });

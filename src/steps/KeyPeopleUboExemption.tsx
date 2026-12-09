@@ -41,7 +41,7 @@ export function KeyPeopleUboExemption({
         <span className="text-sm text-muted-foreground">{t('keyPeople.exemption.label')}</span>
       </label>
       {checked && !hasUbos && (
-        <p className="pl-7 text-xs text-muted-foreground">{t('keyPeople.exemption.note')}</p>
+        <p className="ps-7 text-xs text-muted-foreground">{t('keyPeople.exemption.note')}</p>
       )}
     </div>
   );

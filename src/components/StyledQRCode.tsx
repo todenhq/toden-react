@@ -12,6 +12,7 @@
 // underneath (qrcode-generator) is tiny and dependency-free.
 import qrcode from 'qrcode-generator';
 import { useMemo } from 'react';
+import { useText } from '../i18n';
 
 /** The three big squares. Their geometry is fixed by the spec, at 7x7 each. */
 const FINDER = 7;
@@ -93,6 +94,7 @@ function Finder({ row, col }: { row: number; col: number }) {
 }
 
 export function StyledQRCode({ value, size = 240, logo, className, title }: StyledQRCodeProps) {
+  const t = useText();
   const { count, dark } = useMemo(() => {
     // Type 0 = pick the smallest version that fits. Level H (30% recovery),
     // which is what pays for the cleared centre the logo sits in.
@@ -143,7 +145,7 @@ export function StyledQRCode({ value, size = 240, logo, className, title }: Styl
       height={rendered}
       className={className}
       role="img"
-      aria-label={title ?? 'QR code'}
+      aria-label={title ?? t('handoff.qrCode')}
       shapeRendering="geometricPrecision"
     >
       {/* The code carries its own ground and quiet zone, so it is legible on any

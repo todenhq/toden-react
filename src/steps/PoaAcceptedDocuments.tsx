@@ -2,11 +2,11 @@
 
 import React from 'react';
 import { Calendar, FileText, House, Landmark, Stamp, Zap, type AppIconComponent } from '../components/icons';
-import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
 import { cn } from '../lib/utils';
 import { SheetCard, SheetRadio, SheetTile } from '../components/SheetParts';
 import { poaKindDays, poaKindSummary, poaPeriodLabel } from '../lib/poa-subtypes';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import type { PoaDocumentType, ProofOfAddressConfig } from '../types/config';
 
 /**
@@ -60,7 +60,7 @@ export function PoaAcceptedDocuments({
   otherLabel: string | null;
 }) {
   const t = useText();
-  const language = useVerificationConfig().language;
+  const { code: language } = useFlowLanguage();
   return (
     // No visible heading: the kinds' names say what the choice is.
     <SheetCard role="radiogroup" label={t('proofOfAddress.documentType')}>
@@ -79,7 +79,7 @@ export function PoaAcceptedDocuments({
             disabled={disabled}
             onClick={() => onChange(kind)}
             className={cn(
-              'flex w-full items-center gap-4 p-4 text-left transition-colors duration-150 motion-reduce:transition-none',
+              'flex w-full items-center gap-4 p-4 text-start transition-colors duration-150 motion-reduce:transition-none',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed',
               checked ? 'bg-primary/[0.08]' : 'hover:bg-primary/[0.05] disabled:opacity-50',
             )}

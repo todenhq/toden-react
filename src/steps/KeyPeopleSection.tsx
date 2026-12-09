@@ -96,7 +96,7 @@ export function KeyPeopleSection({
                   key={index}
                   type="button"
                   onClick={() => onQuickAdd(index)}
-                  className="flex items-center gap-2 rounded-full border border-border py-1.5 pl-3 pr-2 text-sm font-medium transition-colors hover:border-primary/40 hover:bg-muted/40"
+                  className="flex items-center gap-2 rounded-full border border-border py-1.5 ps-3 pe-2 text-sm font-medium transition-colors hover:border-primary/40 hover:bg-muted/40"
                 >
                   {row.isCorporate ? (
                     <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />

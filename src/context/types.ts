@@ -285,6 +285,14 @@ export interface VerificationState {
    * that ID type is offered in this country.
    */
   countrySwitchHint: { country: AnyCountry; idType: AnyIdType } | null;
+  /**
+   * The holder's nationality where the document names one other than its own
+   * country (a residence card), from the server's capture check (ISO-2). The
+   * liveness voice speaks that accent rather than the issuer's (kyc-core
+   * docs/VOICE_GUIDANCE.md, "Who speaks", 2026-12-08). Personal data: never
+   * logged, never sent anywhere; cleared with the document.
+   */
+  holderNationality: string | null;
 
   // Step 2 – ID type selection
   selectedIdType: AnyIdType | null;
@@ -546,6 +554,8 @@ export type VerificationAction =
   // Remember the document's own country while the applicant chooses one (see
   // `countrySwitchHint`); null forgets it.
   | { type: 'SET_COUNTRY_SWITCH_HINT'; payload: { country: AnyCountry; idType: AnyIdType } | null }
+  // The holder's nationality from the latest capture check (null when it named none).
+  | { type: 'SET_HOLDER_NATIONALITY'; payload: string | null }
   | { type: 'SELECT_ID_TYPE'; payload: AnyIdType }
   // Multi-ID: commit the current slot's evidence (ID type + number/documents)
   // and move to nextStep — the next slot's picker, or liveness after the last.

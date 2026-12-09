@@ -29,7 +29,7 @@ export function KeyPersonKindToggle({
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium leading-none">{t('keyPeople.form.kind.label')}</span>
-      <div role="radiogroup" aria-label="Who is this?" className="grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label={t('keyPeople.form.kind.label')} className="grid grid-cols-2 gap-2">
         {options.map(({ value, label, Icon }) => {
           const selected = isCorporate === value;
           return (

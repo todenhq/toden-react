@@ -9,7 +9,7 @@ import {
   captureProblemMessages,
   captureProblemSides,
   captureRetakeLabel, canContinueAnyway, canSwitchDocumentCountry, captureDocumentNounKey, hasWrongCountry,
-  captureFooter, issuerIsOffered, issuingCountryOf, wrongCountryComparison, wrongCountryCopy, wrongCountryIssuer,
+  captureFooter, holderNationality, issuerIsOffered, issuingCountryOf, nationalityOf, wrongCountryComparison, wrongCountryCopy, wrongCountryIssuer,
   type DocumentCaptureCheckResult, type DocumentCountrySwitchInput } from './document-capture-check';
 
 describe('captureCheckProblems', () => {
@@ -344,5 +344,42 @@ describe('what the review footer shows', () => {
     expect(captureFooter([noFace], false)).toEqual({ kind: 'notice' });
     expect(captureFooter([{ side: 'back', kind: 'not_complete' }], true)).toEqual({ kind: 'notice' });
     expect(captureFooter([], false)).toEqual({ kind: 'continue' });
+  });
+});
+
+// ─── The holder's nationality (kyc-core docs/VOICE_GUIDANCE.md, "Who speaks", 2026-12-08) ─
+
+describe("the holder's nationality from the capture check", () => {
+  const card = (over: Partial<DocumentCaptureCheckResult> = {}): DocumentCaptureCheckResult => ({
+    side: 'back', face: null, barcode: null, ...over,
+  });
+
+  it('keeps a real ISO-2 code from any side, upper case', () => {
+    expect(nationalityOf(card({ country: true, nationality: 'ng' }))).toBe('NG');
+    expect(holderNationality([null, card({ side: 'front' }), card({ country: true, nationality: 'ng' })])).toBe('NG');
+  });
+
+  it('keeps nothing from an older server, or from an answer that is not a country code', () => {
+    expect(holderNationality([card()])).toBeNull();
+    expect(holderNationality([card({ nationality: null })])).toBeNull();
+    expect(holderNationality([card({ nationality: 'Nigerian' })])).toBeNull();
+    expect(holderNationality([card({ nationality: 'NGA' })])).toBeNull();
+    expect(holderNationality([card({ nationality: 42 })])).toBeNull();
+    expect(holderNationality([])).toBeNull();
+  });
+});
+
+describe('a blurry document (2026-12-08)', () => {
+  // The verification fails a document too blurry to read, so it is taken
+  // again before submitting, with no way past it.
+  it('asks for a retake after a cut-off document, and never lets it through', () => {
+    const problems = captureCheckProblems([{ side: 'front', face: null, barcode: null, complete: false, sharp: false }]);
+    expect(problems.map((p) => p.kind)).toEqual(['not_complete', 'blurry']);
+    expect(canContinueAnyway([{ side: 'front', kind: 'blurry' }])).toBe(false);
+    expect(captureProblemMessage('blurry')).toMatch(/blurry/);
+  });
+
+  it('says nothing when the server did not measure the focus', () => {
+    expect(captureCheckProblems([{ side: 'front', face: null, barcode: null }])).toEqual([]);
   });
 });

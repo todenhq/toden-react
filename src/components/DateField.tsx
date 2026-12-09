@@ -14,6 +14,8 @@ import { cn } from '../lib/utils';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
 import { PickerSurface, usePickerSheet } from './PickerSurface';
+import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 
 export function formatIsoDate(date: Date): string {
   const m = `${date.getMonth() + 1}`.padStart(2, '0');
@@ -43,6 +45,8 @@ export function DateField({
   title?: string;
   onChange: (value: string | undefined) => void;
 }) {
+  const t = useText();
+  const { code: language } = useFlowLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -83,21 +87,21 @@ export function DateField({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-left text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
           !selected && 'text-muted-foreground',
         )}
       >
         <CalendarIcon className="h-4 w-4 shrink-0 opacity-60" />
         {selected
-          ? selected.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
-          : placeholder ?? 'Pick a date'}
+          ? selected.toLocaleDateString(language, { year: 'numeric', month: 'long', day: 'numeric' })
+          : placeholder ?? t('general.date.pick')}
       </button>
 
       <PickerSurface
         sheet={sheet}
         open={open}
         onClose={() => setOpen(false)}
-        title={title ?? placeholder ?? 'Pick a date'}
+        title={title ?? placeholder ?? t('general.date.pick')}
         menuRef={menuRef}
         // The height budget has to be APPLIED, not just computed: without it
         // the calendar renders at its natural height and runs past the

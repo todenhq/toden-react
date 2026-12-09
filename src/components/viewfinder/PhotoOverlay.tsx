@@ -9,9 +9,9 @@ import {
   HintPill,
   Shutter,
   SideButton,
-  TORCH_CAPTION_OFF,
-  TORCH_CAPTION_ON,
-  UPLOAD_CAPTION,
+  UPLOAD_CAPTION_KEY,
+  torchCaptionKey,
+  torchLabelKey,
 } from './ImmersiveBottomBar';
 import { useBoxSize } from './InlineOverlay';
 import { hintTop, safeTop } from '../../lib/immersive-layout';
@@ -52,6 +52,7 @@ export function PhotoOverlay(p: PhotoOverlayProps) {
 }
 
 function ImmersivePhotoOverlay(p: PhotoOverlayProps) {
+  const t = useText();
   return (
     <>
       <TopBar onBack={p.onBack} documentLabel={p.title} onClose={p.onClose} />
@@ -74,8 +75,8 @@ function ImmersivePhotoOverlay(p: PhotoOverlayProps) {
         onToggleTorch={p.onToggleTorch}
         primaryColor={p.primaryColor}
         shutterIcon={Camera}
-        shutterLabel={PHOTO_COPY.shutter}
-        uploadHint={PHOTO_COPY.uploadHint}
+        shutterLabel={t(PHOTO_COPY.shutter)}
+        uploadHint={t(PHOTO_COPY.uploadHint)}
       />
     </>
   );
@@ -107,7 +108,7 @@ function InlinePhotoOverlay(p: PhotoOverlayProps) {
           onClick={p.onBack}
           size={layout.topRowHeight}
           className="absolute top-0"
-          style={{ left: layout.edge }}
+          style={{ insetInlineStart: layout.edge }}
         />
         <div className="absolute inset-x-0 top-0 flex justify-center">
           <DocumentPill
@@ -122,7 +123,7 @@ function InlinePhotoOverlay(p: PhotoOverlayProps) {
             onClick={p.onClose}
             size={layout.topRowHeight}
             className="absolute top-0"
-            style={{ right: layout.edge }}
+            style={{ insetInlineEnd: layout.edge }}
           />
         )}
       </div>
@@ -155,11 +156,11 @@ function InlinePhotoOverlay(p: PhotoOverlayProps) {
           {p.onUpload && (
             <>
               <span id={uploadHintId} className="sr-only">
-                {PHOTO_COPY.uploadHint}
+                {t(PHOTO_COPY.uploadHint)}
               </span>
               <SideButton
                 icon={Image}
-                caption={layout.sideCaptions ? UPLOAD_CAPTION : undefined}
+                caption={layout.sideCaptions ? t(UPLOAD_CAPTION_KEY) : undefined}
                 label={t('uploadDocument.camera.uploadInstead')}
                 describedBy={uploadHintId}
                 onClick={p.onUpload}
@@ -177,15 +178,15 @@ function InlinePhotoOverlay(p: PhotoOverlayProps) {
             blockedReason={PHOTO_SHUTTER.blockedReason}
             size={layout.shutterSize}
             icon={Camera}
-            label={PHOTO_COPY.shutter}
+            label={t(PHOTO_COPY.shutter)}
           />
         </div>
         <div className={slot} style={{ height: layout.shutterSize }}>
           {p.hasTorch && (
             <SideButton
               icon={p.torch ? Flash : FlashOff}
-              caption={layout.sideCaptions ? (p.torch ? TORCH_CAPTION_ON : TORCH_CAPTION_OFF) : undefined}
-              label={p.torch ? 'Turn off the torch' : 'Turn on the torch'}
+              caption={layout.sideCaptions ? t(torchCaptionKey(p.torch)) : undefined}
+              label={t(torchLabelKey(p.torch))}
               lit={p.torch}
               litColour={p.primaryColor}
               onClick={p.onToggleTorch}

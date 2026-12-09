@@ -15,7 +15,7 @@ import type { TextFn } from '../i18n/types';
 import { isBusinessFlow } from '../lib/business';
 import { nextBusinessStep, prevBusinessStep } from '../lib/business-application';
 import {
-  bankAccountChoosePlaceholder, bankAccountStepFor, defaultBankAccountCountry, isBankAccountCountry, FALLBACK_BANK_ACCOUNT_FIELDS, PREVIEW_BANKS, shownBankAccountFields, validateBankAccountFields,
+  bankAccountChoosePlaceholder, bankAccountStepFor, defaultBankAccountCountry, isBankAccountCountry, fallbackBankAccountFields, PREVIEW_BANKS, shownBankAccountFields, validateBankAccountFields,
   type Bank, type BankAccountCountry, type BankAccountField, type BankAccountFieldKey, type BankAccountHolder,
 } from '../lib/bank-account';
 import { bankAccountBackStep } from '../lib/bank-account-nav';
@@ -141,7 +141,7 @@ export function BankAccountStep() {
   };
 
   if (!step || !country) return null;
-  const served = list === null ? [] : list.fields.length > 0 ? list.fields : FALLBACK_BANK_ACCOUNT_FIELDS;
+  const served = list === null ? [] : list.fields.length > 0 ? list.fields : fallbackBankAccountFields(t);
   const fields = shownBankAccountFields(served, holder, home, state);
 
   /** A new country: its own banks and fields, so everything picked for the last one goes. */

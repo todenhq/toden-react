@@ -26,10 +26,10 @@ describe('the desktop window', () => {
 
   it('shows the close button on every screen size, last in the row', () => {
     const header = read('components/VerificationHeader.tsx');
-    const close = header.indexOf('aria-label="Close"');
+    const close = header.indexOf("aria-label={t('common.close')}");
     expect(close).toBeGreaterThan(-1);
     const button = header.slice(header.lastIndexOf('<button', close), close);
     expect(button).not.toContain('xl:hidden');
-    expect(close).toBeGreaterThan(header.indexOf("aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}"));
+    expect(close).toBeGreaterThan(header.indexOf("aria-label={t(fullscreen ? 'general.header.exitFullscreen' : 'general.header.fullscreen')}"));
   });
 });

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, MapPin } from '../../components/icons';
 import { AddressMap } from '../../components/AddressMap';
 import { MapPinMarker } from '../../components/MapPinMarker';
+import { DocumentViewer, type ViewerPage } from '../../components/DocumentViewer';
 import { StepHeader } from '../../components/StepHeader';
 import { LineSkeleton } from '../../components/LineSkeleton';
 import { Button } from '../../components/ui/button';
@@ -12,7 +13,7 @@ import { useVerificationContext } from '../../context/VerificationContext';
 import { useVerificationConfig } from '../../context/VerificationConfigContext';
 import { useAddressFlow } from './use-address-flow';
 import { SaveAddressSheet } from './SaveAddressSheet';
-import { ADDRESS_LINE_PENDING, displayAddressLine } from './flow-steps';
+import { displayAddressLine } from './flow-steps';
 import { missingAddressFieldsMessage, missingRequiredAddressFields } from './address-field-modes';
 import { useText } from '../../i18n';
 import { AddressSandboxOutcome } from './AddressSandboxOutcome';
@@ -108,17 +109,23 @@ export function AddressReviewStep() {
       ? `https://maps.googleapis.com/maps/api/streetview?size=240x240&pano=${encodeURIComponent(frame.panoId)}&heading=${frame.heading}&pitch=${frame.pitch}&fov=${frame.fov}&key=${encodeURIComponent(flow.googleKey)}`
       : proxyThumb;
   const hero = photoPreview
-    ? { src: photoPreview, alt: 'Entrance photo' }
+    ? { src: photoPreview, alt: t('address.photo.badge') }
     : frameThumb
-      ? { src: frameThumb, alt: 'Street View entrance' }
+      ? { src: frameThumb, alt: t('address.review.streetViewAlt') }
       : null;
-  const second = photoPreview && frameThumb ? { src: frameThumb, alt: 'Street View entrance' } : null;
+  const second = photoPreview && frameThumb ? { src: frameThumb, alt: t('address.review.streetViewAlt') } : null;
+
+  // Either picture opens the document viewer, to look at it closely.
+  const [viewing, setViewing] = useState<number | null>(null);
+  const viewerPages: ViewerPage[] = [hero, second]
+    .filter((p): p is { src: string; alt: string } => !!p)
+    .map((p) => ({ key: p.src, label: p.alt, src: p.src, alt: t('uploadDocument.viewer.photoNamed', { document: p.alt }) }));
 
   const edit = (step: 'address-collection' | 'address-entrance') =>
     dispatch({ type: 'SET_STEP', payload: step });
 
   // Beside the address, unless an entrance hangs over the band: the band's
-  // pr-32 (128) put Edit flush against the 112-wide photo at right-4, and
+  // pe-32 (128) put Edit flush against the 112-wide photo at end-4, and
   // widening it starves the pill on a 360px phone, so Edit moves under the
   // address instead. RN and Flutter draw the same.
   const editButton = (
@@ -152,7 +159,7 @@ export function AddressReviewStep() {
               <div className="relative h-48 w-full sm:h-56">
                 <img
                   src={staticMapSrc}
-                  alt="Map of the pinned location"
+                  alt={t('address.review.mapAlt')}
                   onError={() => setStaticMapFailed(true)}
                   className="h-full w-full object-cover"
                 />
@@ -175,25 +182,31 @@ export function AddressReviewStep() {
             )}
             <button
               type="button"
-              aria-label="Edit the pinned location"
+              aria-label={t('address.review.editPin')}
               onClick={() => edit('address-collection')}
               className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             />
             {/* The entrance hangs over the map's bottom edge — clipped to the
                 address like a photo to a document, and BIG enough to read. */}
             {hero && (
-              <img
-                src={hero.src}
-                alt={hero.alt}
-                className="absolute -bottom-10 right-4 z-20 h-28 w-28 rounded-2xl border-4 border-background object-cover shadow-xl"
-              />
+              <button
+                type="button"
+                onClick={() => setViewing(0)}
+                aria-label={t('uploadDocument.viewer.viewNamed', { document: hero.alt })}
+                className="absolute -bottom-10 end-4 z-20 h-28 w-28 cursor-zoom-in overflow-hidden rounded-2xl border-4 border-background shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <img src={hero.src} alt={hero.alt} className="h-full w-full object-cover" />
+              </button>
             )}
             {second && (
-              <img
-                src={second.src}
-                alt={second.alt}
-                className="absolute -bottom-10 right-36 z-20 h-20 w-20 rounded-xl border-4 border-background object-cover shadow-lg"
-              />
+              <button
+                type="button"
+                onClick={() => setViewing(1)}
+                aria-label={t('uploadDocument.viewer.viewNamed', { document: second.alt })}
+                className="absolute -bottom-10 end-36 z-20 h-20 w-20 cursor-zoom-in overflow-hidden rounded-xl border-4 border-background shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <img src={second.src} alt={second.alt} className="h-full w-full object-cover" />
+              </button>
             )}
           </div>
         )}
@@ -201,7 +214,7 @@ export function AddressReviewStep() {
         {/* The success card's header-band language, so the confirmation and
             the "check active" card read as one design. */}
         <div className="bg-primary/[0.06] px-4 pb-4 pt-4">
-          <div className={cn('flex items-start justify-between gap-3', hero && 'min-h-[4.25rem] pr-32')}>
+          <div className={cn('flex items-start justify-between gap-3', hero && 'min-h-[4.25rem] pe-32')}>
             <div className="min-w-0 space-y-1">
               <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
                 <MapPin className="h-3 w-3" />
@@ -218,7 +231,7 @@ export function AddressReviewStep() {
                 ) : displayAddressLine(state.address) ? (
                   displayAddressLine(state.address)
                 ) : flow.labelling ? (
-                  <LineSkeleton label={ADDRESS_LINE_PENDING} size="base" width="70%" />
+                  <LineSkeleton label={t('address.line.pending')} size="base" width="70%" />
                 ) : (
                   t('address.line.unavailable')
                 )}
@@ -273,6 +286,13 @@ export function AddressReviewStep() {
           onDecided={() => void flow.confirm()}
         />
       )}
+      <DocumentViewer
+        pages={viewerPages}
+        index={viewing}
+        onIndexChange={setViewing}
+        onClose={() => setViewing(null)}
+        switchLabel={t('uploadDocument.viewer.pictures')}
+      />
     </div>
   );
 }

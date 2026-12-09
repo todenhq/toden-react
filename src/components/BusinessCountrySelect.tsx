@@ -6,10 +6,12 @@ import { FlagMark } from './CountryFlag';
 import { cn } from '../lib/utils';
 import { businessCountryName, groupBusinessCountries } from '../lib/business';
 import { groupCountriesByRegion } from '../lib/regions';
+import { REGION_KEYS } from './CountryRegionPicker';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
 import { PickerSurface, pickerListProps, usePickerSheet } from './PickerSurface';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 
 /**
  * Registry-country picker for the business (KYB) details step: a searchable
@@ -58,6 +60,7 @@ export function BusinessCountrySelect({
   disabled?: boolean;
 }) {
   const t = useText();
+  const { code: language } = useFlowLanguage();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
@@ -76,27 +79,27 @@ export function BusinessCountrySelect({
     const code = defaultCode?.trim().toUpperCase();
     if (!code || !countries.includes(code)) return null;
     const q = query.trim().toLowerCase();
-    if (q && !businessCountryName(code).toLowerCase().includes(q) && !code.toLowerCase().includes(q)) {
+    if (q && !businessCountryName(code, language).toLowerCase().includes(q) && !code.toLowerCase().includes(q)) {
       return null;
     }
     return code;
-  }, [defaultCode, countries, query]);
+  }, [defaultCode, countries, query, language]);
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const visible = q
       ? countries.filter(
           (code) =>
-            businessCountryName(code).toLowerCase().includes(q) || code.toLowerCase().includes(q),
+            businessCountryName(code, language).toLowerCase().includes(q) || code.toLowerCase().includes(q),
         )
       : countries;
     // Shown pinned above, so it must not also appear in its own continent.
     const rest = pinned ? visible.filter((code) => code !== pinned) : visible;
     if (groupAll) {
-      return groupCountriesByRegion(rest).map((g) => ({ label: g.region, countries: g.countries }));
+      return groupCountriesByRegion(rest, language).map((g) => ({ label: t(REGION_KEYS[g.region]), countries: g.countries }));
     }
-    return groupBusinessCountries(rest, t);
-  }, [countries, query, groupAll, pinned, t]);
+    return groupBusinessCountries(rest, t, language);
+  }, [countries, query, groupAll, pinned, t, language]);
 
   // Close on outside click / Escape; focus the search box when opened. Neither
   // in the sheet: it takes its own outside taps and drags, and focusing would
@@ -141,11 +144,11 @@ export function BusinessCountrySelect({
         type="button"
         role="combobox"
         aria-expanded={open}
-        aria-label="Country of registration"
+        aria-label={t('business.details.countryLabel')}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-left text-base sm:text-sm',
+          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-base sm:text-sm',
           'ring-offset-background transition-colors',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           // Reads as settled rather than broken: no hover affordance, and the
@@ -153,8 +156,8 @@ export function BusinessCountrySelect({
           disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-accent/40',
         )}
       >
-        <FlagMark code={value} size="sm" title={businessCountryName(value)} />
-        <span className="flex-1 truncate">{businessCountryName(value)}</span>
+        <FlagMark code={value} size="sm" title={businessCountryName(value, language)} />
+        <span className="flex-1 truncate">{businessCountryName(value, language)}</span>
         {!disabled && <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />}
       </button>
 
@@ -176,7 +179,7 @@ export function BusinessCountrySelect({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('business.country.searchPlaceholder')}
-              aria-label="Search countries"
+              aria-label={t('general.country.search')}
               className="h-11 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
             />
           </div>
@@ -187,13 +190,13 @@ export function BusinessCountrySelect({
                   type="button"
                   onClick={() => pick(pinned)}
                   className={cn(
-                    'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-base transition-colors sm:text-sm',
+                    'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-start text-base transition-colors sm:text-sm',
                     'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
                     pinned === value && 'bg-primary/5 font-medium',
                   )}
                 >
-                  <FlagMark code={pinned} title={businessCountryName(pinned)} />
-                  <span className="truncate">{businessCountryName(pinned)}</span>
+                  <FlagMark code={pinned} title={businessCountryName(pinned, language)} />
+                  <span className="truncate">{businessCountryName(pinned, language)}</span>
                   {/* Says WHY this one is at the top, which "Suggested" would
                       not: it is either the country the field arrived holding,
                       or where the visitor appears to be. */}
@@ -201,7 +204,7 @@ export function BusinessCountrySelect({
                     {pinnedLabel ?? t('business.country.pinnedDefault')}
                   </span>
                   {pinned === value && (
-                    <Check className="ml-auto h-4 w-4 shrink-0 text-primary" aria-hidden />
+                    <Check className="ms-auto h-4 w-4 shrink-0 text-primary" aria-hidden />
                   )}
                 </button>
               </div>
@@ -224,7 +227,7 @@ export function BusinessCountrySelect({
                         type="button"
                         onClick={() => pick(c.code)}
                         className={cn(
-                          'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-base transition-colors sm:text-sm',
+                          'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-start text-base transition-colors sm:text-sm',
                           'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
                           isSelected && 'bg-primary/5 font-medium',
                         )}

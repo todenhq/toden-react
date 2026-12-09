@@ -126,7 +126,7 @@ export function BusinessSearch({
         <BusinessRegionField country={country} regions={regions} region={region} onRegion={onRegion} />
 
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             value={query}
@@ -138,9 +138,9 @@ export function BusinessSearch({
               }
             }}
             placeholder={t('business.search.placeholder')}
-            aria-label="Company name"
+            aria-label={t('business.search.label')}
             disabled={disabled}
-            className="h-12 w-full rounded-xl border border-input bg-background pl-9 pr-3 text-base"
+            className="h-12 w-full rounded-xl border border-input bg-background ps-9 pe-3 text-base"
           />
         </div>
 
@@ -157,12 +157,12 @@ export function BusinessSearch({
         >
           {state.phase === 'searching' ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="me-2 h-4 w-4 animate-spin" />
               {t('business.search.searching')}
             </>
           ) : (
             <>
-              <Search className="mr-2 h-4 w-4" />
+              <Search className="me-2 h-4 w-4" />
               {t('business.search.button')}
             </>
           )}
@@ -188,7 +188,7 @@ export function BusinessSearch({
               </label>
               <div className="relative">
                 <Filter
-                  className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  className="absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
                   aria-hidden
                 />
                 <input
@@ -197,7 +197,7 @@ export function BusinessSearch({
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   placeholder={t('business.search.filterPlaceholder')}
-                  className="h-10 w-44 rounded-xl border border-input bg-background pl-8 pr-3 text-sm"
+                  className="h-10 w-44 rounded-xl border border-input bg-background ps-8 pe-3 text-sm"
                 />
               </div>
             </div>
@@ -209,7 +209,7 @@ export function BusinessSearch({
                 <button
                   type="button"
                   onClick={() => onPicked(hit)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-input p-3 text-left transition-colors hover:border-primary hover:bg-primary/5"
+                  className="flex w-full items-center gap-3 rounded-xl border border-input p-3 text-start transition-colors hover:border-primary hover:bg-primary/5"
                 >
                   <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">

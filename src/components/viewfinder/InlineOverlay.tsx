@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DocumentScanOverlay } from './DocumentScanOverlay';
 import { DocumentGhost, type DocumentSpecimenSubject } from './DocumentGhost';
 import { DocumentPill } from './ImmersiveControls';
-import { HintPill, Shutter, SideButton, TORCH_CAPTION_OFF, TORCH_CAPTION_ON } from './ImmersiveBottomBar';
+import { HintPill, Shutter, SideButton, torchCaptionKey, torchLabelKey } from './ImmersiveBottomBar';
+import { useText } from '../../i18n';
 import type { HintTone } from './immersive-glass';
 import { Flash, FlashOff } from '../icons';
 import type { DocumentFraming } from '../../lib/document-framing-gate';
@@ -97,6 +98,7 @@ export function InlineOverlay({
   onToggleTorch?: () => void;
   primaryColor: string;
 }) {
+  const t = useText();
   const probeRef = useRef<HTMLDivElement | null>(null);
   const size = useBoxSize(probeRef);
 
@@ -196,8 +198,8 @@ export function InlineOverlay({
           {hasTorch && onToggleTorch && (
             <SideButton
               icon={torch ? Flash : FlashOff}
-              caption={layout.sideCaptions ? (torch ? TORCH_CAPTION_ON : TORCH_CAPTION_OFF) : undefined}
-              label={torch ? 'Turn off the torch' : 'Turn on the torch'}
+              caption={layout.sideCaptions ? t(torchCaptionKey(torch)) : undefined}
+              label={t(torchLabelKey(torch))}
               lit={torch}
               litColour={primaryColor}
               onClick={onToggleTorch}

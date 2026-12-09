@@ -11,6 +11,8 @@ import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
 import { PickerSurface, pickerListProps, usePickerSheet } from './PickerSurface';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
+import { regionCountryName } from '../lib/regions';
 
 // Phone input with a searchable dial-code country picker + as-you-type
 // national formatting (libphonenumber-js). Emits the E.164 value and validity.
@@ -21,12 +23,6 @@ import { useText } from '../i18n';
 // scrolled or clicked. Staying inside the dialog keeps pointer events and the
 // focus trap, while clearing the step body's `overflow-y-auto`, which was
 // clipping the list at the footer. See lib/use-dropdown-anchor.
-
-const REGION_NAMES = typeof Intl !== 'undefined' && 'DisplayNames' in Intl
-  ? new Intl.DisplayNames(['en'], { type: 'region' })
-  : null;
-
-const countryName = (code: string): string => REGION_NAMES?.of(code) ?? code;
 
 // Last resort only, when neither a supplied number nor any country signal
 // (including the IP-derived one) says otherwise.
@@ -68,14 +64,15 @@ export interface PhoneNumberInputProps {
 
 export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, countries, onChange }: PhoneNumberInputProps) {
   const t = useText();
+  const { code: language } = useFlowLanguage();
   const offered = countries?.length ? countries.map((c) => c.toUpperCase()).sort().join(',') : '';
   const options = useMemo<CountryOption[]>(() => {
     const only = offered ? new Set(offered.split(',')) : null;
     return getCountries()
       .filter((code) => !only || only.has(code))
-      .map((code) => ({ code, name: countryName(code), dialCode: `+${getCountryCallingCode(code)}` }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [offered]);
+      .map((code) => ({ code, name: regionCountryName(code, language), dialCode: `+${getCountryCallingCode(code)}` }))
+      .sort((a, b) => a.name.localeCompare(b.name, language));
+  }, [offered, language]);
   // One country on offer: nothing to choose, so its code is shown fixed.
   const fixed = options.length === 1;
 
@@ -200,7 +197,7 @@ export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, 
         type="button"
         role="combobox"
         aria-expanded={open}
-        aria-label="Country calling code"
+        aria-label={t('general.phone.countryCode')}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         className={cn(
@@ -242,7 +239,7 @@ export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('contact.phone.search')}
-              aria-label="Search countries"
+              aria-label={t('general.country.search')}
               className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
           </div>
@@ -301,7 +298,7 @@ function CountryRow({
       type="button"
       onClick={() => onPick(option.code)}
       className={cn(
-        'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors',
+        'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-start text-sm transition-colors',
         'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
         selected && 'bg-primary/5 font-medium',
       )}

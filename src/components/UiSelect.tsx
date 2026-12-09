@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronsUpDown, Search } from './icons';
 
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
 import { PickerSurface, pickerListProps, usePickerSheet } from './PickerSurface';
@@ -52,12 +53,14 @@ export function UiSelect<T extends string>({
   value,
   options,
   onChange,
-  placeholder = 'Select an option',
+  placeholder: placeholderProp,
   enabled = true,
   searchable = false,
   'aria-label': ariaLabel,
   title,
 }: UiSelectProps<T>) {
+  const t = useText();
+  const placeholder = placeholderProp ?? t('general.select.placeholder');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -119,7 +122,7 @@ export function UiSelect<T extends string>({
         disabled={!enabled}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-left text-sm transition-colors',
+          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-sm transition-colors',
           'hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-50',
           !selected && 'text-muted-foreground',
@@ -148,15 +151,15 @@ export function UiSelect<T extends string>({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search…"
-                aria-label="Filter options"
+                placeholder={t('general.select.search')}
+                aria-label={t('general.select.filter')}
                 className="h-11 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
               />
             </div>
           )}
           <div {...pickerListProps(sheet, anchor.maxHeight, 'p-1.5')}>
             {shown.length === 0 && (
-              <p className="px-3 py-8 text-center text-sm text-muted-foreground">No matches</p>
+              <p className="px-3 py-8 text-center text-sm text-muted-foreground">{t('general.select.noMatches')}</p>
             )}
             {shown.map((o) => (
               <button
@@ -172,7 +175,7 @@ export function UiSelect<T extends string>({
                 // as the mobile SDKs): 56px, rounded, the current answer
                 // filled rather than ticked, a fill under the pointer too.
                 className={cn(
-                  'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-base transition-colors sm:text-sm',
+                  'flex min-h-14 w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start text-base transition-colors sm:text-sm',
                   'hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none',
                   o.value === value && 'bg-secondary font-medium',
                 )}

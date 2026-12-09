@@ -33,4 +33,36 @@ describe('text lookup', () => {
   it('returns the key itself for an unknown key, so a gap is visible in development', () => {
     expect(resolveText('nope.missing')).toBe('nope.missing');
   });
+
+  describe('with a language pack', () => {
+    const pack = { Continue: 'Continuer', 'Step {current} of {total}': 'Étape {current} sur {total}' };
+
+    it('shows the SDK default in the language when the workflow set nothing', () => {
+      expect(resolveText('common.continue', { language: 'fr', pack })).toBe('Continuer');
+    });
+
+    it('prefers the workflow copy in that language over the pack', () => {
+      const texts = { fr: { 'common.continue': 'Suivant' } };
+      expect(resolveText('common.continue', { texts, language: 'fr', pack })).toBe('Suivant');
+    });
+
+    it('prefers the pack over English workflow copy and older fields, so a screen never mixes languages', () => {
+      const texts = { en: { 'common.continue': 'Next' } };
+      expect(resolveText('common.continue', { texts, language: 'fr', pack, legacy: 'Go on' })).toBe('Continuer');
+    });
+
+    it('falls back to the English chain for a text the pack lacks', () => {
+      const texts = { en: { 'common.continue': 'Next' } };
+      expect(resolveText('common.continue', { texts, language: 'fr', pack: {} })).toBe('Next');
+      expect(resolveText('common.continue', { language: 'fr', pack: { Continue: '  ' } })).toBe('Continue');
+    });
+
+    it('ignores the pack in English', () => {
+      expect(resolveText('common.continue', { language: 'en', pack })).toBe('Continue');
+    });
+
+    it('is bound by createTextFn', () => {
+      expect(createTextFn(undefined, 'fr', {}, pack)('common.continue')).toBe('Continuer');
+    });
+  });
 });

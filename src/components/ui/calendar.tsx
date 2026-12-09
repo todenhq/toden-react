@@ -27,7 +27,7 @@ function Calendar({ className, classNames, ...props }: CalendarProps) {
         dropdowns: 'flex items-center gap-1.5',
         dropdown_root: 'relative',
         dropdown:
-          'h-8 appearance-none rounded-lg border border-input bg-background px-2 pr-6 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ring',
+          'h-8 appearance-none rounded-lg border border-input bg-background px-2 pe-6 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ring',
         nav: 'absolute inset-x-0 top-0 z-10 flex h-9 items-center justify-between',
         button_previous:
           'flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -49,7 +49,7 @@ function Calendar({ className, classNames, ...props }: CalendarProps) {
       }}
       components={{
         Chevron: ({ orientation }) =>
-          orientation === 'left' ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />,
+          orientation === 'left' ? <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" /> : <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />,
       }}
       {...props}
     />

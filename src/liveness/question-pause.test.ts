@@ -107,6 +107,6 @@ describe('the step under the question', () => {
   });
 
   it('the document camera takes no photo while it is up', () => {
-    expect(read('steps/DocumentCaptureStep.tsx')).toContain('holdCapture: !recordedEnough || leaveQuestionOpen,');
+    expect(read('steps/DocumentCaptureStep.tsx')).toContain('holdCapture: !recordedEnough || leaveQuestionOpen || colourHeld,');
   });
 });

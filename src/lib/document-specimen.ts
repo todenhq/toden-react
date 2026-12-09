@@ -8,6 +8,9 @@
 //
 // The web mirror of the React Native SDK's lib/documentSpecimen.ts and Flutter's
 // config/document_specimen.dart: change a layout in all three.
+import { defaultText } from '../i18n/translate';
+import type { TextFn } from '../i18n/types';
+import { documentName } from './document-names';
 import {
   INK, barcode, chip, chipMark, fieldRows, fitSize, label, mrz, portrait, printLine, signature, stackedBarcode,
 } from './document-specimen-parts';
@@ -59,18 +62,19 @@ export interface SpecimenInput {
 
 /** The name written across the sample. The step's own label when it has a real
  *  one; "Document" says nothing on a document, so that falls back to the ID's
- *  key. */
-export function specimenTitle(idType: string | null | undefined, label: string): string {
-  if (idType === 'passport') return 'Passport';
-  if (label && label !== 'Document') return label;
-  if (!idType) return 'Document';
-  return idType
+ *  key. A name the SDK knows is in the flow's language (`t`). */
+export function specimenTitle(idType: string | null | undefined, label: string, t: TextFn = defaultText): string {
+  if (idType === 'passport') return t('selectDocument.name.passport');
+  if (label && label !== 'Document') return documentName(label, t);
+  if (!idType) return t('selectDocument.name.document');
+  const fromKey = idType
     .replace(/[-_]+/g, ' ')
     .trim()
     .split(' ')
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
+  return documentName(fromKey, t);
 }
 
 const WIDTH = 1000;

@@ -10,6 +10,7 @@ import { summaryIsCancelled } from '../lib/session-cancelled';
 import { biometricCopyFor } from '../lib/biometric-copy';
 import { configScope } from '../lib/scope';
 import { useText } from '../i18n';
+import { useStockText } from '../i18n/useText';
 import { PresenceExpectations } from './presence-expectations';
 import { showsPresencePromise } from '../lib/presence-promise';
 import type { AwaitingPersonPayload } from '../services/api';
@@ -50,6 +51,7 @@ export function toAwaitRows(people: AwaitingPersonPayload[]): AwaitRow[] {
 export function CompletedStep() {
   const config = useVerificationConfig();
   const t = useText();
+  const stock = useStockText();
   const summary = config.completedSummary;
 
   const isBusiness = summary?.subjectType === 'business';
@@ -78,6 +80,7 @@ export function CompletedStep() {
     scope: configScope(config),
     reason: summary?.reason ?? null,
     words: biometricCopyFor(config),
+    stock,
   }, t);
 
   return (

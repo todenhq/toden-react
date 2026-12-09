@@ -34,6 +34,8 @@ interface SubmitBusinessOptions {
   config: VerificationConfigValue;
   state: VerificationState;
   requestId: string;
+  /** The language the flow was shown in (i18n/shown-language.ts). */
+  flowLanguage: string;
   onRetry: (attempt: number, total: number) => void;
 }
 
@@ -48,6 +50,7 @@ export async function submitBusinessApplication({
   config,
   state,
   requestId,
+  flowLanguage,
   onRetry,
 }: SubmitBusinessOptions): Promise<{ verificationId: string; keyPeopleInvites: Array<{ keyPersonId: string; name: string; inviteUrl: string }> }> {
   const business = config.business!;
@@ -140,7 +143,7 @@ export async function submitBusinessApplication({
             }
           : {}),
         metadata: {
-          ...buildSubmitMetadata(config.metadata, requestId, config.deviceIntelligence !== false),
+          ...buildSubmitMetadata(config.metadata, requestId, config.deviceIntelligence !== false, flowLanguage),
           // Ignored by production, so it is safe to send whenever it is set.
           ...(state.business.sandboxOutcome
             ? { sandboxOutcome: state.business.sandboxOutcome }
@@ -153,7 +156,7 @@ export async function submitBusinessApplication({
   // Applicant KYC: fire-and-forget — the submitted screen shows after the
   // BUSINESS submit; a failed applicant submit only warns (non-blocking).
   if (result.applicantKeyPersonId && applicantMediaCaptured(state)) {
-    void submitApplicantVerification(config, state, country, result.applicantKeyPersonId).catch(
+    void submitApplicantVerification(config, state, country, result.applicantKeyPersonId, flowLanguage).catch(
       (err) => {
         console.warn(
           '[Verification] Applicant identity submission failed — the organization can re-invite the applicant from the dashboard:',
@@ -188,6 +191,7 @@ async function submitApplicantVerification(
   state: VerificationState,
   country: string,
   applicantKeyPersonId: string,
+  flowLanguage: string,
 ): Promise<void> {
   const idType = state.selectedIdType!;
   // The applicant's own leg country: their country-select choice is already
@@ -217,7 +221,7 @@ async function submitApplicantVerification(
   // Silent capture: the applicant's unposed frames ride their own leg.
   const silent = await silentCaptureForSubmit();
   const metadata: VerifyRequest['metadata'] = withSilentCaptureMetadata(
-    buildSubmitMetadata(config.metadata, requestId, config.deviceIntelligence !== false),
+    buildSubmitMetadata(config.metadata, requestId, config.deviceIntelligence !== false, flowLanguage),
     silent,
   );
   // The link back to the application — written last so nothing clobbers it.

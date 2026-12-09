@@ -94,4 +94,30 @@ export const KEY_PEOPLE_FORM_TEXTS: TextEntry[] = [
   { key: 'keyPeople.sheet.save', label: 'Button: save changes', default: 'Save changes' },
   { key: 'keyPeople.sheet.removeCompany', label: 'Button: remove company', default: 'Remove this company' },
   { key: 'keyPeople.sheet.removePerson', label: 'Button: remove person', default: 'Remove this person' },
+  { key: 'keyPeople.card.editLabel', label: 'Card: edit button label', default: 'Edit {name}', placeholders: ['name'] },
+  {
+    key: 'keyPeople.card.removeLabel',
+    label: 'Card: remove button label',
+    default: 'Remove {name} from this section',
+    placeholders: ['name'],
+  },
+  {
+    key: 'keyPeople.form.owners.nameLabel',
+    label: 'Owners: name field label',
+    default: 'Owner {number} name',
+    placeholders: ['number'],
+  },
+  {
+    key: 'keyPeople.form.owners.shareLabel',
+    label: 'Owners: share field label',
+    default: 'Owner {number} share',
+    placeholders: ['number'],
+  },
+  {
+    key: 'keyPeople.form.owners.removeLabel',
+    label: 'Owners: remove button label',
+    default: 'Remove owner {number}',
+    placeholders: ['number'],
+  },
+  { key: 'keyPeople.form.ownership.sliderLabel', label: 'Ownership slider label', default: 'Ownership percentage' },
 ];

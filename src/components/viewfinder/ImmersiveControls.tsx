@@ -19,7 +19,7 @@ export function BackButton({
   className,
   style,
   size = TOP_BAR_HEIGHT,
-  label = 'Go back',
+  label,
 }: {
   onClick: () => void;
   className?: string;
@@ -30,11 +30,12 @@ export function BackButton({
    *  2026-12-02, keeps its own translated "Back". */
   label?: string;
 }) {
+  const t = useText();
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={label}
+      aria-label={label ?? t('general.goBack')}
       className={cn(
         'pointer-events-auto flex shrink-0 items-center justify-center rounded-full transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70',
@@ -43,7 +44,7 @@ export function BackButton({
       )}
       style={{ width: size, height: size, ...style }}
     >
-      <MoveLeft size={glyphSize(size, 20)} aria-hidden />
+      <MoveLeft size={glyphSize(size, 20)} className="rtl:-scale-x-100" aria-hidden />
     </button>
   );
 }
@@ -119,7 +120,11 @@ export function DocumentPill({
     <div
       role="heading"
       aria-level={2}
-      aria-label={sideWord ? `${label}, ${side === 'back' ? 'back of the document' : 'front of the document'}` : undefined}
+      aria-label={
+        sideWord
+          ? t(side === 'back' ? 'uploadDocument.cameraBar.pillBack' : 'uploadDocument.cameraBar.pillFront', { document: label })
+          : undefined
+      }
       className={cn('flex min-w-0 items-center gap-2 rounded-full px-3.5', GLASS_CLASSES)}
       style={{ height, maxWidth }}
     >
@@ -186,12 +191,12 @@ export function TopBar({
       className="pointer-events-none absolute inset-x-0 z-20"
       style={{ top: safeTop(topBarTop(0)), height: TOP_BAR_HEIGHT }}
     >
-      {onBack && <BackButton onClick={onBack} className="absolute top-0" style={{ left: SIDE_MARGIN }} />}
+      {onBack && <BackButton onClick={onBack} className="absolute top-0" style={{ insetInlineStart: SIDE_MARGIN }} />}
       <div className="absolute inset-x-0 top-0 flex justify-center">
         <DocumentPill label={documentLabel} country={country} maxWidth={pillMax} side={onClose ? undefined : side} />
       </div>
       {onClose ? (
-        <CloseButton onClick={onClose} className="absolute top-0" style={{ right: SIDE_MARGIN }} />
+        <CloseButton onClick={onClose} className="absolute top-0" style={{ insetInlineEnd: SIDE_MARGIN }} />
       ) : null}
     </div>
   );

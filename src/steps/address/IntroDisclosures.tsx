@@ -54,7 +54,7 @@ export function IntroDisclosures({
               type="button"
               onClick={() => setOpenIdx(open ? null : i)}
               aria-expanded={open}
-              className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-primary/[0.04] active:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="flex w-full items-center gap-4 p-4 text-start transition-colors hover:bg-primary/[0.04] active:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <SheetTile icon={Icon} />
               <span className="min-w-0 flex-1 text-base font-semibold text-foreground">{title}</span>
@@ -75,7 +75,7 @@ export function IntroDisclosures({
               <div className="overflow-hidden">
                 <p
                   className={cn(
-                    'pb-4 pl-[4.5rem] pr-4 text-base leading-relaxed text-muted-foreground transition-opacity duration-300',
+                    'pb-4 ps-[4.5rem] pe-4 text-base leading-relaxed text-muted-foreground transition-opacity duration-300',
                     open ? 'opacity-100' : 'opacity-0',
                   )}
                 >

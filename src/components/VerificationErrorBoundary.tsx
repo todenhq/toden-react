@@ -77,7 +77,7 @@ export class VerificationErrorBoundary extends Component<Props, State> {
           </div>
           <ErrorFallbackCopy onReset={this.handleReset} />
           {isDevEnv() && this.state.error && (
-            <pre className="mt-2 max-h-40 w-full overflow-auto rounded-md bg-destructive/5 p-3 text-left text-xs text-destructive whitespace-pre-wrap">
+            <pre className="mt-2 max-h-40 w-full overflow-auto rounded-md bg-destructive/5 p-3 text-start text-xs text-destructive whitespace-pre-wrap">
               {this.state.error.message}
               {'\n'}
               {this.state.error.stack}

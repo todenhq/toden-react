@@ -17,5 +17,6 @@ export const COMMON_TEXTS: TextGroup = {
     { key: 'common.upload', label: 'Upload', default: 'Upload' },
     { key: 'common.submit', label: 'Submit', default: 'Submit' },
     { key: 'common.loading', label: 'Loading', default: 'Loading…' },
+    { key: 'common.doneMarker', label: 'Read aloud after a finished step', default: '(done)' },
   ],
 };

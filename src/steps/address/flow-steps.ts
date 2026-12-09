@@ -196,10 +196,3 @@ export function displayAddressLine(address: {
   return withClaims(segs);
 }
 
-/** Read to assistive tech while the reverse geocode is out: the pin has a
- *  line coming, and a lat/lng pair is not it. Sighted users see a skeleton
- *  line in its place (components/LineSkeleton), never a spinner. Mirrored on
- *  the RN and Flutter SDKs. */
-export const ADDRESS_LINE_PENDING = 'Finding the address…';
-/** Shown when the geocode came back with nothing. Still not coordinates. */
-export const ADDRESS_LINE_UNAVAILABLE = 'No address found for this spot';

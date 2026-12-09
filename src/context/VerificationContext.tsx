@@ -113,6 +113,7 @@ export const initialVerificationState: VerificationState = {
   selectedCountry: null,
   countryAutoPicked: false,
   countrySwitchHint: null,
+  holderNationality: null,
   selectedIdType: null,
   multiIdSlotIndex: 0,
   multiIdSlots: [],
@@ -375,6 +376,9 @@ export function verificationReducer(state: VerificationState, action: Verificati
         selectedCountry: action.payload,
         countryAutoPicked: action.type === 'SET_COUNTRY_AUTO',
         countrySwitchHint: null,
+        // Read off a document of the country picked before; the next capture
+        // check says again.
+        holderNationality: null,
         selectedIdType: changed && !resumes ? null : state.selectedIdType,
         ...(hint && !resumes ? withoutDocument(state) : {}),
         // Held IDs (a reopened first slot) count too: the next country may
@@ -390,12 +394,16 @@ export function verificationReducer(state: VerificationState, action: Verificati
     // uploads: the same document is now from the selected country, and the
     // server reuses the reading it already made. Never offered in a multi-ID
     // run, whose committed slots belong to the old country, so one is refused.
+    // The holder's nationality stays: it is read off this same document.
     case 'SWITCH_DOCUMENT_COUNTRY':
       if (hasMultiIdProgress(state)) return state;
       return { ...state, selectedCountry: action.payload, countryAutoPicked: false, countrySwitchHint: null };
 
     case 'SET_COUNTRY_SWITCH_HINT':
       return { ...state, countrySwitchHint: action.payload };
+
+    case 'SET_HOLDER_NATIONALITY':
+      return state.holderNationality === action.payload ? state : { ...state, holderNationality: action.payload };
 
     // Another ID's photos, recordings and number are not this one's. A new
     // capture replaces a side before it uploads, but a number-only ID uploads
@@ -407,7 +415,9 @@ export function verificationReducer(state: VerificationState, action: Verificati
     // an ID without that switch drops them, the same ID included.
     case 'SELECT_ID_TYPE': {
       if (state.selectedIdType === action.payload) {
-        return state.countrySwitchHint ? { ...state, ...withoutDocument(state), countrySwitchHint: null } : state;
+        return state.countrySwitchHint
+          ? { ...state, ...withoutDocument(state), countrySwitchHint: null, holderNationality: null }
+          : state;
       }
       const picked = {
         ...state,
@@ -415,6 +425,8 @@ export function verificationReducer(state: VerificationState, action: Verificati
         ...withoutDocument(state),
         idNumber: '',
         countrySwitchHint: null,
+        // Another document's holder; its own capture check says again.
+        holderNationality: null,
         // A different ID for a reopened slot can change what the IDs after
         // it may be, so they are walked again.
         multiIdHeldSlots: [],
@@ -754,6 +766,7 @@ export function verificationReducer(state: VerificationState, action: Verificati
         currentStep: 'id-type',
         status: 'idle',
         selectedIdType: null,
+        holderNationality: null,
         idNumber: '',
         documentFrontImage: null,
         documentBackImage: null,

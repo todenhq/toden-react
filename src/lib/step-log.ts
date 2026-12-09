@@ -54,6 +54,7 @@ export interface ClickEntry {
 export type JourneyEventCode =
   | 'camera_denied'
   | 'camera_unavailable'
+  | 'camera_no_colour'
   | 'microphone_denied'
   | 'upload_failed'
   | 'network_error'
@@ -162,6 +163,7 @@ const CHOICE_DETAIL: Partial<Record<JourneyEventCode, RegExp>> = {
 const SAVE_AT_ONCE: ReadonlySet<JourneyEventCode> = new Set<JourneyEventCode>([
   'camera_denied',
   'camera_unavailable',
+  'camera_no_colour',
   'upload_failed',
   'flow_closed',
   'app_backgrounded',

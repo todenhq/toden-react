@@ -70,6 +70,19 @@ export type MediaUploadType =
   // (lib/silent-capture.ts). Image only.
   | 'silent_capture';
 
+/**
+ * How a document's bytes came to be, sent with the upload as `capture`:
+ * `camera` for a photo the SDK's own live camera took (cropped or re-encoded
+ * after, still a camera photo), `upload` for a file the person picked. Only
+ * documents carry it; a selfie, recording or signature never does.
+ */
+export type UploadCapture = 'camera' | 'upload';
+
+/** Extra fields an upload can carry. */
+export interface UploadOptions {
+  capture?: UploadCapture;
+}
+
 /** Response from `POST /api/v1/upload` — the stored mediaId. */
 export interface UploadResponse {
   mediaId: string;
@@ -101,6 +114,10 @@ export interface SelfieCaptureCheckResponse {
   face: boolean | null;
   usable: boolean | null;
   problem: 'no_face' | 'blurry' | 'dark' | 'small' | null;
+  /** Whether the selfie shows colour. Absent from servers before 2026-12-09. */
+  colour?: boolean | null;
+  /** Why (add-only): the four problems or `no_colour`, which wins. Absent from servers before 2026-12-09. */
+  reason?: string | null;
 }
 
 /** `true` fine, `false` looked and found nothing, `null` not checked. */
@@ -120,6 +137,13 @@ export interface DocumentCaptureCheckResponse {
    * The web SDK reads no chip, so it is parsed (`chipAccessOf`) but not kept.
    */
   chipAccess?: { documentNumber: string; dateOfBirth: string; dateOfExpiry: string };
+  /**
+   * The holder's nationality (ISO-2), sent only where the document names one
+   * other than its own country, such as a residence card (servers from
+   * 2026-12-08). The liveness voice speaks that accent. Personal data: never
+   * logged or saved.
+   */
+  nationality?: string | null;
 }
 
 export interface VerifyRequest {
@@ -423,6 +447,11 @@ export interface SdkConfigResponse {
    *  saves the confirmed address to the person's own book, `reuse` the step
    *  that lets them pick one they saved before. */
   addressBook?: { save: boolean; reuse: boolean };
+  /**
+   * The platform's off switch for the camera colour check: `false` when off
+   * for the organisation, absent when on (lib/camera-colour-switch.ts).
+   */
+  cameraColourCheck?: boolean;
 }
 
 /** One Places autocomplete suggestion. */
@@ -567,6 +596,17 @@ export interface WorkflowConfigPayload {
   success?: Record<string, unknown>;
   /** Custom copy by language then key (see i18n/). */
   texts?: Record<string, Record<string, string>>;
+  /** The language asked for (a code, or `auto` for the person's own), so the phone continues in it. */
+  language?: string;
+  /** Whether the person may change the language from the header. */
+  languageSelector?: boolean;
+  /**
+   * The platform's off switch for the camera colour check
+   * (lib/camera-colour-switch.ts): `false` when switched off for the
+   * organisation, absent when on. Served by Core only, never an integrator
+   * option, and never copied from props.
+   */
+  cameraColourCheck?: boolean;
   /** Contact verification step configurations (email/phone OTP). */
   emailVerification?: {
     enabled?: boolean;
@@ -739,6 +779,16 @@ export interface HandoffSessionSnapshot {
   success?: Record<string, unknown>;
   /** Custom copy by language then key (see i18n/). */
   texts?: Record<string, Record<string, string>>;
+  /** The language asked for (a code, or `auto` for the person's own), so the phone continues in it. */
+  language?: string;
+  /** Whether the person may change the language from the header. */
+  languageSelector?: boolean;
+  /**
+   * The platform's off switch for the camera colour check, on a snapshot Core
+   * serves (/session/start, the hosted bootstrap): `false` when off, absent
+   * when on (lib/camera-colour-switch.ts). Never sent by the SDK.
+   */
+  cameraColourCheck?: boolean;
   /** Contact verification step configurations (email/phone OTP). */
   emailVerification?: {
     enabled?: boolean;
@@ -1209,12 +1259,14 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
 
     // Single multipart upload: the file bytes are POSTed to our server, which
     // stores them in R2 and returns the mediaId referenced later by /verify.
-    async upload(file: Blob, type: MediaUploadType): Promise<string> {
+    async upload(file: Blob, type: MediaUploadType, opts: UploadOptions = {}): Promise<string> {
       const form = new FormData();
       // Send a named File with a normalized mimeType (codec params stripped) so
       // the multipart part's Content-Type matches the server's allowlist.
       form.append('file', toUploadFile(file, type));
       form.append('type', type);
+      // Camera or file, shown on the result. A server that predates it ignores it.
+      if (opts.capture) form.append('capture', opts.capture);
       // The attempt session, so the server can count a document's retries.
       appendUploadSession(form);
 

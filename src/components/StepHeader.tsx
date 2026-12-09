@@ -6,6 +6,7 @@ import { MoveLeft } from './icons';
 import { Button } from './ui/button';
 import { FlagMark } from './CountryFlag';
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
 import { useStepHeaderSlot } from './step-header-slot';
 import { useBackAvailable } from './opening-step';
 import type { AnyCountry } from '../types/config';
@@ -28,6 +29,7 @@ export function StepHeader({ title, description, onBack, country, className }: S
   // Hidden on the flow's opening step (see opening-step.ts): a consent-less
   // flow opens on a step whose Back target is a screen it does not contain.
   const backAvailable = useBackAvailable();
+  const t = useText();
   if (slot === null) return null;
 
   const content = (
@@ -37,10 +39,10 @@ export function StepHeader({ title, description, onBack, country, className }: S
           variant="ghost"
           size="icon"
           onClick={onBack}
-          className="shrink-0 -ml-2 mt-0.5"
-          aria-label="Go back"
+          className="shrink-0 -ms-2 mt-0.5"
+          aria-label={t('general.goBack')}
         >
-          <MoveLeft className="h-5 w-5" />
+          <MoveLeft className="h-5 w-5 rtl:-scale-x-100" />
         </Button>
       )}
       <div className="flex-1 min-w-0">

@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 import type { KeyPersonRole, SubjectType, WorkflowBusinessConfig } from '../types/business';
-import { regionOf } from './regions';
+import { regionCountryName, regionOf } from './regions';
 import { defaultText } from '../i18n/translate';
 import type { TextFn } from '../i18n/types';
 import { configScope, type WorkflowScope } from './scope';
@@ -119,13 +119,12 @@ export function businessCountriesFor(business: WorkflowBusinessConfig | undefine
   return [business.country];
 }
 
-/** English country name for an ISO-2 code (falls back to the code itself). */
-export function businessCountryName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) ?? code;
-  } catch {
-    return code;
-  }
+/**
+ * A country's name for an ISO-2 code in `language` (the flow's language;
+ * English by default), falling back to the code itself.
+ */
+export function businessCountryName(code: string, language = 'en'): string {
+  return regionCountryName(code, language);
 }
 
 // Continent headings for the registry picker, Africa first. Read off the full
@@ -179,18 +178,19 @@ export interface BusinessCountryGroup {
 export function groupBusinessCountries(
   codes: string[],
   t: TextFn = defaultText,
+  language = 'en',
 ): BusinessCountryGroup[] {
-  const entries = codes.map((code) => ({ code: code.toUpperCase(), name: businessCountryName(code) }));
+  const entries = codes.map((code) => ({ code: code.toUpperCase(), name: businessCountryName(code, language) }));
   const groups: BusinessCountryGroup[] = [];
   const placed = new Set<string>();
   for (const region of REGIONS) {
     const countries = entries
       .filter((e) => businessContinentOf(e.code) === region.key)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name, language));
     countries.forEach((c) => placed.add(c.code));
     if (countries.length > 0) groups.push({ label: t(region.textKey), countries });
   }
-  const other = entries.filter((e) => !placed.has(e.code)).sort((a, b) => a.name.localeCompare(b.name));
+  const other = entries.filter((e) => !placed.has(e.code)).sort((a, b) => a.name.localeCompare(b.name, language));
   if (other.length > 0) groups.push({ label: t('business.country.region.other'), countries: other });
   return groups;
 }

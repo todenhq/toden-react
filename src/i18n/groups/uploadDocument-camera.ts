@@ -1,0 +1,143 @@
+import type { TextEntry } from '../types';
+
+// The camera's fixed words (not customisable): the bottom bar's captions and
+// button names, photo mode, the document pill, the crop screen, the review
+// of the captured sides and the viewer a captured picture opens in.
+
+export const UPLOAD_DOCUMENT_CAMERA_ENTRIES: TextEntry[] = [
+  { key: 'uploadDocument.cameraBar.upload', label: 'Camera: upload caption', default: 'Upload' },
+  { key: 'uploadDocument.cameraBar.torch', label: 'Camera: torch caption (off)', default: 'Light' },
+  { key: 'uploadDocument.cameraBar.torchOn', label: 'Camera: torch caption (on)', default: 'Light on' },
+  { key: 'uploadDocument.cameraBar.torchTurnOn', label: 'Camera: turn the torch on', default: 'Turn on the torch' },
+  { key: 'uploadDocument.cameraBar.torchTurnOff', label: 'Camera: turn the torch off', default: 'Turn off the torch' },
+  {
+    key: 'uploadDocument.cameraBar.uploadHint',
+    label: 'Camera: upload button description',
+    default: 'Choose a photo of your document instead of using the camera.',
+  },
+  { key: 'uploadDocument.cameraBar.capture', label: 'Camera: shutter name', default: 'Capture document' },
+  {
+    key: 'uploadDocument.cameraBar.captureBlocked',
+    label: 'Camera: shutter name while held, with the reason',
+    default: '{label}. {reason}',
+    placeholders: ['label', 'reason'],
+  },
+  {
+    key: 'uploadDocument.cameraBar.pillFront',
+    label: 'Camera: document heading read aloud (front)',
+    default: '{document}, front of the document',
+    placeholders: ['document'],
+  },
+  {
+    key: 'uploadDocument.cameraBar.pillBack',
+    label: 'Camera: document heading read aloud (back)',
+    default: '{document}, back of the document',
+    placeholders: ['document'],
+  },
+  { key: 'uploadDocument.photo.shutter', label: 'Photo camera: shutter name', default: 'Take photo' },
+  {
+    key: 'uploadDocument.photo.uploadHint',
+    label: 'Photo camera: upload button description',
+    default: 'Choose a photo instead of using the camera.',
+  },
+  { key: 'uploadDocument.photo.fitDocument', label: 'Photo camera: document instruction', default: 'Fit the whole document in view' },
+  { key: 'uploadDocument.photo.entranceTitle', label: 'Photo camera: entrance photo title', default: 'Entrance photo' },
+  {
+    key: 'uploadDocument.photo.fitEntrance',
+    label: 'Photo camera: entrance instruction',
+    default: 'Fit the door and the house number in the frame',
+  },
+  {
+    key: 'uploadDocument.cropper.title',
+    label: 'Crop: title with the document',
+    default: 'Fit your {document} in the frame',
+    placeholders: ['document'],
+  },
+  { key: 'uploadDocument.cropper.titleId', label: 'Crop: title', default: 'Fit your ID in the frame' },
+  { key: 'uploadDocument.cropper.help', label: 'Crop: help', default: 'Drag the corners to the edges of your ID' },
+  {
+    key: 'uploadDocument.cropper.rotateHint',
+    label: 'Crop: rotate button description',
+    default: 'Turns the photo a quarter turn clockwise.',
+  },
+  { key: 'uploadDocument.cropper.frame', label: 'Crop: frame name', default: 'Crop frame. Use the arrow keys to move it.' },
+  { key: 'uploadDocument.cropper.photo', label: 'Crop: photo description', default: 'Document' },
+  { key: 'uploadDocument.cropper.handleTopLeft', label: 'Crop: top left handle', default: 'Resize from the top left corner' },
+  { key: 'uploadDocument.cropper.handleTopRight', label: 'Crop: top right handle', default: 'Resize from the top right corner' },
+  {
+    key: 'uploadDocument.cropper.handleBottomLeft',
+    label: 'Crop: bottom left handle',
+    default: 'Resize from the bottom left corner',
+  },
+  {
+    key: 'uploadDocument.cropper.handleBottomRight',
+    label: 'Crop: bottom right handle',
+    default: 'Resize from the bottom right corner',
+  },
+  { key: 'uploadDocument.cropper.handleTop', label: 'Crop: top edge handle', default: 'Resize from the top edge' },
+  { key: 'uploadDocument.cropper.handleRight', label: 'Crop: right edge handle', default: 'Resize from the right edge' },
+  { key: 'uploadDocument.cropper.handleBottom', label: 'Crop: bottom edge handle', default: 'Resize from the bottom edge' },
+  { key: 'uploadDocument.cropper.handleLeft', label: 'Crop: left edge handle', default: 'Resize from the left edge' },
+  { key: 'uploadDocument.captured.document', label: 'Camera: document captured (read aloud)', default: 'Document captured' },
+  { key: 'uploadDocument.captured.front', label: 'Camera: front captured (read aloud)', default: 'Front captured' },
+  { key: 'uploadDocument.captured.back', label: 'Camera: back captured (read aloud)', default: 'Back captured' },
+  { key: 'uploadDocument.sides.viewFront', label: 'Review: enlarge the front', default: 'View the front larger' },
+  { key: 'uploadDocument.sides.viewBack', label: 'Review: enlarge the back', default: 'View the back larger' },
+  { key: 'uploadDocument.sides.photoFront', label: 'Review: front photo description', default: 'Front of document' },
+  { key: 'uploadDocument.sides.photoBack', label: 'Review: back photo description', default: 'Back of document' },
+  {
+    key: 'uploadDocument.sides.enlargedFront',
+    label: 'Review: enlarged front description',
+    default: 'Front of document, enlarged',
+  },
+  {
+    key: 'uploadDocument.sides.enlargedBack',
+    label: 'Review: enlarged back description',
+    default: 'Back of document, enlarged',
+  },
+  {
+    key: 'uploadDocument.viewer.viewNamed',
+    label: 'Viewer: open an uploaded picture larger',
+    default: 'View {document} larger',
+    placeholders: ['document'],
+  },
+  {
+    key: 'uploadDocument.viewer.photoNamed',
+    label: 'Viewer: enlarged picture description',
+    default: '{document}, enlarged',
+    placeholders: ['document'],
+  },
+  { key: 'uploadDocument.viewer.zoomIn', label: 'Viewer: zoom in', default: 'Zoom in' },
+  { key: 'uploadDocument.viewer.zoomOut', label: 'Viewer: zoom out', default: 'Zoom out' },
+  { key: 'uploadDocument.viewer.rotate', label: 'Viewer: rotate', default: 'Rotate' },
+  {
+    key: 'uploadDocument.viewer.rotateHint',
+    label: 'Viewer: rotate button description',
+    default: 'Turns the picture a quarter turn clockwise. The photo you send does not change.',
+  },
+  { key: 'uploadDocument.viewer.fit', label: 'Viewer: fit caption', default: 'Fit' },
+  { key: 'uploadDocument.viewer.fitLabel', label: 'Viewer: fit to screen', default: 'Fit to screen' },
+  { key: 'uploadDocument.viewer.sides', label: 'Viewer: side switch name', default: 'Side of the document' },
+  { key: 'uploadDocument.viewer.pictures', label: 'Viewer: picture switch name', default: 'Picture to show' },
+  {
+    key: 'uploadDocument.viewer.helpTouch',
+    label: 'Viewer: help on a touch screen',
+    default: 'Pinch or double-tap to zoom. Swipe down to close.',
+  },
+  {
+    key: 'uploadDocument.viewer.helpMouse',
+    label: 'Viewer: help with a mouse',
+    default: 'Scroll or double-click to zoom. Drag to move around.',
+  },
+  { key: 'uploadDocument.sides.closeEnlarged', label: 'Review: close the enlarged photo', default: 'Close enlarged view' },
+  {
+    key: 'uploadDocument.upload.chooseComputer',
+    label: 'Upload: choose button name (computer)',
+    default: 'Choose a photo from your computer',
+  },
+  {
+    key: 'uploadDocument.upload.chooseGallery',
+    label: 'Upload: choose button name (phone)',
+    default: 'Choose a photo from your gallery or files',
+  },
+];

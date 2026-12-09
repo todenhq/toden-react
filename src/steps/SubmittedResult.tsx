@@ -9,6 +9,7 @@ import { describeOutcome, describeWaiting } from '../lib/result-copy';
 import { biometricCopyFor } from '../lib/biometric-copy';
 import { configScope } from '../lib/scope';
 import { useText } from '../i18n';
+import { useStockText } from '../i18n/useText';
 import { SubmittingScreen, SubmitSuccessScreen, type SubmitSuccessAction, type TerminalTone } from './SubmittedScreens';
 
 // ─── The result screen (a flow that waits for its verdict) ──────────────────
@@ -42,6 +43,7 @@ export function SubmittedResult({
   const config = useVerificationConfig();
   const { dispatch } = useVerificationContext();
   const t = useText();
+  const stock = useStockText();
   const [outcome, setOutcome] = useState<VerificationOutcome | null>(null);
 
   useEffect(() => {
@@ -82,6 +84,6 @@ export function SubmittedResult({
     return <SubmittingScreen title={copy.title} description={copy.description} retrying={retryInfo != null} />;
   }
 
-  const copy = describeOutcome(outcome, words, t);
+  const copy = describeOutcome(outcome, words, t, stock);
   return <SubmitSuccessScreen title={copy.title} description={copy.description} tone={TONE[copy.tone]} action={action} />;
 }

@@ -70,13 +70,13 @@ export function KeyPersonOwnershipField({
           aria-describedby={required && pct === '' ? 'kp-sheet-pct-required' : undefined}
           onChange={(e) => onChange({ ownershipPct: e.target.value })}
           className={cn(
-            'pr-8 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+            'pe-8 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
             (pctInvalid || combinedPctError) && 'border-destructive',
           )}
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground"
+          className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground"
         >
           %
         </span>
@@ -86,7 +86,7 @@ export function KeyPersonOwnershipField({
           it). Dragging writes whole numbers into the same field. */}
       <input
         type="range"
-        aria-label="Ownership percentage"
+        aria-label={t('keyPeople.form.ownership.sliderLabel')}
         min={0}
         max={100}
         step={1}

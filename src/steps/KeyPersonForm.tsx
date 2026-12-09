@@ -178,7 +178,7 @@ export function KeyPersonForm({
           onClick={() => setShowOwners(true)}
           className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
           {t('keyPeople.form.owners.toggle')}
           <span className="font-normal">{t('keyPeople.form.optional')}</span>
         </button>

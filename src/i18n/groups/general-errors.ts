@@ -121,4 +121,10 @@ export const GENERAL_ERROR_TEXTS: TextEntry[] = [
     default: 'We could not start your verification. Check your connection and try again.',
   },
   { key: 'general.error.unknown', label: 'Error: something went wrong', default: 'Something went wrong. Please try again.' },
+  {
+    key: 'general.error.pdfPasswordProtected',
+    label: 'Error: PDF locked with a password',
+    default: 'This PDF is locked with a password. Upload a copy without the password, or a photo or screenshot of the page.',
+    multiline: true,
+  },
 ];

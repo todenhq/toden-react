@@ -133,7 +133,7 @@ export function QuestionField({
           {currencies.length > 1 ? (
             <div className="w-32 shrink-0">
               <UiSelect
-                aria-label="Currency"
+                aria-label={t('questionnaire.currencyLabel')}
                 value={currency || undefined}
                 options={currencies.map((code) => ({
                   value: code,

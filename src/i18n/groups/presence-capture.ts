@@ -75,4 +75,9 @@ export const PRESENCE_CAPTURE_ENTRIES: TextEntry[] = [
   { key: 'presence.challenge.passed', label: 'Challenge passed', default: 'Good.' },
   { key: 'presence.capture.holdStill', label: 'Capturing', default: 'Hold still…' },
   { key: 'presence.capture.complete', label: 'Capture complete (spoken)', default: 'Capture complete' },
+  {
+    key: 'presence.flash.retry',
+    label: 'Light check: retry guidance',
+    default: 'Move away from bright light and hold still',
+  },
 ];

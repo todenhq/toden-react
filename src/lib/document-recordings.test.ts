@@ -207,7 +207,7 @@ describe('a recording long enough to be checked', () => {
 
   it('holds both the automatic photo and the shutter in the step', () => {
     const step = readFileSync(new URL('../steps/DocumentCaptureStep.tsx', import.meta.url).pathname, 'utf8');
-    expect(step).toContain('holdCapture: !recordedEnough || leaveQuestionOpen,');
+    expect(step).toContain('holdCapture: !recordedEnough || leaveQuestionOpen || colourHeld,');
     expect(step).toContain('const short = recordingShortBy(startedAt, performance.now());');
     const detector = readFileSync(new URL('../hooks/useDocumentDetection.ts', import.meta.url).pathname, 'utf8');
     expect(detector).toContain('if (!holdRef.current) {');

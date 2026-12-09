@@ -132,16 +132,16 @@ export function SearchScreen({
       {autocomplete ? (
         <div ref={searchWrapRef} className="relative">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('address.search.placeholder')}
-              className="h-12 rounded-xl pl-9"
-              aria-label="Search your address"
+              className="h-12 rounded-xl ps-9"
+              aria-label={t('address.search.label')}
               autoFocus
             />
-            {busy && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+            {busy && <Loader2 className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
           </div>
           {suggestions && anchor.host && createPortal(
             <DropdownSurface menuRef={menuRef}>
@@ -159,7 +159,7 @@ export function SearchScreen({
                         type="button"
                         disabled={busy}
                         onClick={() => void pick(s)}
-                        className="flex w-full items-start gap-2 border-b border-border/60 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/50 disabled:opacity-60"
+                        className="flex w-full items-start gap-2 border-b border-border/60 px-3 py-2.5 text-start transition-colors last:border-b-0 hover:bg-muted/50 disabled:opacity-60"
                       >
                         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                         <span className="min-w-0">

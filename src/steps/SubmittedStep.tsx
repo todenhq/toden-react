@@ -43,7 +43,8 @@ import { IDLE_SELFIE_UPLOAD, selfieUploadExpected } from '../lib/selfie-upload-w
 import { settleLivenessVideo } from '../lib/integrity-signals';
 import { useSelfieUploadGate } from './selfie-upload-gate';
 import { SubmittedResult } from './SubmittedResult';
-import { useText } from '../i18n';
+import { useFlowLanguage, useText } from '../i18n';
+import { shownLanguage } from '../i18n/shown-language';
 
 /**
  * `stepOrder` is this flow's current step order (VerificationModal builds it), so a
@@ -53,6 +54,8 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 	const { state, dispatch } = useVerificationContext();
 	const config = useVerificationConfig();
 	const t = useText();
+	// The language the screens are shown in, sent with the submission.
+	const flowLanguage = shownLanguage(useFlowLanguage());
 	// Where Go back lands after a refusal (lib/submit-recovery.ts); null when
 	// going back cannot help.
 	const [recoverTo, setRecoverTo] = useState<VerificationStep | null>(null);
@@ -136,7 +139,7 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 			dispatch({ type: "SET_ERROR", payload: new VerificationError("unknown", t("result.error.missingRegistrationNumber")) });
 			return;
 		}
-		const result = await submitBusinessApplication({ config, state: { ...state, sessionId }, requestId, onRetry });
+		const result = await submitBusinessApplication({ config, state: { ...state, sessionId }, requestId, flowLanguage, onRetry });
 		setInvitesExpected((result.keyPeopleInvites?.length ?? 0) > 0);
 		finishSubmit(result.verificationId, requestId);
 	}
@@ -229,8 +232,12 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 		// it: the server keeps it as the applicant's address for any email the org
 		// has us send about a decision.
 		const email     = config.userData?.email?.trim() || undefined;
-		const userData = (firstName || lastName || dob || email)
-			? { firstName, lastName, ...(dob ? { dateOfBirth: dob } : {}), ...(email ? { email } : {}) }
+		// A business's own name: on a business check its proof of address is
+		// checked for this name, not the person's (Core proof-of-address
+		// reference-name.ts, 2026-12-08). Core ignores it on a person's check.
+		const businessName = config.userData?.businessName?.trim() || undefined;
+		const userData = (firstName || lastName || dob || email || businessName)
+			? { firstName, lastName, ...(dob ? { dateOfBirth: dob } : {}), ...(email ? { email } : {}), ...(businessName ? { businessName } : {}) }
 			: undefined;
 
 		// The verify submission is retried on transient failures (network /
@@ -315,7 +322,7 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 					},
 					metadata: {
 						...withSilentCaptureMetadata(
-							buildSubmitMetadata(config.metadata, requestId, config.deviceIntelligence !== false),
+							buildSubmitMetadata(config.metadata, requestId, config.deviceIntelligence !== false, flowLanguage),
 							silent,
 						),
 						// Ignored by production, so it is safe to send whenever it is set

@@ -7,6 +7,7 @@ import {
   buildVideoConstraints,
   type VideoCaptureConstraints,
 } from '../lib/capture-settings';
+import { colourlessCameras, pickOtherCamera } from '../lib/camera-switch';
 import {
   cachedTorchCameraId,
   clearRearCameraCache,
@@ -27,7 +28,7 @@ function openWithFacingMode(
 }
 
 /** Open a specific camera, keeping the same resolution/frame-rate targets. */
-function openByDeviceId(
+export function openByDeviceId(
   deviceId: string,
   resolution: VideoCaptureConstraints,
 ): Promise<MediaStream> {
@@ -83,12 +84,18 @@ async function openFacing(
  * facingMode alone can land on a secondary rear lens with no flash unit (see
  * lib/rear-camera.ts). The upgrade runs once per browser and is then cached,
  * and it is never fatal: any failure leaves a working stream.
+ *
+ * `avoidColourless`: skip a camera already found without colour (default).
+ * False when the platform has switched the colour check off
+ * (lib/camera-colour-switch.ts): then no camera is passed over for it.
  */
 export async function acquireCamera(
   mode: FacingMode,
   resolution: VideoCaptureConstraints,
+  { avoidColourless = true }: { avoidColourless?: boolean } = {},
 ): Promise<MediaStream> {
-  const stream = await openFacing(mode, resolution);
+  const opened = await openFacing(mode, resolution);
+  const stream = avoidColourless ? await avoidColourlessCamera(opened, resolution) : opened;
   if (mode !== 'environment') return stream;
 
   const cachedId = cachedTorchCameraId();
@@ -111,4 +118,27 @@ export async function acquireCamera(
       ? openByDeviceId(deviceId, resolution)
       : openWithFacingMode(mode, resolution),
   );
+}
+
+/**
+ * A camera already found to show no colour (lib/camera-switch.ts) is not
+ * opened again at the next step: another one is, when there is one that is
+ * not known to lack colour. Never fatal: any failure keeps the stream given.
+ */
+async function avoidColourlessCamera(
+  stream: MediaStream,
+  resolution: VideoCaptureConstraints,
+): Promise<MediaStream> {
+  const avoid = colourlessCameras();
+  const current = stream.getVideoTracks()[0]?.getSettings().deviceId;
+  if (!current || !avoid.has(current) || !navigator.mediaDevices?.enumerateDevices) return stream;
+  try {
+    const other = pickOtherCamera(await navigator.mediaDevices.enumerateDevices(), current, avoid);
+    if (!other || avoid.has(other)) return stream;
+    const next = await openByDeviceId(other, resolution);
+    stream.getTracks().forEach((t) => t.stop());
+    return next;
+  } catch {
+    return stream;
+  }
 }

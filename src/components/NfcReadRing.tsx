@@ -3,6 +3,7 @@
 import React from 'react';
 import { Nfc } from './icons';
 import { nfcRingProgress, nfcStageLabel, type NfcReadStage } from '../lib/nfc-read-stages';
+import { useText } from '../i18n';
 
 // ---------------------------------------------------------------------------
 // The chip read, once the chip is found (redesigned 2026-12-02 with the
@@ -20,19 +21,19 @@ const SIZE = 168;
 const STROKE = 6;
 const R = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * R;
-const KEEP_STILL = 'Keep still until this finishes.';
 
 export function NfcReadRing({ stage }: { stage: NfcReadStage }) {
+  const t = useText();
   const done = stage === 'done';
   const progress = nfcRingProgress(stage);
-  const label = nfcStageLabel(stage);
+  const label = nfcStageLabel(stage, t);
 
   return (
     // A progress bar to a screen reader, its step said as it starts (the
     // live region): the read is otherwise invisible.
     <div
       role="progressbar"
-      aria-label="Reading the chip"
+      aria-label={t('nfc.read.label')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progress * 100)}
@@ -77,7 +78,7 @@ export function NfcReadRing({ stage }: { stage: NfcReadStage }) {
       <p aria-live="polite" className="mt-6 text-center text-base font-semibold text-foreground">
         {label}
       </p>
-      {done ? null : <p className="mt-1 text-center text-base text-muted-foreground">{KEEP_STILL}</p>}
+      {done ? null : <p className="mt-1 text-center text-base text-muted-foreground">{t('nfc.read.keepStill')}</p>}
     </div>
   );
 }

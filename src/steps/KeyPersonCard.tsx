@@ -16,6 +16,7 @@ import { cn } from '../lib/utils';
 import type { KeyPersonEntry } from '../context/types';
 import type { KeyPersonRole } from '../types/business';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 
 /**
  * One saved key person, summarised — monogram avatar with their ID-issuing
@@ -47,6 +48,7 @@ export function KeyPersonCard({
   onRemove?: () => void;
 }) {
   const t = useText();
+  const { code: language } = useFlowLanguage();
   const corp = entry.isCorporate;
   const name =
     entry.name.trim() || t(corp ? 'keyPeople.card.unnamedCompany' : 'keyPeople.card.unnamedPerson');
@@ -79,7 +81,7 @@ export function KeyPersonCard({
   // The flag alone doesn't say WHICH country — spell it out, alongside the
   // email their invite goes to.
   const detail = [
-    country ? regionCountryName(country) : null,
+    country ? regionCountryName(country, language) : null,
     corp ? entry.registrationNumber.trim() || null : null,
     entry.email.trim() || null,
   ]
@@ -89,10 +91,10 @@ export function KeyPersonCard({
   return (
     <button
       type="button"
-      aria-label={`Edit ${name}`}
+      aria-label={t('keyPeople.card.editLabel', { name })}
       onClick={onClick}
       className={cn(
-        'flex w-full items-center gap-3 rounded-xl border p-3.5 text-left transition-all',
+        'flex w-full items-center gap-3 rounded-xl border p-3.5 text-start transition-all',
         incomplete ? 'border-destructive' : 'border-border hover:border-primary/40 hover:bg-muted/40',
       )}
     >
@@ -100,7 +102,7 @@ export function KeyPersonCard({
       <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
         {corp ? <Building2 className="h-4 w-4" aria-hidden /> : initialsOf(name)}
         {country && (
-          <span className="absolute -bottom-0.5 -right-1 rounded-full ring-2 ring-background">
+          <span className="absolute -bottom-0.5 -end-1 rounded-full ring-2 ring-background">
             <CountryFlag code={country} className="block h-4 w-4" />
           </span>
         )}
@@ -127,7 +129,7 @@ export function KeyPersonCard({
         <span
           role="button"
           tabIndex={0}
-          aria-label={`Remove ${name} from this section`}
+          aria-label={t('keyPeople.card.removeLabel', { name })}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
@@ -139,7 +141,7 @@ export function KeyPersonCard({
               onRemove();
             }
           }}
-          className="-mr-1 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="-me-1 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden />
         </span>

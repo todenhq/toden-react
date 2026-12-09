@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { useVerificationContext } from '../../context/VerificationContext';
 import { useVerificationConfig } from '../../context/VerificationConfigContext';
 import { useText } from '../../i18n';
-import { uploadSizeError } from '../../lib/upload-limits';
+import { isPdfMime, uploadSizeError } from '../../lib/upload-limits';
 import { withGroupUpload, type BusinessDocumentGroup } from '../../lib/business-document-groups';
 import type { BusinessDocumentKey } from '../../types/business';
 import { BUSINESS_DOC_ACCEPTED_MIMES } from '../BusinessDocumentSlot';
 import { readsDocumentPeople } from '../../lib/document-people';
 import { journeyUpload } from '../../lib/journey';
+import { uploadRefusalText } from '../../lib/upload-refusal';
 
 /**
  * Uploading and removing a group's document. Each file uploads at once (type
@@ -36,14 +37,13 @@ export function useGroupUpload() {
       setError(t('business.documents.errorFileType'));
       return;
     }
-    const sizeError = uploadSizeError(file.type, file.size);
-    if (sizeError) {
-      setError(sizeError);
+    if (uploadSizeError(file.type, file.size)) {
+      setError(t(isPdfMime(file.type) ? 'business.documents.errorPdfTooLarge' : 'business.documents.errorImageTooLarge'));
       return;
     }
     setUploading(group.key);
     try {
-      const mediaId = await journeyUpload('business_document', () => config.api.upload(file, 'business_document'));
+      const mediaId = await journeyUpload('business_document', () => config.api.upload(file, 'business_document', { capture: 'upload' }));
       setFiles((prev) => ({ ...prev, [group.key]: file }));
       const type: BusinessDocumentKey = group.types[0]!.key;
       dispatch({
@@ -59,8 +59,8 @@ export function useGroupUpload() {
         },
       });
       readPeople(group, mediaId);
-    } catch {
-      setError(t('business.documents.errorUpload'));
+    } catch (err) {
+      setError(uploadRefusalText(err, 'business.documents.errorUpload', t));
     } finally {
       setUploading(null);
     }

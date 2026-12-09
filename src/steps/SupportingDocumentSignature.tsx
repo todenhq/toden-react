@@ -48,7 +48,7 @@ export function SupportingDocumentSignature({ label, saving, initial, onUploadIn
         disabled={!ready || saving || !drawing}
         onClick={() => drawing && onSave(drawing)}
       >
-        {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+        {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden="true" />}
         {t(saving ? 'supportingDocuments.signature.saving' : 'supportingDocuments.signature.save')}
       </Button>
       {onUploadInstead && (

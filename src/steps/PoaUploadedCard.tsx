@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { BadgeCheck, Check, FileText, RotateCcw, X, type AppIconComponent } from '../components/icons';
-import { FileViewerOverlay, isPdf, useObjectUrl } from '../components/UploadedFilePreview';
+import { FileViewerOverlay, UploadedImageTile, isImageFile, isPdf, useObjectUrl } from '../components/UploadedFilePreview';
 import { cn } from '../lib/utils';
 import { useText } from '../i18n';
 import { POA_CARD, PoaFlag } from './ProofOfAddressParts';
@@ -10,17 +10,19 @@ import { POA_CARD, PoaFlag } from './ProofOfAddressParts';
 // Proof of Address after the upload: the person's own document as a page,
 // tilted and ticked, with what it is, where it is from, and Replace / Remove
 // as the card's foot (the chip intro's soft card, 2026-12-02, as the mobile
-// SDKs). Tap the page to see it full size.
+// SDKs). A picture is the review's document card above that (2026-12-09);
+// tap it, or a PDF's page, to see it full size.
 
 /** The page once uploaded: the person's own document in the sample's place. */
 function UploadedPage({ file, label }: { file: File | null; label: string }) {
   const url = useObjectUrl(file);
+  const t = useText();
   const [open, setOpen] = useState(false);
   const pdf = file ? isPdf(file) : false;
   const page = 'relative h-[114px] w-[88px] shrink-0 -rotate-2 rounded-lg bg-white shadow-md shadow-black/10';
   // Ringed in the card's own colour, so the tick sits cut out of the card.
   const badge = (
-    <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-surface-soft bg-[var(--verification-success,#0DA211)] text-white animate-checkmark-pop">
+    <span className="absolute -bottom-2 -end-2 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-surface-soft bg-[var(--verification-success,#0DA211)] text-white animate-checkmark-pop">
       <Check className="h-3.5 w-3.5" />
     </span>
   );
@@ -38,7 +40,7 @@ function UploadedPage({ file, label }: { file: File | null; label: string }) {
     <>
       <button
         type="button"
-        aria-label={`Preview ${label}`}
+        aria-label={t('general.filePreview.open', { document: label })}
         onClick={() => setOpen(true)}
         className={cn(page, 'transition-transform duration-200 ease-out hover:rotate-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none')}
       >
@@ -106,12 +108,16 @@ export function PoaUploadedCard({
   onRemove: () => void;
 }) {
   const t = useText();
+  const picture = isImageFile(pickedFile);
   // One soft card: the document and what it is above a hairline, and its two
   // actions as the card's foot, split by another (2026-12-02).
   return (
     <div className={cn(POA_CARD, 'animate-fade-in')}>
+      {/* A picture is shown as the review's document card, which opens the
+          viewer (2026-12-09); a PDF keeps the tilted page. */}
+      {picture && <UploadedImageTile file={pickedFile} label={typeLabel} className="px-4 pt-5" />}
       <div className="flex items-center gap-5 px-4 py-5">
-        <UploadedPage file={pickedFile} label={typeLabel} />
+        {!picture && <UploadedPage file={pickedFile} label={typeLabel} />}
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--verification-success,#0DA211)]">
             <BadgeCheck className="h-4 w-4 shrink-0" aria-hidden />

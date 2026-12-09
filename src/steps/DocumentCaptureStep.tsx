@@ -10,13 +10,14 @@ import {
 	Camera,
 	TriangleAlert,
 	ImageUp,
+	SwitchCamera,
 } from '../components/icons';
 import { StepHeader } from "../components/StepHeader";
 import { useReopenEmptyCheck } from "../hooks/useReopenEmptyCheck";
 import { ReadyPrimer } from "../components/ReadyPrimer";
 import { documentReady } from "../components/ready-primer-content";
 import { ImageCropper } from "../components/ImageCropper";
-import { DocumentReview } from "./DocumentReview";
+import { DocumentFrontPreview, DocumentReview } from "./DocumentReview";
 import { Button } from "../components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { CameraPermissionPrimer } from "../components/CameraPermissionPrimer";
@@ -66,6 +67,7 @@ import {
 import { shortDocumentLabel } from "../lib/document-label";
 import { specimenTitle } from "../lib/document-specimen";
 import { regionCountryName } from "../lib/regions";
+import { useFlowLanguage } from "../i18n/useFlowLanguage";
 import { TurnOverPrompt } from "../components/viewfinder/TurnOverPrompt";
 import type { DocumentSpecimenSubject } from "../components/viewfinder/DocumentGhost";
 import {
@@ -93,6 +95,7 @@ import {
 	type DocumentGuidance,
 } from "../lib/document-framing-gate";
 import { useLightLevel } from "../hooks/useLightLevel";
+import { useCameraColour } from "../hooks/useCameraColour";
 import { primeSpeech } from "../liveness/speech";
 import { withRetry } from "../lib/retry";
 import { mapToVerificationError, safeReportError } from "../lib/errors";
@@ -109,6 +112,7 @@ import {
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { useText } from "../i18n";
 import { captureRejectedDetail, journeyUpload } from "../lib/journey";
+import { captureUploadOptions, rememberCaptureSource } from "../lib/document-capture-source";
 import { recordCountryChoice, recordJourneyEvent } from "../lib/step-log";
 import { isBusinessFlow } from "../lib/business";
 import { countryOnIdStep } from "../lib/id-selection-layout";
@@ -181,6 +185,7 @@ function DocumentCapture() {
 	const { state, dispatch } = useVerificationContext();
 	const config = useVerificationConfig();
 	const t = useText();
+	const { code: language } = useFlowLanguage();
 
 	// How the user may supply each side: scanned live with the camera, picked
 	// from the device (gallery / file picker / drag-and-drop), or either. Both
@@ -201,7 +206,7 @@ function DocumentCapture() {
 	const idTypeLabel =
 		idTypeDef?.label ?? state.selectedIdType ?? t("uploadDocument.documentFallback");
 	// What the step calls it: "Passport", not "International Passport".
-	const documentName = shortDocumentLabel(state.selectedIdType, idTypeLabel);
+	const documentName = shortDocumentLabel(state.selectedIdType, idTypeLabel, t);
 
 	const scanSides = idTypeDef?.scanSides ?? "front_only";
 	const isTwoSided = scanSides === "front_and_back";
@@ -382,6 +387,14 @@ function DocumentCapture() {
 	// "Leave verification?" is up over the camera: the card stays found and
 	// judged, and no photo is taken until it is answered.
 	const leaveQuestionOpen = useContext(LeaveQuestionOpenContext);
+	// An infrared or black and white feed takes no document photo
+	// (hooks/useCameraColour): not while it is refused, nor in the moment the
+	// check takes to decide after a grey frame.
+	const { gate: cameraColour } = useCameraColour(camera.videoRef, cameraActive && camera.isReady, camera.stream);
+	const colourHeld = cameraColour !== "ok";
+	const noColour = cameraColour === "no_colour";
+	const colourHeldRef = useRef(colourHeld);
+	colourHeldRef.current = colourHeld;
 	const detection = useDocumentDetection({
 		videoRef: camera.videoRef,
 		canvasRef: detectionCanvasRef,
@@ -389,7 +402,7 @@ function DocumentCapture() {
 		// now, and a second photo must not be taken of the side just taken.
 		enabled: cameraActive && camera.isReady && !captureZoom && !captured,
 		// The photo waits for its recording; the card stays found and judged.
-		holdCapture: !recordedEnough || leaveQuestionOpen,
+		holdCapture: !recordedEnough || leaveQuestionOpen || colourHeld,
 		faceRef,
 		uprightDocument: turned,
 		getVisibleRegion: (frame) => {
@@ -452,8 +465,8 @@ function DocumentCapture() {
 	const specimenCountry = state.selectedCountry ?? config.country ?? null;
 	const specimen: DocumentSpecimenSubject = {
 		idType: state.selectedIdType,
-		title: specimenTitle(state.selectedIdType, idTypeLabel),
-		country: specimenCountry ? regionCountryName(specimenCountry) : null,
+		title: specimenTitle(state.selectedIdType, idTypeLabel, t),
+		country: specimenCountry ? regionCountryName(specimenCountry, language) : null,
 		countryCode: specimenCountry,
 		// The back from the moment the card is turned over.
 		side: phase === "back" || turningOver ? "back" : "front",
@@ -517,10 +530,15 @@ function DocumentCapture() {
 	// The shutter takes a photo only when the corner gate passes (all four
 	// corners in view, with room past them). When the detector cannot run on
 	// this device the shutter keeps its old guide crop so nobody is stranded.
-	const shutterBlocked = detection.detectorAvailable && detection.cornerProblem !== null;
-	const shutterBlockedReason = shutterBlocked
+	const cornersBlock = detection.detectorAvailable && detection.cornerProblem !== null;
+	const shutterBlocked = cornersBlock || colourHeld;
+	const noColourText = t("general.camera.noColour");
+	const shutterBlockedReason = noColour
+		? noColourText
+		: cornersBlock
 		? documentHintText(CORNER_HINTS[detection.cornerProblem ?? "no_document"], documentName, t)
 		: null;
+	const shownHint = noColour ? noColourText : documentHintText(guidance.hint, documentName, t);
 
 	// Report a denied camera permission to onError once. Document capture still
 	// offers a gallery-upload fallback, so this is informational — the flow isn't
@@ -706,7 +724,7 @@ function DocumentCapture() {
 		// Discourage auto-capture while lighting is poor — a too-dark or glare-blown
 		// frame won't OCR. The manual shutter still works (user override); the
 		// detector will re-fire once the card stabilizes under acceptable light.
-		if (lightLevel !== "ok") {
+		if (lightLevel !== "ok" || colourHeld) {
 			detection.reset();
 			return;
 		}
@@ -741,7 +759,7 @@ function DocumentCapture() {
 			}
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [detection.capturedImage, lightLevel]);
+	}, [detection.capturedImage, lightLevel, colourHeld]);
 
 	// Left during the tick (Back, the flow closing): the photo is not handed on.
 	useEffect(
@@ -779,6 +797,9 @@ function DocumentCapture() {
 	function storeCapture(base64: string, source: "camera" | "upload") {
 		if (phase !== "front" && phase !== "back") return;
 		sourcesRef.current[phase] = source;
+		// Kept with the photo, so its upload says camera or file however it
+		// comes back to this step (lib/document-capture-source.ts).
+		rememberCaptureSource(base64, source);
 		// A photo from the device has no recording: drop any the side still had,
 		// and any upload of one still in flight.
 		if (source === "upload") {
@@ -931,6 +952,8 @@ function DocumentCapture() {
 			// The side was taken or left while waiting: nothing to photograph.
 			if (recordingStartedAtRef.current !== startedAt) return;
 		}
+		// No photo from a feed without colour; the shutter says why.
+		if (colourHeldRef.current) return;
 		const video = camera.videoRef.current;
 		if (!video || video.readyState < video.HAVE_CURRENT_DATA) return;
 		const frame = { width: video.videoWidth, height: video.videoHeight };
@@ -1045,7 +1068,7 @@ function DocumentCapture() {
 			// Upload front (retried on transient failures: network / timeout / 5xx)
 			const frontBlob = toBlob(frontPreview);
 			const frontMediaId = await journeyUpload("document_front", () =>
-				withRetry(() => api.upload(frontBlob, "document_front"), { onRetry }),
+				withRetry(() => api.upload(frontBlob, "document_front", captureUploadOptions(frontPreview)), { onRetry }),
 			);
 			dispatch({
 				type: "SET_MEDIA_ID",
@@ -1059,7 +1082,7 @@ function DocumentCapture() {
 			if (isTwoSided && backPreview) {
 				const backBlob = toBlob(backPreview);
 				const backMediaId = await journeyUpload("document_back", () =>
-					withRetry(() => api.upload(backBlob, "document_back"), { onRetry }),
+					withRetry(() => api.upload(backBlob, "document_back", captureUploadOptions(backPreview)), { onRetry }),
 				);
 				dispatch({
 					type: "SET_MEDIA_ID",
@@ -1085,7 +1108,7 @@ function DocumentCapture() {
 			// Retries exhausted — show the inline error AND report a typed error once.
 			setRetryInfo(null);
 			setIsUploading(false);
-			const verificationError = mapToVerificationError(err, "upload");
+			const verificationError = mapToVerificationError(err, "upload", t);
 			setUploadError(verificationError.message);
 			safeReportError(config.onError, verificationError);
 		}
@@ -1101,6 +1124,7 @@ function DocumentCapture() {
 		checkCapture,
 		setCaptureProblems,
 		advance,
+		t,
 	]);
 
 	// The scan that just landed uploads with no Continue to press. Once per
@@ -1310,7 +1334,7 @@ function DocumentCapture() {
 	// Render
 	// ---------------------------------------------------------------------------
 
-	if (showHandover) return <DocumentHandover retryInfo={retryInfo} />;
+	if (showHandover) return <DocumentHandover retryInfo={retryInfo} documentName={documentName} />;
 
 	if (cropperSrc) {
 		const cancelCrop = () => {
@@ -1327,7 +1351,7 @@ function DocumentCapture() {
 						turnBack={cropGuide.turned}
 						documentLabel={
 							state.selectedIdType ?
-								shortDocumentLabel(state.selectedIdType, idTypeLabel)
+								shortDocumentLabel(state.selectedIdType, idTypeLabel, t)
 							:	undefined
 						}
 						onConfirm={handleCropConfirm}
@@ -1406,16 +1430,8 @@ function DocumentCapture() {
 			{/* ------------------------------------------------------------------ */}
 			{phase === "front-preview" && !turningOver && !(showFlipBanner && config.documentReview !== true) && (
 				<div className='space-y-4'>
-					{/* Capped for the same reason as the review preview: at natural
-					    aspect a document fills a desktop modal and pushes Retake and
-					    Continue past the fold. */}
-					<div className='mx-auto w-fit max-w-full overflow-hidden rounded-xl border border-border'>
-						<img
-							src={frontPreview!}
-							alt='Front of document'
-							className='max-h-[46vh] w-auto max-w-full object-contain'
-						/>
-					</div>
+					{/* The review's card and viewer (DocumentReview.tsx). */}
+					<DocumentFrontPreview src={frontPreview!} aspect={documentAspect} />
 					<div className='flex gap-3'>
 						<Button
 							variant='outline'
@@ -1448,11 +1464,13 @@ function DocumentCapture() {
 				<DocumentReview
 					front={frontPreview!}
 					back={isTwoSided ? backPreview : null}
+					aspect={documentAspect}
 					uploadOverlay={isUploading ? uploadOverlay : null}
 					isBusy={isBusy}
 					onRetakeFront={retakeFront}
 					onRetakeBack={retakeBack}
-					source={uploadOnly ? "upload" : "camera"}>
+					source={uploadOnly ? "upload" : "camera"}
+					problemSides={uploadError ? undefined : captureProblems?.map((p) => p.side)}>
 					{retryInfo && isUploading && (
 						<p className='mb-2 text-center text-xs text-amber-700 dark:text-amber-400'>
 							{t("uploadDocument.review.retrying", {
@@ -1580,7 +1598,7 @@ function DocumentCapture() {
 								side={phase === "back" || turningOver ? "back" : "front"}
 								twoSided={isTwoSided}
 								captured={!!captured}
-								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel)}
+								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel, t)}
 								specimen={specimen}
 								// The side's sample in the frame, the back's included: the turn-over
 								// shows the card turning, the frame shows where the back goes
@@ -1591,7 +1609,7 @@ function DocumentCapture() {
 								guideAspect={guideAspect}
 								framing={guidance.framing}
 								progress={dwell}
-								hint={turningOver ? t("uploadDocument.flipBanner") : documentHintText(guidance.hint, documentName, t)}
+								hint={turningOver ? t("uploadDocument.flipBanner") : shownHint}
 								hintTone={turningOver ? "neutral" : immersiveHintTone({
 									hint: guidance.hint,
 									framing: guidance.framing,
@@ -1613,7 +1631,7 @@ function DocumentCapture() {
 								side={phase === "back" || turningOver ? "back" : "front"}
 								twoSided={isTwoSided}
 								captured={!!captured}
-								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel)}
+								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel, t)}
 								specimen={specimen}
 								// The side's sample in the frame, the back's included: the turn-over
 								// shows the card turning, the frame shows where the back goes
@@ -1624,7 +1642,7 @@ function DocumentCapture() {
 								guideAspect={guideAspect}
 								framing={guidance.framing}
 								progress={dwell}
-								hint={turningOver ? t("uploadDocument.flipBanner") : documentHintText(guidance.hint, documentName, t)}
+								hint={turningOver ? t("uploadDocument.flipBanner") : shownHint}
 								hintTone={turningOver ? "neutral" : immersiveHintTone({
 									hint: guidance.hint,
 									framing: guidance.framing,
@@ -1650,7 +1668,7 @@ function DocumentCapture() {
 
 						{/* Says which side was taken, as the tick shows it. */}
 						<span className='sr-only' role='status' aria-live='polite'>
-							{captured ? (!isTwoSided ? "Document captured" : captured === "back" ? "Back captured" : "Front captured") : ""}
+							{captured ? t(!isTwoSided ? "uploadDocument.captured.document" : captured === "back" ? "uploadDocument.captured.back" : "uploadDocument.captured.front") : ""}
 						</span>
 
 						{!camera.isReady && !camera.error && !turningOver && (
@@ -1665,7 +1683,7 @@ function DocumentCapture() {
 									<BackButton
 										onClick={handleBack}
 										className='absolute'
-										style={{ top: safeTop(topBarTop(0)), left: SIDE_MARGIN }}
+										style={{ top: safeTop(topBarTop(0)), insetInlineStart: SIDE_MARGIN }}
 									/>
 								)}
 							</div>
@@ -1752,6 +1770,15 @@ function DocumentCapture() {
 								{t("uploadDocument.camera.tooBright")}
 							</span>
 						</div>
+					)}
+
+					{/* The feed has no colour and another camera is attached: the
+					    instruction in the frame says why, this opens the next one. */}
+					{!immersive && noColour && camera.canSwitch && !turningOver && (
+						<Button variant='outline' className='h-11 w-full gap-2' onClick={camera.switchCamera}>
+							<SwitchCamera className='h-4 w-4' aria-hidden />
+							{t("general.camera.switch")}
+						</Button>
 					)}
 
 					{allowUpload && !immersive && (

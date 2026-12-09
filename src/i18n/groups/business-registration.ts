@@ -62,4 +62,5 @@ export const BUSINESS_REGISTRATION_TEXTS: TextEntry[] = [
     multiline: true,
     placeholders: ['country'],
   },
+  { key: 'business.registration.placeholderTin', label: 'Placeholder: TIN', default: 'e.g. 01234567-0001' },
 ];

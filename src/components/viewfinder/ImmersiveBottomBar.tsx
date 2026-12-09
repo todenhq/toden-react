@@ -26,14 +26,15 @@ import {
 //
 // Mirrors the React Native SDK's components/viewfinder/ImmersiveBottomBar.tsx.
 
-// Short captions under the side buttons. Hard-coded beside the other fixed
-// camera strings ("Capture document", "Go back"): a catalogue key would have
-// to be added to the shared customisable-texts contract, which every SDK must
-// match.
-export const UPLOAD_CAPTION = 'Upload';
-export const TORCH_CAPTION_OFF = 'Light';
-export const TORCH_CAPTION_ON = 'Light on';
-const UPLOAD_HINT = 'Choose a photo of your document instead of using the camera.';
+// Short captions under the side buttons, as text keys (fixed, not
+// customisable): read with t() where they are drawn.
+export const UPLOAD_CAPTION_KEY = 'uploadDocument.cameraBar.upload';
+/** The torch's caption, on or off. */
+export const torchCaptionKey = (on: boolean): string =>
+  on ? 'uploadDocument.cameraBar.torchOn' : 'uploadDocument.cameraBar.torch';
+/** The torch button's name: what pressing it does. */
+export const torchLabelKey = (on: boolean): string =>
+  on ? 'uploadDocument.cameraBar.torchTurnOff' : 'uploadDocument.cameraBar.torchTurnOn';
 
 /** The glyph on the white shutter: a deep grey, quiet but clear (well over 4.5:1 on white). */
 const SHUTTER_GLYPH = 'rgba(12,14,22,0.72)';
@@ -177,7 +178,7 @@ export function Shutter({
   blockedReason,
   size = SHUTTER_SIZE,
   icon: ShutterIcon = ScanLine,
-  label = 'Capture document',
+  label,
   showProgress = true,
 }: {
   onCapture: () => void;
@@ -193,6 +194,8 @@ export function Shutter({
   /** The dwell round the shutter. Off where the guide draws it round the frame. */
   showProgress?: boolean;
 }) {
+  const t = useText();
+  const name = label ?? t('uploadDocument.cameraBar.capture');
   const blocked = !!blockedReason;
   const solid = busy || !blocked;
   const scale = size / SHUTTER_SIZE;
@@ -235,7 +238,7 @@ export function Shutter({
         onClick={blocked ? undefined : onCapture}
         disabled={busy}
         aria-disabled={blocked || undefined}
-        aria-label={blocked ? `${label}. ${blockedReason}` : label}
+        aria-label={blocked ? t('uploadDocument.cameraBar.captureBlocked', { label: name, reason: blockedReason }) : name}
         title={blockedReason ?? undefined}
         className={cn(
           'group pointer-events-auto flex items-center justify-center rounded-full border-4 border-white bg-transparent transition-opacity',
@@ -275,7 +278,7 @@ export function BottomBar({
   primaryColor,
   shutterIcon,
   shutterLabel,
-  uploadHint = UPLOAD_HINT,
+  uploadHint,
   showProgress = true,
 }: {
   onUpload: (() => void) | null;
@@ -312,11 +315,11 @@ export function BottomBar({
           <>
             {/* Outside the button, so it describes it without becoming part of its name. */}
             <span id={uploadHintId} className="sr-only">
-              {uploadHint}
+              {uploadHint ?? t('uploadDocument.cameraBar.uploadHint')}
             </span>
             <SideButton
               icon={Image}
-              caption={UPLOAD_CAPTION}
+              caption={t(UPLOAD_CAPTION_KEY)}
               label={t('uploadDocument.camera.uploadInstead')}
               describedBy={uploadHintId}
               onClick={onUpload}
@@ -344,8 +347,8 @@ export function BottomBar({
             // One family for one toggle: Flash and FlashOff are the same bolt,
             // slashed or not (Zap is a different shape in this icon set).
             icon={torch ? Flash : FlashOff}
-            caption={torch ? TORCH_CAPTION_ON : TORCH_CAPTION_OFF}
-            label={torch ? 'Turn off the torch' : 'Turn on the torch'}
+            caption={t(torchCaptionKey(torch))}
+            label={t(torchLabelKey(torch))}
             lit={torch}
             litColour={primaryColor}
             onClick={onToggleTorch}

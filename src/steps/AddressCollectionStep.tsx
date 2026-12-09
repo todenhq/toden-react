@@ -14,7 +14,7 @@ import { useAddressIntroGate } from './address/AddressIntroGate';
 import { DetailsSheet } from './address/DetailsSheet';
 import { CurrentLocationRow, LocateFab } from './address/CurrentLocationRow';
 import { LabelDecisionRow } from './address/LabelDecisionRow';
-import { ADDRESS_LINE_PENDING, displayAddressLine, shouldAskLabelDecision } from './address/flow-steps';
+import { displayAddressLine, shouldAskLabelDecision } from './address/flow-steps';
 import { missingAddressFieldsMessage, missingRequiredAddressFields } from './address/address-field-modes';
 import { useText } from '../i18n';
 
@@ -126,7 +126,7 @@ export function AddressCollectionStep() {
               address at all. */}
           <p className="flex items-center truncate text-sm font-semibold">
             {pendingLine ? (
-              <LineSkeleton label={ADDRESS_LINE_PENDING} />
+              <LineSkeleton label={t('address.line.pending')} />
             ) : (
               <span
                 key={addressLine}
@@ -148,7 +148,7 @@ export function AddressCollectionStep() {
           disabled={!pin}
           className="h-9 shrink-0 rounded-lg px-3 text-sm"
         >
-          <PencilLine className="mr-1.5 h-3.5 w-3.5" /> {t('address.pin.editDetails')}
+          <PencilLine className="me-1.5 h-3.5 w-3.5" /> {t('address.pin.editDetails')}
         </Button>
       </div>
 

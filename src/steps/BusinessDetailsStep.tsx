@@ -32,6 +32,7 @@ import { BusinessCheckPanel } from '../components/BusinessCheckPanel';
 import { useBusinessCheck } from '../hooks/useBusinessCheck';
 import { defaultCountry } from '../lib/country-default';
 import { useText } from '../i18n';
+import { useFlowLanguage } from '../i18n/useFlowLanguage';
 
 /**
  * Business (KYB) details step — replaces id-type/capture for business
@@ -43,6 +44,7 @@ export function BusinessDetailsStep() {
   const { state, dispatch } = useVerificationContext();
   const config = useVerificationConfig();
   const t = useText();
+  const { code: language } = useFlowLanguage();
 
   const business = config.business;
   // Registry country: workflows may offer several — the visitor picks theirs
@@ -161,7 +163,7 @@ export function BusinessDetailsStep() {
 
   // Country-aware registration-number guidance (NG: CAC prefix rules +
   // format validation; elsewhere: a generic registry tip).
-  const regHint = registrationNumberHint(country, productDef, t);
+  const regHint = registrationNumberHint(country, productDef, t, language);
   const formatOk =
     !regHint.isValidFormat ||
     registrationNumber.trim() === '' ||
@@ -527,12 +529,12 @@ export function BusinessDetailsStep() {
           <div className="relative grid w-full grid-cols-2 rounded-lg border border-input p-0.5 sm:w-auto">
             <span
               aria-hidden
-              className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-foreground transition-transform duration-200 ease-out motion-reduce:transition-none"
+              className="absolute inset-y-0.5 start-0.5 w-[calc(50%-2px)] rounded-md rtl:[--seg-sign:-1] bg-foreground transition-transform duration-200 ease-out motion-reduce:transition-none"
               style={{
                 transform:
                   (state.business.sandboxOutcome ?? 'verified') === 'verified'
                     ? 'translateX(0)'
-                    : 'translateX(100%)',
+                    : 'translateX(calc(100% * var(--seg-sign, 1)))',
               }}
             />
             {(['verified', 'not_found'] as const).map((outcome) => {
@@ -562,7 +564,7 @@ export function BusinessDetailsStep() {
       <Button onClick={() => void handleContinue()} disabled={!isFormValid || checking} className="w-full">
         {checking ? (
           <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="me-2 h-4 w-4 animate-spin" />
             {t('business.details.checking')}
           </>
         ) : // Once the register has filled these in, the act is confirming what

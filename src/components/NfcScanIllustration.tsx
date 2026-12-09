@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useText } from '../i18n';
 
 /**
  * What the user is being asked to DO: hold the document flat against the back
@@ -75,6 +76,7 @@ function wavePath(r: number): string {
 }
 
 export function NfcScanIllustration() {
+  const t = useText();
   return (
     <div className="mx-auto w-full max-w-sm">
       <svg
@@ -82,7 +84,7 @@ export function NfcScanIllustration() {
         fill="none"
         className="h-auto w-full"
         role="img"
-        aria-label="A phone held close to the chip in your document"
+        aria-label={t('nfc.illustration.label')}
       >
         {/* ── The document, tucked BEHIND the phone ─────────────────────────
             THREE elements and nothing else: a portrait (this document is about

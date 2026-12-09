@@ -6,6 +6,10 @@
 export { TEXT_GROUPS, DEFAULT_TEXTS } from './catalogue';
 export { CUSTOMISABLE_AVAILABILITY, CUSTOMISABLE_KEYS, CUSTOMISABLE_TEXTS } from './customisable';
 export { BASE_LANGUAGE, fillPlaceholders, resolveText } from './translate';
+export { SUPPORTED_LANGUAGES, type SupportedLanguage } from './languages.g';
+export { AUTO_LANGUAGE, isRightToLeft, matchLanguage, resolveLanguage } from './language';
+export { loadLanguagePack } from './language-pack';
+export type { LanguagePack } from './locales';
 export type {
   TextAvailability,
   TextEntry,

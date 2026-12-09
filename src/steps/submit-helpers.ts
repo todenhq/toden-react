@@ -30,9 +30,15 @@ export function buildSubmitMetadata(
 	requestId: string,
 	/** Workflow toggle: false skips fingerprint collection entirely (the server
 	 *  also skips the analysis + its charge for that workflow). */
-	deviceIntelligence = true,
+	deviceIntelligence: boolean,
+	/** The language the flow was shown in (i18n/shown-language.ts), for the
+	 *  verification's result. */
+	flowLanguage: string,
 ): VerifyRequest['metadata'] {
-	const base = collectWebDeviceMetadata() as unknown as Record<string, unknown>;
+	const base = {
+		...(collectWebDeviceMetadata() as unknown as Record<string, unknown>),
+		flowLanguage,
+	};
 	// Device Intelligence: raw components — hashed server-side.
 	const fingerprint = deviceIntelligence ? collectFingerprint() : null;
 	return {

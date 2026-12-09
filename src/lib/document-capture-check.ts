@@ -15,6 +15,11 @@
 // when the applicant switches to that country. The notice can then offer a
 // one-tap switch that keeps the photos instead of sending them back to scan.
 //
+// The holder's nationality (2026-12-08): where the document names one other
+// than its own country (a residence card held by a foreign national), the
+// server says which (`nationality`), so the liveness voice can speak the
+// holder's accent rather than the issuer's. Personal data: never logged or saved.
+//
 // Mirrored word for word by the React Native (`lib/documentCaptureCheck.ts`) and
 // Flutter (`config/document_capture_check.dart`) SDKs. Pure; unit-tested.
 // The words live in the text catalogue (`uploadDocument.check.*`), so a
@@ -32,6 +37,8 @@ export interface DocumentCaptureCheckResult {
   barcode: boolean | null;
   /** All four corners inside the photo. Absent from servers that do not check it. */
   complete?: boolean | null;
+  /** Sharp enough to read: false when it is too blurry and must be taken again (2026-12-08). Absent from older servers. */
+  sharp?: boolean | null;
   /**
    * Issued by the selected country: false when the document's machine-readable
    * zone names another one. Absent from older servers.
@@ -47,6 +54,12 @@ export interface DocumentCaptureCheckResult {
    * valid (servers from 2026-12-01). Read with `chipAccessOf`, never trusted raw.
    */
   chipAccess?: unknown;
+  /**
+   * The holder's nationality (ISO-2), only where the document names one other
+   * than its own country (servers from 2026-12-08). Read with `nationalityOf`,
+   * never trusted raw. Personal data: never logged or saved.
+   */
+  nationality?: unknown;
 }
 
 /**
@@ -59,7 +72,7 @@ export interface DocumentChipAccess {
   dateOfExpiry: string;
 }
 
-export type CaptureProblemKind = 'wrong_country' | 'not_complete' | 'no_face' | 'no_barcode';
+export type CaptureProblemKind = 'wrong_country' | 'not_complete' | 'blurry' | 'no_face' | 'no_barcode';
 
 export interface CaptureProblem {
   side: CaptureSide;
@@ -69,12 +82,13 @@ export interface CaptureProblem {
 }
 
 /** The English defaults; the screen reads `uploadDocument.check.title` and `common.continueAnyway`. */
-export const CAPTURE_CHECK_TITLE = 'Check your photos';
-export const CAPTURE_CHECK_CONTINUE_ANYWAY = 'Continue anyway';
+export const CAPTURE_CHECK_TITLE = defaultText('uploadDocument.check.title');
+export const CAPTURE_CHECK_CONTINUE_ANYWAY = defaultText('common.continueAnyway');
 
 const MESSAGE_KEYS: Record<CaptureProblemKind, string> = {
   wrong_country: 'uploadDocument.check.wrongCountry',
   not_complete: 'uploadDocument.check.notComplete',
+  blurry: 'uploadDocument.check.blurry',
   no_face: 'uploadDocument.check.noFace',
   no_barcode: 'uploadDocument.check.noBarcode',
 };
@@ -99,6 +113,8 @@ export function captureCheckProblems(results: Array<DocumentCaptureCheckResult |
     for (const result of results) {
       if (!result || result.side !== side) continue;
       if (result.complete === false) problems.push({ side, kind: 'not_complete' });
+      // Too blurry to read: the verification would fail on it (2026-12-08).
+      if (result.sharp === false) problems.push({ side, kind: 'blurry' });
       if (result.face === false) problems.push({ side, kind: 'no_face' });
       if (result.barcode === false) problems.push({ side, kind: 'no_barcode' });
     }
@@ -108,10 +124,10 @@ export function captureCheckProblems(results: Array<DocumentCaptureCheckResult |
 
 /**
  * Whether the applicant may go on with the photos as they are. Never with a
- * cut-off document or one from another country: the verification refuses both.
+ * cut-off or blurry document or one from another country: the verification refuses both.
  */
 export function canContinueAnyway(problems: CaptureProblem[]): boolean {
-  return !problems.some((p) => p.kind === 'not_complete' || p.kind === 'wrong_country');
+  return !problems.some((p) => p.kind === 'not_complete' || p.kind === 'blurry' || p.kind === 'wrong_country');
 }
 
 /** Whether the document is from another country than the one selected. */
@@ -156,6 +172,29 @@ export function firstChipAccess(results: Array<DocumentCaptureCheckResult | null
   for (const result of results) {
     const access = chipAccessOf(result);
     if (access) return access;
+  }
+  return null;
+}
+
+/**
+ * The holder's nationality one answer names, as an upper-case ISO-2 code, or
+ * null: anything that is not two letters (a demonym, a three-letter code) is
+ * not a country a voice can be matched to. Mirrors the mobile SDKs' parse.
+ */
+export function nationalityOf(result: DocumentCaptureCheckResult | null): string | null {
+  const code = result?.nationality;
+  return typeof code === 'string' && /^[A-Za-z]{2}$/.test(code) ? code.toUpperCase() : null;
+}
+
+/**
+ * The holder's nationality from a capture check's answers (any side), or null
+ * when none named one: where it is not the document's own country, the
+ * liveness voice follows it (kyc-core docs/VOICE_GUIDANCE.md, "Who speaks").
+ */
+export function holderNationality(results: Array<DocumentCaptureCheckResult | null>): string | null {
+  for (const result of results) {
+    const code = nationalityOf(result);
+    if (code) return code;
   }
   return null;
 }

@@ -54,5 +54,6 @@ export const QUESTIONNAIRE_TEXTS: TextGroup = {
     { key: 'questionnaire.error.invalidNumber', label: 'Error: invalid number', default: 'Enter a valid number.' },
     { key: 'questionnaire.error.min', label: 'Error: below minimum', default: 'Must be at least {min}.', placeholders: ['min'] },
     { key: 'questionnaire.error.max', label: 'Error: above maximum', default: 'Must be at most {max}.', placeholders: ['max'] },
+    { key: 'questionnaire.currencyLabel', label: 'Money: currency label', default: 'Currency' },
   ],
 };

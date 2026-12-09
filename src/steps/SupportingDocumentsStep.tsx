@@ -14,7 +14,7 @@ import { stepAfterSupportingDocuments } from '../lib/post-capture';
 import { stepBeforeSupportingDocuments } from '../lib/supporting-documents-nav';
 import { backToStepAction } from '../lib/capture-back';
 import { useText } from '../i18n';
-import { VerificationApiError } from '../services/api';
+import { VerificationApiError, type UploadCapture } from '../services/api';
 import { hasSignature, type SignatureDrawing } from '../lib/signature';
 import { displayFileName } from '../lib/display-file-name';
 import { cn } from '../lib/utils';
@@ -23,6 +23,7 @@ import { PhotoCamera } from '../components/PhotoCamera';
 import { usePhotoCamera } from '../hooks/usePhotoCamera';
 import { PHOTO_COPY, photoFileName } from '../lib/photo-mode';
 import { journeyUpload } from '../lib/journey';
+import { uploadRefusalText } from '../lib/upload-refusal';
 
 /**
  * Supporting-documents step: one upload slot per requested document.
@@ -66,7 +67,8 @@ export function SupportingDocumentsStep() {
   const setError = (key: string, message: string | null) =>
     setErrors((prev) => ({ ...prev, [key]: message ?? undefined }));
 
-  const handlePick = async (key: string, file: File) => {
+  /** [capture]: the SDK's camera took it, or the person picked the file. */
+  const handlePick = async (key: string, file: File, capture: UploadCapture) => {
     setError(key, null);
     if (!BUSINESS_DOC_ACCEPTED_MIMES.includes((file.type.split(';')[0] || '').toLowerCase())) {
       setError(key, t('supportingDocuments.error.fileType'));
@@ -79,14 +81,14 @@ export function SupportingDocumentsStep() {
     }
     setUploadingKey(key);
     try {
-      const mediaId = await journeyUpload('supporting_document', () => config.api.upload(file, 'supporting_document'));
+      const mediaId = await journeyUpload('supporting_document', () => config.api.upload(file, 'supporting_document', { capture }));
       setFiles((prev) => ({ ...prev, [key]: file }));
       dispatch({
         type: 'SET_SUPPORTING_DOCUMENTS',
         payload: [...uploads.filter((d) => d.type !== key), { type: key, mediaId, fileName: file.name, method: 'uploaded' }],
       });
-    } catch {
-      setError(key, t('supportingDocuments.error.uploadFailed'));
+    } catch (err) {
+      setError(key, uploadRefusalText(err, 'supportingDocuments.error.uploadFailed', t));
     } finally {
       setUploadingKey(null);
     }
@@ -167,9 +169,9 @@ export function SupportingDocumentsStep() {
     {camera.open && cameraSlot && (
       <PhotoCamera
         title={cameraSlot.label}
-        instruction={PHOTO_COPY.fitDocument}
+        instruction={t(PHOTO_COPY.fitDocument)}
         fileName={photoFileName(cameraSlot.label)}
-        onPhoto={(file) => void handlePick(cameraSlot.key, file)}
+        onPhoto={(file) => void handlePick(cameraSlot.key, file, 'camera')}
         onDismiss={camera.dismiss}
         onUpload={null}
         onUploadInstead={() => photoInput.current?.click()}
@@ -183,7 +185,7 @@ export function SupportingDocumentsStep() {
         className="hidden"
         onChange={(e) => {
           const picked = e.target.files?.[0];
-          if (picked && camera.target) void handlePick(camera.target, picked);
+          if (picked && camera.target) void handlePick(camera.target, picked, 'upload');
           e.target.value = '';
         }}
       />
@@ -229,7 +231,7 @@ export function SupportingDocumentsStep() {
               file={files[slot.key] ?? null}
               uploading={uploadingKey === slot.key}
               error={errors[slot.key] ?? null}
-              onPick={(file) => void handlePick(slot.key, file)}
+              onPick={(file) => void handlePick(slot.key, file, 'upload')}
               onRemove={() => handleRemove(slot.key)}
               onTakePhoto={() => camera.show(slot.key)}
             />

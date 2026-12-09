@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils';
 import { X } from '../icons';
 import { useThemeVars } from '../../lib/theme-context';
 import { usePortalHost } from '../../lib/sdk-frame-context';
+import { useText } from '../../i18n';
 
 function Drawer({ shouldScaleBackground = true, ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
   return <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />;
@@ -131,7 +132,7 @@ function SheetHeader({
   title,
   description,
   onClose,
-  closeLabel = 'Close',
+  closeLabel,
   direction = 'bottom',
   classic = false,
 }: {
@@ -142,11 +143,12 @@ function SheetHeader({
   direction?: 'bottom' | 'right';
   classic?: boolean;
 }) {
+  const t = useText();
   const close = (
     <button
       type="button"
       onClick={onClose}
-      aria-label={closeLabel}
+      aria-label={closeLabel ?? t('common.close')}
       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <X className="h-4 w-4" />
@@ -154,7 +156,7 @@ function SheetHeader({
   );
   if (classic) {
     return (
-      <div className={cn('flex shrink-0 items-start gap-3 pb-2 pl-5 pr-3', direction === 'right' ? 'pt-5' : 'pt-1')}>
+      <div className={cn('flex shrink-0 items-start gap-3 pb-2 ps-5 pe-3', direction === 'right' ? 'pt-5' : 'pt-1')}>
         <div className="min-w-0 flex-1 pt-1">
           <DrawerTitle className="font-heading text-base font-semibold leading-6">{title}</DrawerTitle>
           {description && <DrawerDescription className="mt-0.5 text-xs">{description}</DrawerDescription>}
@@ -164,7 +166,7 @@ function SheetHeader({
     );
   }
   return (
-    <div className={cn('flex shrink-0 items-start gap-3 pb-4 pl-6 pr-3', direction === 'right' ? 'pt-6' : 'pt-2.5')}>
+    <div className={cn('flex shrink-0 items-start gap-3 pb-4 ps-6 pe-3', direction === 'right' ? 'pt-6' : 'pt-2.5')}>
       <div className="min-w-0 flex-1 pt-0.5">
         <DrawerTitle className="font-heading text-2xl font-semibold leading-tight text-foreground">{title}</DrawerTitle>
         {description && <DrawerDescription className="mt-1 text-base">{description}</DrawerDescription>}
@@ -175,7 +177,7 @@ function SheetHeader({
 }
 
 function DrawerHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('grid gap-1.5 p-4 text-center sm:text-left', className)} {...props} />;
+  return <div className={cn('grid gap-1.5 p-4 text-center sm:text-start', className)} {...props} />;
 }
 
 function DrawerFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

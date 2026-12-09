@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ArrowDataTransferHorizontalIcon, ArrowRightIcon } from '@hugeicons/core-free-icons';
+import { ArrowDataTransferHorizontalIcon, ArrowRightIcon, RefreshIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { describe, expect, it } from 'vitest';
-import { ArrowRight, SwapHorizontal } from './index';
+import { ArrowRight, RefreshCw, SwapHorizontal } from './index';
 
 // ─── One icon set, one identity ──────────────────────────────────────────────
 //
@@ -65,5 +65,25 @@ describe('SwapHorizontal', () => {
     const arrow = renderToStaticMarkup(createElement(ArrowRight));
     expect(paths(renderToStaticMarkup(createElement(SwapHorizontal)))).not.toEqual(paths(arrow));
     expect(paths(arrow)).toEqual(paths(huge(ArrowRightIcon)));
+  });
+});
+
+describe('RefreshCw', () => {
+  // Rotate and Retake draw the glyph the mobile SDKs draw (user, 2026-12-09:
+  // "the icons used on all 3 SDKs should be the same"): Hugeicons
+  // RefreshCwIcon, two arrows round a circle, not the one-arrow RefreshIcon.
+  const paths = (svg: string) => [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+  const svg = renderToStaticMarkup(createElement(RefreshCw));
+
+  it('is Hugeicons RefreshCwIcon at the set weight', () => {
+    expect(svg).toContain('data-icon="RefreshCw"');
+    expect(svg).toContain('stroke-width="1.6"');
+    expect(paths(svg)).toHaveLength(3);
+    expect(paths(svg)[0]).toMatch(/^M3\.04712 13C3\.01082 12\.6717/);
+    expect(paths(svg)[1]).toBe('M15.9922 7H16.9922C18.4064 7 19.1135 7 19.5528 6.56066C19.9922 6.12132 19.9922 5.41421 19.9922 4V3');
+  });
+
+  it('is not the one-arrow RefreshIcon', () => {
+    expect(paths(svg)).not.toEqual(paths(renderToStaticMarkup(createElement(HugeiconsIcon, { icon: RefreshIcon }))));
   });
 });

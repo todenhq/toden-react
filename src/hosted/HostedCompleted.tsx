@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { FlowLanguageRoot } from '../i18n/FlowLanguageRoot';
 import { VerificationProvider, useVerificationContext } from '../context/VerificationContext';
 import { VerificationConfigProvider, type ServerSdkConfig } from '../context/VerificationConfigContext';
 import { VerificationModal } from '../components/VerificationModal';
@@ -107,6 +108,7 @@ export function HostedCompleted({
         appearance={snap.appearance as VerificationAppearance | undefined}
         success={snap.success as VerificationSuccessContent | undefined}
         texts={snap.texts}
+        language={snap.language}
         userData={snap.userData}
         // The scope is what tells the returning screen WHAT was verified: without
         // it a finished face check read "This business has been verified" (user
@@ -120,6 +122,7 @@ export function HostedCompleted({
         addressCollection={snap.addressCollection as AddressCollectionConfig | undefined}
         assetsBasePath={snap.assetsBasePath}
       >
+        <FlowLanguageRoot>
         <MarkOpen />
         <VerificationModal
           open
@@ -128,6 +131,7 @@ export function HostedCompleted({
           disableClose={!embedded}
           fullScreen={snap.fullScreen}
         />
+        </FlowLanguageRoot>
       </VerificationConfigProvider>
     </VerificationProvider>
   );

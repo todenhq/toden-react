@@ -150,7 +150,7 @@ export function ApplicantRoleStep() {
       {hasPeople && (
         <div className="space-y-3">
           <Label>{t('business.applicant.whoLabel')}</Label>
-          <div role="radiogroup" aria-label="Who are you?" className="space-y-2">
+          <div role="radiogroup" aria-label={t('business.applicant.whoAreYou')} className="space-y-2">
             {people.map(({ row, index }) => {
               const isSelected = selection === index;
               const country = row.country.trim().toUpperCase();
@@ -163,7 +163,7 @@ export function ApplicantRoleStep() {
                   aria-checked={isSelected}
                   onClick={() => pickPerson(index)}
                   className={cn(
-                    'flex w-full items-center gap-3 rounded-xl border p-3.5 text-left transition-all',
+                    'flex w-full items-center gap-3 rounded-xl border p-3.5 text-start transition-all',
                     isSelected
                       ? 'border-primary bg-primary/5 shadow-sm'
                       : 'hover:border-primary/40 hover:bg-muted/40',
@@ -173,7 +173,7 @@ export function ApplicantRoleStep() {
                   <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
                     {initialsOf(row.name)}
                     {country !== '' && (
-                      <span className="absolute -bottom-0.5 -right-1 rounded-full ring-2 ring-background">
+                      <span className="absolute -bottom-0.5 -end-1 rounded-full ring-2 ring-background">
                         <CountryFlag code={country} className="block h-4 w-4" />
                       </span>
                     )}
@@ -202,7 +202,7 @@ export function ApplicantRoleStep() {
               aria-checked={selection === 'other'}
               onClick={pickOther}
               className={cn(
-                'flex w-full items-center gap-3 rounded-xl border p-3.5 text-left transition-all',
+                'flex w-full items-center gap-3 rounded-xl border p-3.5 text-start transition-all',
                 selection === 'other'
                   ? 'border-primary bg-primary/5 shadow-sm'
                   : 'border-dashed hover:border-primary/40 hover:bg-muted/40',

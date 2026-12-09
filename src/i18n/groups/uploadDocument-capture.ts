@@ -1,7 +1,7 @@
 import type { TextEntry } from '../types';
 
 // The document step's header and its camera screen, in the order the applicant
-// meets them. `{document}` is the ID type's name, e.g. "Driver's License".
+// meets them. `{document}` is the ID type's name, e.g. "Driver's Licence".
 
 const DOC = ['document'];
 
@@ -104,7 +104,7 @@ export const UPLOAD_DOCUMENT_CAPTURE_ENTRIES: TextEntry[] = [
   { key: 'uploadDocument.tryAgain', label: 'Try again button', default: 'Try Again' },
   { key: 'uploadDocument.camera.openingPicker', label: 'Camera: opening the photo picker', default: 'Opening photo picker…' },
   { key: 'uploadDocument.camera.backToCamera', label: 'Camera: back to camera button', default: 'Back to camera' },
-  { key: 'uploadDocument.handover.title', label: 'Checking a scan: title', default: 'Checking your document' },
+  { key: 'uploadDocument.handover.title', label: 'Checking a scan: title', default: 'Checking your {document}', placeholders: ['document'] },
   { key: 'uploadDocument.handover.description', label: 'Checking a scan: description', default: 'This only takes a moment.' },
   { key: 'uploadDocument.compressing', label: 'Compressing the image', default: 'Compressing image…' },
 ];

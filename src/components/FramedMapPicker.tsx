@@ -11,6 +11,7 @@ import {
   MAP_FRAME_READY_TIMEOUT_MS,
 } from '../lib/map-frame';
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
 
 // Google Maps for EMBEDDED mounts, via OUR hosted /embed/map page in an iframe
 // (the OkHi model — the map runs on the hosted origin, so Myaza's
@@ -40,6 +41,7 @@ export function FramedMapPicker({
   primaryColor,
   className,
 }: FramedMapPickerProps) {
+  const t = useText();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -121,13 +123,13 @@ export function FramedMapPicker({
       <iframe
         ref={frameRef}
         src={src}
-        title="Map. Drag to position the pin on your address."
+        title={t('address.map.label')}
         className="absolute inset-0 h-full w-full border-0"
         sandbox="allow-scripts allow-same-origin"
       />
       {!ready && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-          Loading map…
+          {t('address.map.loading')}
         </div>
       )}
     </div>

@@ -99,5 +99,11 @@ export const SUPPORTING_DOCUMENTS_TEXTS: TextGroup = {
       label: 'Error: upload failed',
       default: 'Upload failed. Please check your connection and try again.',
     },
+    {
+      key: 'supportingDocuments.card.removeLabel',
+      label: 'Card: remove button label',
+      default: 'Remove {document}',
+      placeholders: ['document'],
+    },
   ],
 };

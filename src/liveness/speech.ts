@@ -5,6 +5,10 @@
 // exact text is loaded (voice-clips.ts). Everything else is spoken by the
 // device's speech engine, preferring a natural-sounding female voice.
 //
+// The voice speaks the language the flow is shown in where it can: a Toden
+// voice in that language, else the browser's, else the English line as before
+// (kyc-core docs/VOICE_GUIDANCE.md, "Other languages", 2026-12-07).
+//
 // Chrome has multiple known bugs with speechSynthesis:
 // 1. speak() requires user activation for the first call
 // 2. cancel() followed by speak() silently fails
@@ -12,8 +16,10 @@
 // This module works around all of them.
 // ---------------------------------------------------------------------------
 
+import type { LanguagePack } from '../i18n/locales';
 import type { VoiceGuidanceOption } from '../types/config';
 import {
+  clipLanguage,
   clipState,
   isVoiceAudioUnlocked,
   loadVoiceClips,
@@ -25,8 +31,8 @@ import {
   waitForClip,
 } from './voice-clips';
 
-let preferredVoice: SpeechSynthesisVoice | null = null;
-let voiceResolved = false;
+/** The browser voice picked per language, once the browser has listed its voices. */
+const preferredVoices = new Map<string, SpeechSynthesisVoice | null>();
 let primed = false;
 
 // ---------------------------------------------------------------------------
@@ -54,6 +60,55 @@ let speechCountry: string | undefined;
 let speechSeed = Math.random().toString(36).slice(2);
 /** The server's voice assets URL, known once the flow's API client exists (VerificationConfigContext). */
 let voiceAssetsUrl: string | undefined;
+/** The language the flow is shown in, with its lines' English (setSpeechFlowLanguage). */
+let speechFlow: SpokenLanguage | null = null;
+
+/**
+ * The flow's language, for a voice that may speak it: the language the screen
+ * is shown in (a pack code, e.g. `fr`) and the English line for each of its
+ * lines, for when nothing can say it in that language.
+ */
+export interface SpokenLanguage {
+  language: string;
+  toEnglish: (text: string) => string;
+}
+
+/**
+ * The flow's language for the voice: the language the screen is shown in, and
+ * the English line for each line shown (the pack is keyed by its English).
+ * Null while the screen is in English (no pack: English, or a pack not loaded
+ * yet, which shows English too). A line the pack does not hold (one with a
+ * value filled in, or the workflow's own words) is its own English.
+ */
+export function spokenLanguageOf(flowLanguage: string, pack: LanguagePack | null): SpokenLanguage | null {
+  if (!pack) return null;
+  const english = new Map<string, string>();
+  for (const [source, translated] of Object.entries(pack)) {
+    if (!english.has(translated)) english.set(translated, source);
+  }
+  return { language: flowLanguage, toEnglish: (text) => english.get(text) ?? text };
+}
+
+/**
+ * The flow's language where it is not the voice's own: what is said is the
+ * screen's line in it, by a Toden voice that speaks it, else by the browser
+ * in it, else the English line as before. Null where the screen is in English
+ * or in the voice's own language.
+ */
+function flowLanguage(): SpokenLanguage | null {
+  const flow = speechFlow;
+  return flow && primaryLanguage(flow.language) !== primaryLanguage(speechLanguage) ? flow : null;
+}
+
+/**
+ * Tell the voice which language the flow is shown in (spokenLanguageOf), as
+ * it becomes known or changes: its clips are then asked for in that language,
+ * with the voice-guidance language behind them.
+ */
+export function setSpeechFlowLanguage(flow: SpokenLanguage | null): void {
+  speechFlow = flow;
+  loadConfiguredClips();
+}
 
 /**
  * Whether Toden clips are wanted: always, from 4.4.0, unless the admin chose
@@ -110,12 +165,7 @@ export function configureSpeech(option?: VoiceGuidanceOption): void {
   speechDeviceVoice = deviceVoice;
   speechLocalVoice = localVoice;
   speechLocalNeighbours = localVoiceNeighbours;
-  // Changing language invalidates the cached voice pick.
-  if (language !== speechLanguage) {
-    speechLanguage = language;
-    voiceResolved = false;
-    preferredVoice = null;
-  }
+  speechLanguage = language;
   if (!enabled) stopSpeaking();
   if (enabled && wantsClips()) armGestureUnlock();
   // A voice set while the liveness step is already open loads now.
@@ -163,10 +213,12 @@ export function prepareVoiceClips(assetsUrl: string | undefined): void {
 
 function loadConfiguredClips(): void {
   if (!speechEnabled || !wantsClips() || voiceAssetsUrl === undefined) return;
+  const flow = flowLanguage();
   void loadVoiceClips({
     assetsUrl: voiceAssetsUrl,
     voice: speechVoice,
-    language: speechLanguage,
+    language: flow?.language ?? speechLanguage,
+    ...(flow ? { fallbackLanguage: speechLanguage } : {}),
     local: {
       choice: speechLocalVoice,
       // With matching off the country changes nothing, so it is left out: a
@@ -176,6 +228,20 @@ function loadConfiguredClips(): void {
       neighbours: speechLocalNeighbours,
     },
   });
+}
+
+/**
+ * The country whose accent the voice speaks: the holder's nationality where
+ * the capture check named one other than the document's own country (a
+ * residence card, 2026-12-08), else the country of the document being
+ * verified: the one picked in the flow, or the one the app passed.
+ */
+export function applicantVoiceCountry(flow: {
+  holderNationality?: string | null;
+  selectedCountry?: string | null;
+  configCountry?: string | null;
+}): string | null {
+  return flow.holderNationality ?? flow.selectedCountry ?? flow.configCountry ?? null;
 }
 
 /**
@@ -206,20 +272,40 @@ function synth(): SpeechSynthesis | null {
 /** Names of the better-sounding device voices (Edge "Natural"/"Online", Chrome "Google", Apple "Premium"/"Enhanced"). */
 const NATURAL_VOICE_KEYWORDS = ['natural', 'online', 'google', 'premium', 'enhanced'];
 
-function resolveVoice(): SpeechSynthesisVoice | null {
+/** Whether the browser has any voice for `language` (its primary subtag). */
+export function deviceSpeaks(voices: readonly Pick<SpeechSynthesisVoice, 'lang'>[], language: string): boolean {
+  const wanted = primaryLanguage(language);
+  return voices.some((v) => primaryLanguage(v.lang) === wanted);
+}
+
+/**
+ * Whether the browser can say a line in `language`. Asked at each phrase, not
+ * once: some browsers list no voices until `voiceschanged` has fired.
+ */
+function browserSpeaks(language: string): boolean {
+  const s = synth();
+  return !!s && deviceSpeaks(s.getVoices(), language);
+}
+
+function resolveVoice(language: string): SpeechSynthesisVoice | null {
   const s = synth();
   if (!s) return null;
 
   const voices = s.getVoices();
-  if (voices.length === 0) {
-    voiceResolved = false;
-    return null;
-  }
-  if (voiceResolved) return preferredVoice;
+  // No voices listed yet: nothing to keep, ask again at the next phrase.
+  if (voices.length === 0) return null;
+  const known = preferredVoices.get(language);
+  if (known !== undefined) return known;
+  const picked = pickBrowserVoice(voices, language);
+  preferredVoices.set(language, picked);
+  return picked;
+}
 
+/** PURE. The best-sounding voice for `language`, preferring a female one. */
+function pickBrowserVoice(voices: SpeechSynthesisVoice[], language: string): SpeechSynthesisVoice | null {
   const femaleKeywords = ['female', 'woman', 'samantha', 'karen', 'moira', 'fiona', 'victoria', 'zira', 'hazel'];
-  // Prefer voices for the configured language (e.g. 'en', 'fr'); fall back to all.
-  const langPrefix = primaryLanguage(speechLanguage);
+  // Prefer voices for the language (e.g. 'en', 'fr'); fall back to all.
+  const langPrefix = primaryLanguage(language);
   const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
   // Within the language, the networked and premium voices sound far less
   // robotic than the default local ones, so they go first.
@@ -234,27 +320,21 @@ function resolveVoice(): SpeechSynthesisVoice | null {
     const name = v.name.toLowerCase();
     return femaleKeywords.some((kw) => name.includes(kw));
   });
-  if (female) { preferredVoice = female; voiceResolved = true; return female; }
+  if (female) return female;
 
   const googleFemale = candidates.find((v) =>
     v.name.toLowerCase().includes('google') && v.name.toLowerCase().includes('female'),
   );
-  if (googleFemale) { preferredVoice = googleFemale; voiceResolved = true; return googleFemale; }
+  if (googleFemale) return googleFemale;
 
-  if (candidates.length > 0) { preferredVoice = candidates[0]; voiceResolved = true; return candidates[0]; }
-
-  // Fallback: any voice
-  if (voices.length > 0) { preferredVoice = voices[0]; voiceResolved = true; return voices[0]; }
-
-  voiceResolved = true;
-  return null;
+  return candidates[0] ?? voices[0] ?? null;
 }
 
 // Eagerly load voices
 if (synth()) {
   synth()!.getVoices();
   if (synth()!.onvoiceschanged !== undefined) {
-    synth()!.onvoiceschanged = () => { voiceResolved = false; resolveVoice(); };
+    synth()!.onvoiceschanged = () => { preferredVoices.clear(); };
   }
 }
 
@@ -351,15 +431,31 @@ export function speak(text: string): void {
 function startPhrase(text: string): void {
   speakingText = text;
   const thisTurn = ++turn;
-  if (wantsClips() && isVoiceAudioUnlocked() && clipState(text) === 'loading') {
+  const words = wantsClips() ? clipWords(text) : null;
+  if (words !== null && isVoiceAudioUnlocked() && clipState(words) === 'loading') {
     // Its clip is on its way: give it a moment rather than say it twice over
     // in two voices. A phrase stopped or replaced meanwhile is dropped.
-    void waitForClip(text, clipGraceMs).then(() => {
+    void waitForClip(words, clipGraceMs).then(() => {
       if (thisTurn === turn && speakingText === text && speechEnabled) sayPhrase(text, thisTurn);
     });
     return;
   }
   sayPhrase(text, thisTurn);
+}
+
+/**
+ * The words a clip would say for the screen's `text`: the line itself, or its
+ * English where the clips are English (no Toden voice speaks the flow's
+ * language). Null where no clip should: the clips are English but the browser
+ * can say the line in the flow's language, which a person reading it follows
+ * better. While the manifest is coming, the line itself.
+ */
+function clipWords(text: string): string | null {
+  const flow = flowLanguage();
+  if (!flow) return text;
+  const language = clipLanguage();
+  if (language === undefined || language === flow.language) return text;
+  return browserSpeaks(flow.language) ? null : flow.toEnglish(text);
 }
 
 /** Says the phrase now: its loaded Toden clip, else the device voice. */
@@ -368,7 +464,8 @@ function sayPhrase(text: string, thisTurn: number): void {
   // An end event that never comes (a Chrome speech bug, a clip the browser
   // dropped) must not silence every prompt after it.
   setTurnTimer(finished, longestPhraseMs(text));
-  if (wantsClips() && playVoiceClip(text, finished)) {
+  const words = wantsClips() ? clipWords(text) : null;
+  if (words !== null && playVoiceClip(words, finished)) {
     pendingText = null;
     cancelDeviceSpeech();
     return;
@@ -401,12 +498,20 @@ function setTurnTimer(run: () => void, ms: number): void {
   }, ms);
 }
 
-function speakWithDeviceVoice(text: string, finished: () => void): void {
+/**
+ * The browser says the line: in the flow's language where it has a voice for
+ * it, else the English line in the voice-guidance language.
+ */
+function speakWithDeviceVoice(line: string, finished: () => void): void {
   const s = synth();
   if (!s) {
     finished();
     return;
   }
+  const flow = flowLanguage();
+  const inFlow = !flow || browserSpeaks(flow.language);
+  const text = inFlow ? line : flow.toEnglish(line);
+  const language = flow && inFlow ? flow.language : speechLanguage;
   pendingText = text;
 
   // Unstick Chrome
@@ -423,8 +528,8 @@ function speakWithDeviceVoice(text: string, finished: () => void): void {
     // Unstick again just in case
     if (s2.paused) s2.resume();
 
-    const voice = resolveVoice();
-    const utterance = deviceUtterance(text, voice);
+    const voice = resolveVoice(language);
+    const utterance = deviceUtterance(text, voice, language);
     utterance.onend = () => {
       stopResumeWorkaround();
       finished();
@@ -435,7 +540,7 @@ function speakWithDeviceVoice(text: string, finished: () => void): void {
       // these spuriously after a cancel() even with the delay.
       const s3 = synth();
       if ((ev.error === 'interrupted' || ev.error === 'canceled') && s3 && pendingText === text) {
-        const retry = deviceUtterance(text, voice);
+        const retry = deviceUtterance(text, voice, language);
         retry.onend = () => {
           stopResumeWorkaround();
           finished();
@@ -456,14 +561,14 @@ function speakWithDeviceVoice(text: string, finished: () => void): void {
   }, 150);
 }
 
-function deviceUtterance(text: string, voice: SpeechSynthesisVoice | null): SpeechSynthesisUtterance {
+function deviceUtterance(text: string, voice: SpeechSynthesisVoice | null, language: string): SpeechSynthesisUtterance {
   const utterance = new SpeechSynthesisUtterance(text);
   // The device voice is the fallback where no Toden clip plays. Left alone it
   // is brisk and loud; a touch slower and quieter sits nearer the clips.
   utterance.rate = 0.9;
   utterance.pitch = 1.0;
   utterance.volume = 0.8;
-  utterance.lang = speechLanguage;
+  utterance.lang = language;
   if (voice) utterance.voice = voice;
   return utterance;
 }

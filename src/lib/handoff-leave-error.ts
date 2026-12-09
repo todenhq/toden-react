@@ -1,4 +1,6 @@
 import { VerificationApiError } from '../services/api';
+import { defaultText } from '../i18n/translate';
+import type { TextFn } from '../i18n/types';
 
 /**
  * Why returning the phone handoff failed, in the applicant's terms.
@@ -12,18 +14,8 @@ import { VerificationApiError } from '../services/api';
  * Only the server's own conflict codes may claim another device holds it.
  * Anything else says what is actually known: we could not confirm, so retry.
  */
-type Translate = (key: string, vars?: Record<string, string | number>) => string;
-
-const DEFAULTS: Record<string, string> = {
-  'handoff.leave.inUse.phone': 'This verification is already open on your phone. Continue there.',
-  'handoff.leave.inUse.otherDevice': 'This verification is already open on your other device. Continue there.',
-  'handoff.leave.serverError': 'We could not reach the server to release this verification. Try again in a moment.',
-  'handoff.leave.refused': 'We could not release this verification. Try again, or continue on the other device.',
-  'handoff.leave.offline': 'We could not reach the server to release this verification. Check your connection and try again.',
-};
-
-export function handoffLeaveErrorMessage(error: unknown, onPhone: boolean, t?: Translate): string {
-  const say = (key: string) => (t ? t(key) : DEFAULTS[key]!);
+export function handoffLeaveErrorMessage(error: unknown, onPhone: boolean, t: TextFn = defaultText): string {
+  const say = (key: string) => t(key);
   if (error instanceof VerificationApiError) {
     // The server refused because the session genuinely moved or was spent.
     if (error.code === 'handoff_session_in_use' || error.code === 'handoff_session_used') {

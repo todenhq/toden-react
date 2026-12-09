@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useText } from '../i18n';
 
 // The quiet alternative to StepIndicator: a single thin bar sitting ON the
 // header's bottom edge, replacing its border rather than adding a row beneath
@@ -34,6 +35,7 @@ export interface ProgressBarProps {
 const HEIGHT = 5;
 
 export function ProgressBar({ progress, stepCount }: ProgressBarProps): React.ReactElement {
+  const t = useText();
   const fraction = Math.min(Math.max(progress, 0), 1);
   const step = Math.min(Math.max(Math.round(fraction * stepCount), 1), stepCount);
 
@@ -44,7 +46,7 @@ export function ProgressBar({ progress, stepCount }: ProgressBarProps): React.Re
       className="absolute inset-x-0 bottom-0 z-10 bg-border"
       style={{ height: HEIGHT }}
       role="progressbar"
-      aria-label={`Step ${step} of ${stepCount}`}
+      aria-label={t('general.progress.step', { step, count: stepCount })}
       aria-valuemin={1}
       aria-valuemax={stepCount}
       aria-valuenow={step}

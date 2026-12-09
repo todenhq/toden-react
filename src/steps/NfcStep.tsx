@@ -16,6 +16,8 @@ import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { stepAfterCapture } from '../lib/post-capture';
 import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { useText } from '../i18n';
+import { inSentence } from '../components/ready-primer-content';
+import { shortDocumentLabel } from '../lib/document-label';
 
 /**
  * NFC Chip Verification screen — the eMRTD chip read (e-passports & chip
@@ -54,10 +56,15 @@ export function NfcStep() {
   const [introDone, setIntroDone] = useState(false);
   const stage = usePreviewRead(config.previewMode === true && introDone);
   const read = useReadShown(stage);
+  // The chip step names the document it reads: "Scan your passport's chip" (2026-12-08).
+  const idTypeDef = state.selectedIdType ? config.getIdTypeDefinition(state.selectedIdType) : null;
+  const documentWord = inSentence(
+    shortDocumentLabel(state.selectedIdType, idTypeDef?.label ?? t('uploadDocument.documentFallback'), t),
+  );
   const header = (
     <StepHeader
-      title={t('nfc.title')}
-      description={t('nfc.description')}
+      title={t('nfc.title', { document: documentWord })}
+      description={t('nfc.description', { document: documentWord })}
       onBack={() => dispatch({ type: 'SET_STEP', payload: 'document-capture' })}
     />
   );
@@ -82,7 +89,7 @@ export function NfcStep() {
   if (read) {
     return (
       <div className="flex min-h-full flex-col animate-fade-in">
-        <NfcSuccessPanel holder={PREVIEW_HOLDER} source="chip" onContinue={advance} />
+        <NfcSuccessPanel holder={PREVIEW_HOLDER} source="chip" documentWord={documentWord} onContinue={advance} />
       </div>
     );
   }

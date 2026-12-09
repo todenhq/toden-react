@@ -3,6 +3,7 @@
 import React from 'react';
 import { IdCard, User, type AppIconComponent } from './icons';
 import { SheetCard, SheetTile } from './SheetParts';
+import { useText } from '../i18n';
 
 // ---------------------------------------------------------------------------
 // The document's details, shown back for checking against the printed page:
@@ -40,15 +41,16 @@ export function NfcScannedSummary({
   /** Where the details came from: the photo page before the read, the chip after. */
   source?: 'camera' | 'chip';
 }) {
+  const t = useText();
   const name = [holder.firstName, holder.lastName].filter(Boolean).join(' ');
   const rows: Row[] = [
-    ...(name ? [{ icon: User, label: source === 'chip' ? 'Name on the chip' : 'Name', value: name }] : []),
-    { icon: IdCard, label: 'Document number', value: holder.documentNumber, figures: true },
+    ...(name ? [{ icon: User, label: source === 'chip' ? t('nfc.summary.nameOnChip') : t('nfc.summary.name'), value: name }] : []),
+    { icon: IdCard, label: t('nfc.summary.documentNumber'), value: holder.documentNumber, figures: true },
   ];
   return (
     <SheetCard as="ul" className="w-full">
       {rows.map((row) => (
-        <li key={row.label} aria-label={`${row.label}, ${row.value}`} className="flex items-center gap-4 p-4">
+        <li key={row.label} aria-label={t('nfc.summary.row', { label: row.label, value: row.value })} className="flex items-center gap-4 p-4">
           <SheetTile icon={row.icon} />
           <span aria-hidden className="min-w-0 flex-1">
             <span className="block text-sm text-muted-foreground">{row.label}</span>

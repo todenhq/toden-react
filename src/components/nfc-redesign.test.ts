@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_TEXTS } from '../i18n/catalogue';
 
 // The chip step, redesigned with the mobile SDKs (2026-12-02): the read is one
 // ring that fills, the success screen leads with the ringed chip mark and
@@ -43,14 +44,17 @@ describe('the chip success screen', () => {
   const card = read('components/NfcScannedSummary.tsx');
 
   it('leads with the chip photo or mark, ringed, and a plain title', () => {
-    expect(panel).toMatch(/alt="Photo from the document's chip"/);
+    expect(panel).toMatch(/alt=\{t\('nfc\.success\.photoAlt'\)\}/);
+    expect(DEFAULT_TEXTS['nfc.success.photoAlt']).toBe("Photo from the document's chip");
     expect(panel).toMatch(/verification-success,#0DA211\)_40%/);
-    expect(panel).toMatch(/<h2[^>]*>\s*Chip read\s*<\/h2>/);
+    expect(panel).toMatch(/<h2[^>]*>\s*\{t\('nfc\.success\.title'\)\}\s*<\/h2>/);
+    expect(DEFAULT_TEXTS['nfc.success.title']).toBe('Chip read');
   });
 
   it('says an incomplete read as an alert and offers a rescan', () => {
     expect(panel).toMatch(/role="alert"/);
-    expect(panel).toMatch(/Scan again/);
+    expect(panel).toMatch(/t\('nfc\.success\.scanAgain'\)/);
+    expect(DEFAULT_TEXTS['nfc.success.scanAgain']).toBe('Scan again');
   });
 
   it('keeps Continue at the foot', () => {
@@ -59,8 +63,10 @@ describe('the chip success screen', () => {
 
   it("shows the details as the chip intro's grouped card, each row one item", () => {
     expect(card).toMatch(/<SheetCard/);
-    expect(card).toMatch(/Name on the chip/);
-    expect(card).toMatch(/aria-label=\{`\$\{row\.label\}, \$\{row\.value\}`\}/);
+    expect(card).toMatch(/t\('nfc\.summary\.nameOnChip'\)/);
+    expect(DEFAULT_TEXTS['nfc.summary.nameOnChip']).toBe('Name on the chip');
+    expect(card).toMatch(/aria-label=\{t\('nfc\.summary\.row', \{ label: row\.label, value: row\.value \}\)\}/);
+    expect(DEFAULT_TEXTS['nfc.summary.row']).toBe('{label}, {value}');
     expect(card).toMatch(/tabular-nums/);
     expect(card).not.toMatch(/toUpperCase\(\)/);
   });
@@ -93,6 +99,7 @@ describe('the chip illustration', () => {
 
   it('stands still with reduced motion, and is described to a screen reader', () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.nfc-phone-lean \{\s*animation: none;/);
-    expect(art).toMatch(/aria-label="A phone held close to the chip in your document"/);
+    expect(art).toMatch(/aria-label=\{t\('nfc\.illustration\.label'\)\}/);
+    expect(DEFAULT_TEXTS['nfc.illustration.label']).toBe('A phone held close to the chip in your document');
   });
 });

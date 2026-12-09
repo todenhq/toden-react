@@ -90,3 +90,26 @@ describe('choosing a country after a document from another country', () => {
     expect(verificationReducer(set, { type: 'SET_COUNTRY_SWITCH_HINT', payload: null }).countrySwitchHint).toBeNull();
   });
 });
+
+// The holder's nationality (2026-12-08) is read off the document in hand, so it
+// goes with that document and never outlives a new country or ID.
+describe("the holder's nationality", () => {
+  const held = captured({ holderNationality: 'NG' });
+
+  it('is kept from the capture check, null included', () => {
+    expect(verificationReducer(captured(), { type: 'SET_HOLDER_NATIONALITY', payload: 'NG' }).holderNationality).toBe('NG');
+    expect(verificationReducer(held, { type: 'SET_HOLDER_NATIONALITY', payload: null }).holderNationality).toBeNull();
+  });
+
+  it('is cleared by a new country, a new ID type, a retry and a reset', () => {
+    expect(verificationReducer(held, { type: 'SET_COUNTRY', payload: 'GH' }).holderNationality).toBeNull();
+    expect(verificationReducer(held, { type: 'SET_COUNTRY_AUTO', payload: 'GH' }).holderNationality).toBeNull();
+    expect(verificationReducer(held, { type: 'SELECT_ID_TYPE', payload: 'drivers-license' }).holderNationality).toBeNull();
+    expect(verificationReducer(held, { type: 'RETRY' }).holderNationality).toBeNull();
+    expect(verificationReducer(held, { type: 'RESET' }).holderNationality).toBeNull();
+  });
+
+  it('stays when the same document switches to its own country', () => {
+    expect(verificationReducer(held, { type: 'SWITCH_DOCUMENT_COUNTRY', payload: 'GH' }).holderNationality).toBe('NG');
+  });
+});

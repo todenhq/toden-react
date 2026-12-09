@@ -2,9 +2,8 @@
 
 import React, { useRef, useState } from 'react';
 import { CircleCheck, FileText, ImageUp, Loader2, RefreshCcw, X } from '../../components/icons';
-import { UploadedFileThumb } from '../../components/UploadedFilePreview';
+import { UploadedFileThumb, UploadedImageTile, isImageFile } from '../../components/UploadedFilePreview';
 import { useText } from '../../i18n';
-import { UPLOAD_HINT } from '../../lib/upload-limits';
 import { displayFileName } from '../../lib/display-file-name';
 import { cn } from '../../lib/utils';
 import { BUSINESS_DOC_ACCEPTED_MIMES } from '../BusinessDocumentSlot';
@@ -62,8 +61,10 @@ export function DocumentDropZone({
     return (
       <div className="space-y-2">
         {inputs}
+        {/* A picture is shown as the review's document card, which opens the viewer. */}
+        <UploadedImageTile file={file} label={title} className="pb-1" />
         <div className="flex items-center gap-3 rounded-2xl border border-[var(--verification-success,#0DA211)]/30 bg-[var(--verification-success,#0DA211)]/[0.06] p-3.5">
-          {file ? (
+          {isImageFile(file) ? null : file ? (
             <UploadedFileThumb file={file} label={title} />
           ) : (
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-background">
@@ -80,7 +81,7 @@ export function DocumentDropZone({
           </div>
           <button
             type="button"
-            aria-label={`${t('business.documents.replace')}: ${title}`}
+            aria-label={t('business.documents.replaceNamed', { document: title })}
             onClick={() => fileRef.current?.click()}
             className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -88,7 +89,7 @@ export function DocumentDropZone({
           </button>
           <button
             type="button"
-            aria-label={`${t('business.documents.remove')}: ${title}`}
+            aria-label={t('business.documents.removeNamed', { document: title })}
             onClick={onRemove}
             className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -106,7 +107,7 @@ export function DocumentDropZone({
       <button
         type="button"
         disabled={uploading}
-        aria-label={`${t('business.documents.drop.title')}: ${title}`}
+        aria-label={t('business.documents.drop.titleNamed', { document: title })}
         onClick={() => fileRef.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -137,7 +138,7 @@ export function DocumentDropZone({
               ? t('business.documents.drop.active')
               : t(isTouch() ? 'business.documents.drop.tap' : 'business.documents.drop.title')}
         </span>
-        <span className="mt-1 block text-sm text-muted-foreground">{UPLOAD_HINT}</span>
+        <span className="mt-1 block text-sm text-muted-foreground">{t('business.documents.uploadHint')}</span>
       </button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>

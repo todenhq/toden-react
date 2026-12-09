@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Loader2 } from '../../components/icons';
+import { Loader2, SwitchCamera } from '../../components/icons';
 import { Button } from '../../components/ui/button';
 import { ROOM_FOR_LIGHTING_NOTE, type Size } from '../../lib/liveness-cutout';
 import type { NarratorGesture } from '../../liveness/narrator-pose';
@@ -70,6 +70,11 @@ export interface LiveViewProps {
    * (lib/liveness-attempts.ts), shown as a small warning under the message.
    */
   failure: { message: string; note?: string | null; retryLabel: string; onRetry: () => void } | null;
+  /**
+   * Offered while the feed shows no colour and another camera is attached:
+   * the instruction says why, this opens the next camera.
+   */
+  cameraSwitch?: { label: string; onSwitch: () => void } | null;
   /** No face in the window yet: the line breathes while the camera looks. */
   searching?: boolean;
   dimRoom: boolean;
@@ -203,6 +208,13 @@ export function LiveView(p: LiveViewProps) {
             </div>
             <Button className="h-11 w-full" onClick={p.failure.onRetry}>
               {p.failure.retryLabel}
+            </Button>
+          </Panel>
+        ) : p.cameraSwitch ? (
+          <Panel className="w-full p-3">
+            <Button variant="outline" className="h-11 w-full gap-2" onClick={p.cameraSwitch.onSwitch}>
+              <SwitchCamera className="h-4 w-4" aria-hidden />
+              {p.cameraSwitch.label}
             </Button>
           </Panel>
         ) : (

@@ -2,23 +2,29 @@
 // workflow offer any of ~200 countries, so the ~48-country business REGIONS map
 // in lib/business.ts isn't enough. Mirrors the dashboard's lib/country-regions.
 
-let cachedDn: Intl.DisplayNames | null | undefined;
-function displayNames(): Intl.DisplayNames | null {
-  if (cachedDn === undefined) {
+/** One region-name formatter per language, made on first use (null where unsupported). */
+const displayNamesByLanguage = new Map<string, Intl.DisplayNames | null>();
+function displayNames(language: string): Intl.DisplayNames | null {
+  if (!displayNamesByLanguage.has(language)) {
+    let names: Intl.DisplayNames | null = null;
     try {
-      cachedDn = new Intl.DisplayNames(['en'], { type: 'region' });
+      names = new Intl.DisplayNames([language, 'en'], { type: 'region' });
     } catch {
-      cachedDn = null;
+      names = null;
     }
+    displayNamesByLanguage.set(language, names);
   }
-  return cachedDn ?? null;
+  return displayNamesByLanguage.get(language) ?? null;
 }
 
-/** English name for an ISO-2 code (falls back to the code itself). */
-export function regionCountryName(code: string): string {
+/**
+ * A country's name for an ISO-2 code in `language` (the flow's language, e.g.
+ * `fr`; English by default), falling back to the code itself.
+ */
+export function regionCountryName(code: string, language = 'en'): string {
   const up = code.toUpperCase();
   try {
-    return displayNames()?.of(up) ?? up;
+    return displayNames(language)?.of(up) ?? up;
   } catch {
     return up;
   }
@@ -81,18 +87,21 @@ export interface RegionGroup {
   countries: Array<{ code: string; name: string }>;
 }
 
-/** Group ISO codes by region (Africa first, 'Other' last), names A→Z within. */
-export function groupCountriesByRegion(codes: string[]): RegionGroup[] {
+/**
+ * Group ISO codes by region (Africa first, 'Other' last), names A→Z within,
+ * named and sorted in `language` (English by default).
+ */
+export function groupCountriesByRegion(codes: string[], language = 'en'): RegionGroup[] {
   const buckets = new Map<Region, Array<{ code: string; name: string }>>();
   for (const raw of codes) {
     const code = raw.toUpperCase();
     const region = BY_CODE.get(code) ?? 'Other';
     const list = buckets.get(region) ?? [];
-    list.push({ code, name: regionCountryName(code) });
+    list.push({ code, name: regionCountryName(code, language) });
     buckets.set(region, list);
   }
   return REGION_ORDER.filter((r) => buckets.has(r)).map((region) => ({
     region,
-    countries: buckets.get(region)!.sort((a, b) => a.name.localeCompare(b.name)),
+    countries: buckets.get(region)!.sort((a, b) => a.name.localeCompare(b.name, language)),
   }));
 }

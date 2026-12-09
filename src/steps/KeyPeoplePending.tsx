@@ -45,7 +45,7 @@ function GhostCard({ withLink, delayMs }: { withLink?: boolean; delayMs?: number
 export function KeyPeoplePending() {
   const t = useText();
   return (
-    <div className="w-full space-y-4 text-left animate-fade-in motion-reduce:animate-none">
+    <div className="w-full space-y-4 text-start animate-fade-in motion-reduce:animate-none">
       <div
         role="status"
         aria-live="polite"

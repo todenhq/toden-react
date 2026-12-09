@@ -115,4 +115,5 @@ export const PRESENCE_OUTCOME_ENTRIES: TextEntry[] = [
     default: 'Your selfie could not be sent. Check your connection and try again.',
     multiline: true,
   },
+  { key: 'presence.review.selfieAlt', label: 'Review: selfie description', default: 'Selfie preview' },
 ];

@@ -3,3 +3,8 @@ export { CUSTOMISABLE_KEYS, CUSTOMISABLE_TEXTS } from './customisable';
 export { BASE_LANGUAGE, createTextFn, defaultText, fillPlaceholders, resolveText } from './translate';
 export { useText } from './useText';
 export type { TextEntry, TextFn, TextGroup, TextVars, WorkflowTexts } from './types';
+export { SUPPORTED_LANGUAGES, type SupportedLanguage } from './languages.g';
+export { AUTO_LANGUAGE, isRightToLeft, matchLanguage, resolveLanguage } from './language';
+export { loadLanguagePack } from './language-pack';
+export { useFlowLanguage, type FlowLanguage } from './useFlowLanguage';
+export type { LanguagePack } from './locales';

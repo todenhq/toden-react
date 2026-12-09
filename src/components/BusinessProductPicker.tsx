@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Card } from './ui/card';
 import { cn } from '../lib/utils';
 import { getBusinessProductDef } from '../lib/business';
+import { useText } from '../i18n';
 
 const PRODUCT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   business: Building2,
@@ -15,6 +16,16 @@ const PRODUCT_ICONS: Record<string, React.ComponentType<{ className?: string }>>
   'business-filings': FolderOpen,
   'business-taxid': FileText,
   'business-tin': ReceiptText,
+};
+
+/** Each known product's name in the catalogue; an unknown key shows as it came. */
+const PRODUCT_LABEL_KEYS: Record<string, string> = {
+  business: 'business.product.business',
+  'business-tax': 'business.product.businessTax',
+  'business-address': 'business.product.businessAddress',
+  'business-filings': 'business.product.businessFilings',
+  'business-taxid': 'business.product.businessTaxId',
+  'business-tin': 'business.product.businessTin',
 };
 
 /** Product cards on the business-details step (shown when >1 is offered). */
@@ -27,6 +38,7 @@ export function BusinessProductPicker({
   picked: string | null;
   onPick: (product: string) => void;
 }) {
+  const t = useText();
   return (
     <RadioGroup
       value={picked ?? ''}
@@ -35,6 +47,7 @@ export function BusinessProductPicker({
     >
       {offered.map((key) => {
         const def = getBusinessProductDef(key);
+        const labelKey = PRODUCT_LABEL_KEYS[key];
         const Icon = PRODUCT_ICONS[key] ?? Building2;
         const isSelected = picked === key;
         return (
@@ -53,7 +66,7 @@ export function BusinessProductPicker({
               >
                 <Icon className="h-5 w-5" />
               </div>
-              <span className="flex-1 text-sm font-medium">{def.label}</span>
+              <span className="flex-1 text-sm font-medium">{labelKey ? t(labelKey) : def.label}</span>
               <RadioGroupItem value={key} id={`product-${key}`} />
             </Card>
           </Label>

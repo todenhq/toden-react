@@ -1,5 +1,6 @@
 'use client';
 
+import { documentName } from '../lib/document-names';
 import React, { useLayoutEffect } from 'react';
 import {
   Fingerprint,
@@ -25,6 +26,7 @@ import { countryOnIdStep } from '../lib/id-selection-layout';
 import { isRetiredIdType } from '../lib/retired-id-types';
 import { withoutNinBesideSlip } from '../lib/nin-slip';
 import { IdCountryField } from './IdCountryField';
+import { useIdCountrySuggestions } from './useIdCountrySuggestions';
 import { recordIdTypeChoice } from '../lib/step-log';
 
 // Keyed by idType key, so the generic Global-Documents types (passport /
@@ -165,6 +167,10 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
     countryOptions.length > 1 &&
     !(isBusinessFlow(config) && applicantSelfCountry(state.businessApplication)) &&
     !(plan && plan.index > 0);
+  const suggestions = useIdCountrySuggestions(countryOptions);
+  // Nothing is picked for the person (IdCountryField.tsx): until they choose,
+  // a line says to go by the ID, not where they live, where the IDs will be.
+  const awaitingCountry = countryHere && !state.selectedCountry;
 
   // ONE ID to offer (a single-ID flow, or a multi-ID check narrowed to one) is
   // no choice: it is picked and the flow goes straight to its number or
@@ -227,9 +233,11 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
         country={countryHere ? undefined : resolvedCountry}
       />
 
-      {countryHere && <IdCountryField options={countryOptions} />}
+      {countryHere && <IdCountryField options={countryOptions} suggestions={suggestions} />}
 
-      {serverConfig.status === 'loading' ? (
+      {awaitingCountry ? (
+        <p className="text-sm text-muted-foreground">{t('selectDocument.country.suggestedHint')}</p>
+      ) : serverConfig.status === 'loading' ? (
         <div className="flex flex-col items-center justify-center py-10 text-sm text-muted-foreground">
           {t('selectDocument.idType.loading')}
         </div>
@@ -247,10 +255,10 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
           a single choice among several. */}
       <div
         role="radiogroup"
-        aria-label="Identification document type"
+        aria-label={t('selectDocument.idType.groupLabel')}
         className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       >
-        {visibleTypes.map((idType) => {
+        {(awaitingCountry ? [] : visibleTypes).map((idType) => {
           const Icon = ID_TYPE_ICONS[idType.key] ?? FileText;
           const isSelected = state.selectedIdType === idType.key;
 
@@ -269,7 +277,7 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
               aria-checked={isSelected}
               onClick={() => handleChoose(idType.key)}
               className={cn(
-                'flex cursor-pointer items-center gap-4 rounded-2xl p-4 text-left outline-none transition-[background-color,box-shadow,transform] duration-150',
+                'flex cursor-pointer items-center gap-4 rounded-2xl p-4 text-start outline-none transition-[background-color,box-shadow,transform] duration-150',
                 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100',
                 isSelected
                   ? 'bg-primary/[0.08] shadow-[inset_0_0_0_1.5px_var(--primary)]'
@@ -277,7 +285,7 @@ export function IdTypeStep({ country, allowedIdTypes }: IdTypeStepProps = {}) {
               )}
             >
               <Icon aria-hidden className="h-10 w-10 shrink-0 text-primary" />
-              <span className="flex-1 text-base font-semibold text-foreground">{idType.label}</span>
+              <span className="flex-1 text-base font-semibold text-foreground">{documentName(idType.label, t)}</span>
             </button>
           );
         })}

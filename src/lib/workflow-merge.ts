@@ -102,6 +102,21 @@ export function mergeWorkflowConfig<P extends Record<string, unknown>>(
     }
   }
 
+  // The flow's language is a default: the integrator's own `language` prop
+  // (it usually knows the person's language) wins over it.
+  if (props['language'] === undefined && typeof flow['language'] === 'string') {
+    merged['language'] = flow['language'];
+  }
+  if (props['languageSelector'] === undefined && typeof flow['languageSelector'] === 'boolean') {
+    merged['languageSelector'] = flow['languageSelector'];
+  }
+
+  // The camera colour check's off switch is the platform's, not the
+  // integrator's (lib/camera-colour-switch.ts): it is read from the served
+  // config onto the server config by the mount, and a prop of that name is
+  // never carried through.
+  delete merged['cameraColourCheck'];
+
   // A multi-region flow declares its ID offering inside countries[], where a
   // country pinning nothing already means "every granted ID for that country",
   // and leaves the top-level list unset. The consumer's prop must not survive

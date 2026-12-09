@@ -81,7 +81,7 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
 	<div
 		className={cn(
-			"flex flex-col space-y-1.5 text-center sm:text-left",
+			"flex flex-col space-y-1.5 text-center sm:text-start",
 			className,
 		)}
 		{...props}
@@ -115,7 +115,20 @@ const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
+/**
+ * The dialog's opening focus, on the dialog itself rather than its first
+ * button. Radix asks only when nothing inside is focused yet (a step's own
+ * autofocused field keeps its focus), and would otherwise focus the header's
+ * language or theme control, drawn as focused before anyone pressed a key
+ * (2026-12-08). Tab carries on from the dialog to its first control.
+ */
+function focusDialogItself(event: Event): void {
+	event.preventDefault();
+	(event.target as HTMLElement | null)?.focus({ preventScroll: true });
+}
+
 export {
+	focusDialogItself,
 	Dialog,
 	DialogPortal,
 	DialogOverlay,

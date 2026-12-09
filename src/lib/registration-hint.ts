@@ -1,6 +1,7 @@
 import type { BusinessProductDef } from './business';
 import { defaultText } from '../i18n/translate';
 import type { TextFn } from '../i18n/types';
+import { regionCountryName } from './regions';
 
 // Country-aware guidance for the registration-number input. Nigeria's registry
 // (CAC) prefixes every number by entity type — the provider rejects a number
@@ -24,24 +25,23 @@ const THE_COUNTRIES = new Set([
   'US', 'GB', 'AE', 'NL', 'PH', 'CZ', 'GM', 'BS', 'MV', 'CD', 'CF', 'DO', 'KM', 'MH', 'SB', 'CG',
 ]);
 
-function countryName(code: string): string {
-  try {
-    const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
-    return THE_COUNTRIES.has(code.toUpperCase()) ? `the ${name}` : name;
-  } catch {
-    return code;
-  }
+/** The country's name in `language`; English adds its article where it takes one. */
+function countryName(code: string, language: string): string {
+  const name = regionCountryName(code, language);
+  if (name === code.toUpperCase()) return code;
+  return language === 'en' && THE_COUNTRIES.has(code.toUpperCase()) ? `the ${name}` : name;
 }
 
 export function registrationNumberHint(
   country: string,
   productDef: BusinessProductDef,
   t: TextFn = defaultText,
+  language = 'en',
 ): RegistrationHint {
   // TIN-keyed products keep their own placeholder/format (not a registry number).
   if (productDef.inputLabel === 'TIN') {
     return {
-      placeholder: productDef.placeholder,
+      placeholder: t('business.registration.placeholderTin'),
       tip: t('business.registration.tipTin'),
       isValidFormat: null,
       formatError: null,
@@ -71,7 +71,7 @@ export function registrationNumberHint(
       : t('business.registration.placeholderGeneric'),
     tip: tipKey
       ? t(tipKey)
-      : t('business.registration.tipGeneric', { country: countryName(country) }),
+      : t('business.registration.tipGeneric', { country: countryName(country, language) }),
     isValidFormat: null,
     formatError: null,
   };

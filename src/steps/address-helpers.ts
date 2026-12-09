@@ -6,6 +6,7 @@ import { IMAGE_MAX_BYTES } from '../lib/upload-limits';
 import { defaultText } from '../i18n/translate';
 import type { TextFn } from '../i18n/types';
 import { journeyUpload } from '../lib/journey';
+import type { UploadCapture, UploadOptions } from '../services/api';
 
 const FIX_TIMEOUT_MS = 8_000;
 
@@ -196,8 +197,10 @@ export function pickedAddressState(
 /** Validate + upload the entrance photo; the human-readable refusal is the
  *  thrown message (the step surfaces it verbatim). */
 export async function uploadAddressPhoto(
-  api: { upload(file: File, type: string): Promise<string> },
+  api: { upload(file: File, type: string, opts?: UploadOptions): Promise<string> },
   file: File,
+  /** The SDK's camera took it, or the person picked the file. */
+  capture: UploadCapture,
   t: TextFn = defaultText,
 ): Promise<string> {
   if (!isAcceptedAddressPhoto(file)) throw new Error(t('address.photo.error.type'));
@@ -206,7 +209,7 @@ export async function uploadAddressPhoto(
   // later with a worse message.
   if (file.size > IMAGE_MAX_BYTES) throw new Error(t('address.photo.error.size'));
   try {
-    return await journeyUpload('address_photo', () => api.upload(file, 'address_photo'));
+    return await journeyUpload('address_photo', () => api.upload(file, 'address_photo', { capture }));
   } catch {
     throw new Error(t('address.photo.error.upload'));
   }

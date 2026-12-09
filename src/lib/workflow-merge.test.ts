@@ -209,3 +209,11 @@ describe('voiceGuidance: the prop over the workflow, key by key', () => {
     expect(merged.voiceGuidance).toBe(true);
   });
 });
+
+describe('the workflow language', () => {
+  it('applies when the integrator set none, and yields to their own prop', () => {
+    expect(mergeWorkflowConfig({ language: 'fr' } as never, {} as Record<string, unknown>)['language']).toBe('fr');
+    expect(mergeWorkflowConfig({ language: 'fr' } as never, { language: 'ar' } as Record<string, unknown>)['language']).toBe('ar');
+    expect(mergeWorkflowConfig({} as never, { language: 'ar' } as Record<string, unknown>)['language']).toBe('ar');
+  });
+});

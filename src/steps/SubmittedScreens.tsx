@@ -92,7 +92,7 @@ export function SubmitErrorScreen({
 						{t('common.close')}
 					</Button>
 					<Button className='flex-1 gap-2' onClick={onGoBack}>
-						<ArrowLeft className='h-4 w-4' aria-hidden='true' />
+						<ArrowLeft className='h-4 w-4 rtl:-scale-x-100' aria-hidden='true' />
 						{t('result.error.goBackButton')}
 					</Button>
 				</div>

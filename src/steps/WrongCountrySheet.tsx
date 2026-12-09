@@ -9,6 +9,7 @@ import { WindowDialog } from "../components/WindowDialog";
 import { FlagMark } from "../components/CountryFlag";
 import { SheetHero } from "../components/SheetParts";
 import { regionCountryName } from "../lib/regions";
+import { useFlowLanguage } from "../i18n/useFlowLanguage";
 import { useDesktopPointer } from "../lib/use-desktop-pointer";
 import { cn } from "../lib/utils";
 import { useText } from "../i18n";
@@ -51,6 +52,8 @@ export interface WrongCountryOptions {
 /** The words of the sheet and its reminder, from the shared copy rules. */
 function useWrongCountryCopy(options: WrongCountryOptions) {
 	const t = useText();
+	const { code: language } = useFlowLanguage();
+	const countryName = (code: string) => regionCountryName(code, language);
 	const switchCountry = options.issuer ? options.onSwitchCountry : undefined;
 	const copy = wrongCountryCopy(
 		{
@@ -62,8 +65,9 @@ function useWrongCountryCopy(options: WrongCountryOptions) {
 			canChangeCountry: !!options.onChangeCountry,
 		},
 		t,
+		countryName,
 	);
-	return { t, copy, switchCountry };
+	return { t, copy, switchCountry, countryName };
 }
 
 export function WrongCountrySheet({
@@ -152,18 +156,18 @@ export function WrongCountrySheetBody({
 	/** Wraps each action (close the sheet, then run it). */
 	act?: (handler: () => void) => () => void;
 }) {
-	const { t, copy, switchCountry } = useWrongCountryCopy(options);
+	const { t, copy, switchCountry, countryName } = useWrongCountryCopy(options);
 	const { issuer, picked, idType, uploadOnly, isBusy, onScanAnother, onChangeCountry } = options;
-	const comparison = wrongCountryComparison({ issuer, picked, idType }, t);
+	const comparison = wrongCountryComparison({ issuer, picked, idType }, t, countryName);
 	const Title = shape === "dialog" ? DialogPrimitive.Title : DrawerTitle;
 	const Description = shape === "dialog" ? DialogPrimitive.Description : DrawerDescription;
-	const issuerName = issuer ? regionCountryName(issuer) : "";
+	const issuerName = issuer ? countryName(issuer) : "";
 
 	return (
 		// The chip intro's opening (2026-12-02, as the mobile SDKs): the
 		// document's flag in a soft ring (or the globe in the hero's two), then
 		// the title and its line, left-aligned.
-		<div className='flex flex-col items-start text-left'>
+		<div className='flex flex-col items-start text-start'>
 			{issuer ?
 				<span
 					aria-hidden

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Check } from './icons';
 
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
 import { fitStepCircles, windowedSteps, type StepSlot } from '../lib/step-window';
 
 // Segmented numbered step indicator — 1:1 with the React Native SDK's
@@ -37,6 +38,7 @@ const CIRCLE = 26;
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 export function StepIndicator({ progress, stepCount }: StepIndicatorProps): React.ReactElement {
+  const t = useText();
   const active = Math.round(progress * stepCount) - 1;
   const current = Math.min(Math.max(active + 1, 1), stepCount);
 
@@ -85,7 +87,7 @@ export function StepIndicator({ progress, stepCount }: StepIndicatorProps): Reac
       // circles announces a bare "6", which says nothing about how far through
       // the flow that is — hence the children are all aria-hidden.
       role="progressbar"
-      aria-label={`Step ${current} of ${stepCount}`}
+      aria-label={t('general.progress.step', { step: current, count: stepCount })}
       aria-valuemin={1}
       aria-valuemax={stepCount}
       aria-valuenow={current}
@@ -142,7 +144,7 @@ export function StepIndicator({ progress, stepCount }: StepIndicatorProps): Reac
                     // nearly a quarter of the diameter and reads as a white
                     // outline rather than a hairline separating badge from
                     // circle.
-                    style={{ top: -3, right: -2, width: badge, height: badge }}
+                    style={{ top: -3, insetInlineEnd: -2, width: badge, height: badge }}
                   >
                     <Check
                       className="text-white"

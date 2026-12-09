@@ -11,6 +11,7 @@ import {
   type LatLng,
 } from '../lib/map-tiles';
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
 
 interface MapPinPickerProps {
   /** The confirmed pin, when one exists — the map centres on it. */
@@ -33,6 +34,7 @@ interface MapPinPickerProps {
  * lib/map-tiles.ts; this is only the pointer-events shell.
  */
 export function MapPinPicker({ value, onChange, defaultCenter, defaultZoom, preview, className, interactive = true }: MapPinPickerProps) {
+  const t = useText();
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [center, setCenter] = useState<LatLng>(value ?? defaultCenter);
@@ -114,7 +116,7 @@ export function MapPinPicker({ value, onChange, defaultCenter, defaultZoom, prev
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       role="application"
-      aria-label="Map. Drag to position the pin on your address."
+      aria-label={t('address.map.label')}
     >
       {preview ? (
         <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
@@ -146,7 +148,7 @@ export function MapPinPicker({ value, onChange, defaultCenter, defaultZoom, prev
         <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-lg border border-border bg-background shadow-sm">
           <button
             type="button"
-            aria-label="Zoom in"
+            aria-label={t('address.map.zoomIn')}
             onClick={() => zoomBy(1)}
             className="p-2 transition-colors hover:bg-muted"
           >
@@ -154,7 +156,7 @@ export function MapPinPicker({ value, onChange, defaultCenter, defaultZoom, prev
           </button>
           <button
             type="button"
-            aria-label="Zoom out"
+            aria-label={t('address.map.zoomOut')}
             onClick={() => zoomBy(-1)}
             className="border-t border-border p-2 transition-colors hover:bg-muted"
           >

@@ -13,7 +13,7 @@ function rows(html: string): string[] {
 
 describe('a country row', () => {
   const html = renderToStaticMarkup(
-    <CountryRegionPicker countries={['NG', 'GH', 'FR']} selected={null} geoCountry="GH" onPick={() => undefined} />,
+    <CountryRegionPicker countries={['NG', 'GH', 'FR']} selected={null} suggested={['GH']} onPick={() => undefined} />,
   );
 
   it('draws every country, the pinned one included, as the same big row', () => {

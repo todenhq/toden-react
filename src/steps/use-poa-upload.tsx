@@ -10,6 +10,8 @@ import { PHOTO_COPY, photoFileName } from '../lib/photo-mode';
 import { isPdfMime, uploadSizeError } from '../lib/upload-limits';
 import type { PoaDocumentType } from '../types/config';
 import { journeyUpload } from '../lib/journey';
+import { uploadRefusalText } from '../lib/upload-refusal';
+import type { UploadCapture } from '../services/api';
 
 const ACCEPTED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
@@ -30,7 +32,8 @@ export function usePoaUpload(kind: PoaDocumentType) {
   const [error, setError] = useState<string | null>(null);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
 
-  const upload = async (file: File) => {
+  /** [capture]: the SDK's camera took it, or the person picked the file. */
+  const upload = async (file: File, capture: UploadCapture) => {
     setError(null);
     if (!ACCEPTED_MIMES.includes((file.type.split(';')[0] || '').toLowerCase())) {
       setError(t('proofOfAddress.error.fileType'));
@@ -42,12 +45,12 @@ export function usePoaUpload(kind: PoaDocumentType) {
     }
     setUploading(true);
     try {
-      const mediaId = await journeyUpload('proof_of_address', () => config.api.upload(file, 'proof_of_address'));
+      const mediaId = await journeyUpload('proof_of_address', () => config.api.upload(file, 'proof_of_address', { capture }));
       setPickedFile(file);
       dispatch({ type: 'SET_MEDIA_ID', payload: { mediaType: 'proofOfAddress', mediaId } });
       dispatch({ type: 'SET_POA_DOCUMENT', payload: { documentType: kind, fileName: file.name } });
-    } catch {
-      setError(t('proofOfAddress.error.uploadFailed'));
+    } catch (err) {
+      setError(uploadRefusalText(err, 'proofOfAddress.error.uploadFailed', t));
     } finally {
       setUploading(false);
     }
@@ -55,7 +58,7 @@ export function usePoaUpload(kind: PoaDocumentType) {
 
   const onPicked = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) void upload(file);
+    if (file) void upload(file, 'upload');
     event.target.value = '';
   };
 
@@ -72,9 +75,9 @@ export function usePoaUpload(kind: PoaDocumentType) {
   const cameraView = camera.open ? (
     <PhotoCamera
       title={t('proofOfAddress.title')}
-      instruction={PHOTO_COPY.fitDocument}
+      instruction={t(PHOTO_COPY.fitDocument)}
       fileName={photoFileName(t('proofOfAddress.title'))}
-      onPhoto={(file) => void upload(file)}
+      onPhoto={(file) => void upload(file, 'camera')}
       onDismiss={camera.dismiss}
       onUpload={config.proofOfAddress?.capture === 'camera' ? null : pickFile}
       onUploadInstead={pickFile}
@@ -91,7 +94,8 @@ export function usePoaUpload(kind: PoaDocumentType) {
     pickedFile,
     pickFile,
     takePhoto: () => camera.show(null),
-    upload: (file: File) => void upload(file),
+    /** A file dropped on the step: picked, not taken. */
+    upload: (file: File) => void upload(file, 'upload'),
     clear: () => {
       setPickedFile(null);
       dispatch({ type: 'CLEAR_POA_DOCUMENT' });

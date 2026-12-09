@@ -1,4 +1,7 @@
 import type { AnyIdType, AnyCountry } from '../types/config';
+import { documentName } from '../lib/document-names';
+import { defaultText } from '../i18n/translate';
+import type { TextFn } from '../i18n/types';
 
 export interface ValidationResult {
   valid: boolean;
@@ -7,19 +10,22 @@ export interface ValidationResult {
 
 const DIGITS_ONLY = /^\d+$/;
 
-function digitsExact(value: string, count: number, label: string): ValidationResult {
+type Check = (value: string, t: TextFn) => ValidationResult;
+
+function digitsExact(value: string, count: number, label: string, t: TextFn): ValidationResult {
+  const name = documentName(label, t);
   if (!DIGITS_ONLY.test(value)) {
-    return { valid: false, message: `${label} must contain only digits` };
+    return { valid: false, message: t('selectDocument.validation.digitsOnly', { label: name }) };
   }
   if (value.length !== count) {
-    return { valid: false, message: `${label} must be exactly ${count} digits` };
+    return { valid: false, message: t('selectDocument.validation.digitsExact', { label: name, count }) };
   }
   return { valid: true };
 }
 
-function matchesPattern(value: string, pattern: RegExp, label: string, hint: string): ValidationResult {
+function matchesPattern(value: string, pattern: RegExp, label: string, example: string, t: TextFn): ValidationResult {
   if (!pattern.test(value)) {
-    return { valid: false, message: `Invalid ${label} format (${hint})` };
+    return { valid: false, message: t('selectDocument.validation.format', { label: documentName(label, t), example }) };
   }
   return { valid: true };
 }
@@ -34,47 +40,47 @@ export function normaliseNgPhone(value: string): string {
   return digits;
 }
 
-function ngPhone(value: string): ValidationResult {
-  if (/[A-Za-z]/.test(value)) return { valid: false, message: 'Phone number must contain only digits' };
+function ngPhone(value: string, t: TextFn): ValidationResult {
+  if (/[A-Za-z]/.test(value)) return { valid: false, message: t('selectDocument.validation.phoneDigitsOnly') };
   return /^0[789]\d{9}$/.test(normaliseNgPhone(value))
     ? { valid: true }
-    : { valid: false, message: 'Enter a Nigerian mobile number, for example 08031234567' };
+    : { valid: false, message: t('selectDocument.validation.ngPhone') };
 }
 
 // ---------------------------------------------------------------------------
 // Per-ID-type validators
 // ---------------------------------------------------------------------------
 
-const validators: Record<string, (value: string) => ValidationResult> = {
+const validators: Record<string, Check> = {
   // Nigeria
-  bvn: (v) => digitsExact(v, 11, 'BVN'),
-  'bvn-premium': (v) => digitsExact(v, 11, 'BVN'),
+  bvn: (v, t) => digitsExact(v, 11, 'BVN', t),
+  'bvn-premium': (v, t) => digitsExact(v, 11, 'BVN', t),
   // Tax ID lookups are keyed off the person's NIN — the typed number is a NIN.
-  'tax-id': (v) => digitsExact(v, 11, 'NIN'),
-  nin: (v) => digitsExact(v, 11, 'NIN'),
+  'tax-id': (v, t) => digitsExact(v, 11, 'NIN', t),
+  nin: (v, t) => digitsExact(v, 11, 'NIN', t),
   'phone-number': ngPhone,
   'nin-phone': ngPhone,
-  vnin: (v) => {
+  vnin: (v, t) => {
     if (v.length !== 16) {
-      return { valid: false, message: 'vNIN must be exactly 16 characters' };
+      return { valid: false, message: t('selectDocument.validation.vninLength') };
     }
     return { valid: true };
   },
-  'ng-passport': (v) => matchesPattern(v, /^[A-Z]\d{8}$/, 'Passport', 'e.g. A12345678'),
-  'ng-drivers-license': (v) => matchesPattern(v, /^[A-Z]{3}\d{5,12}$/, "Driver's License", 'e.g. ABC12345'),
-  pvc: (v) => digitsExact(v, 19, "Voter's Card (PVC)"),
+  'ng-passport': (v, t) => matchesPattern(v, /^[A-Z]\d{8}$/, 'Passport', 'A12345678', t),
+  'ng-drivers-license': (v, t) => matchesPattern(v, /^[A-Z]{3}\d{5,12}$/, "Driver's Licence", 'ABC12345', t),
+  pvc: (v, t) => digitsExact(v, 19, "Voter's Card (PVC)", t),
 
   // Ghana
-  'ghana-card': (v) => matchesPattern(v, /^GHA-\d{9}-\d$/, 'Ghana Card', 'e.g. GHA-123456789-0'),
-  'gh-voters': (v) => digitsExact(v, 10, "Voter's Card"),
-  ssnit: (v) => digitsExact(v, 13, 'SSNIT'),
-  'gh-passport': (v) => matchesPattern(v, /^[A-Z]\d{7}$/, 'Passport', 'e.g. A1234567'),
+  'ghana-card': (v, t) => matchesPattern(v, /^GHA-\d{9}-\d$/, 'Ghana Card', 'GHA-123456789-0', t),
+  'gh-voters': (v, t) => digitsExact(v, 10, "Voter's Card", t),
+  ssnit: (v, t) => digitsExact(v, 13, 'SSNIT', t),
+  'gh-passport': (v, t) => matchesPattern(v, /^[A-Z]\d{7}$/, 'Passport', 'A1234567', t),
 
   // Kenya
-  'ke-national-id': (v) => digitsExact(v, 8, 'National ID'),
+  'ke-national-id': (v, t) => digitsExact(v, 8, 'National ID', t),
 
   // South Africa
-  'za-national-id': (v) => digitsExact(v, 13, 'National ID'),
+  'za-national-id': (v, t) => digitsExact(v, 13, 'National ID', t),
 };
 
 function resolveKey(country: AnyCountry, idType: AnyIdType): string {
@@ -101,11 +107,12 @@ export function validateIdNumber(
   country: AnyCountry,
   idType: AnyIdType,
   value: string,
+  t: TextFn = defaultText,
 ): ValidationResult {
   const trimmed = value.trim();
 
   if (!trimmed) {
-    return { valid: false, message: 'ID number is required' };
+    return { valid: false, message: t('selectDocument.validation.required') };
   }
 
   const key = resolveKey(country, idType);
@@ -116,7 +123,7 @@ export function validateIdNumber(
     return { valid: true };
   }
 
-  return validator(trimmed);
+  return validator(trimmed, t);
 }
 
 export function maskIdNumber(idNumber: string): string {

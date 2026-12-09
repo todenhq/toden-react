@@ -5,6 +5,7 @@ import React from 'react';
 import { VerificationProvider } from '../context/VerificationContext';
 import { HostedLifecycle, HostedSessionSync } from './HostedSessionSync';
 import { VerificationConfigProvider, type ServerSdkConfig } from '../context/VerificationConfigContext';
+import { FlowLanguageRoot } from '../i18n/FlowLanguageRoot';
 import { overlayApplicantWorkflow } from '../lib/workflow-merge';
 import { documentCaptureNeedsCamera } from '../lib/document-capture-methods';
 import { HostedFlowInner } from './HostedFlowInner';
@@ -30,6 +31,7 @@ import type {
 import type { SubjectType, WorkflowBusinessConfig } from '../types/business';
 import { handoffCaptureNeeded } from '../lib/handoff-capture';
 import { applyAppCountry, hostedCountry, type AppCountryConfig } from '../lib/app-country';
+import { servedCameraColourCheck } from '../lib/camera-colour-switch';
 // The hosted flow itself: providers seeded from the session's config snapshot,
 // wrapping the same steps an embedded <Verification/> runs. Split out of
 // HostedVerification.tsx, which is now just the entry point and its three terminal
@@ -110,6 +112,8 @@ export function HostedFlow({
     addressSearch: bootstrap.addressSearch,
     addressSearchMode: bootstrap.addressSearchMode,
     addressBook: bootstrap.addressBook,
+    // The platform's switch, from the snapshot Core served (lib/camera-colour-switch.ts).
+    cameraColourCheck: servedCameraColourCheck(snap.cameraColourCheck),
   };
 
   return (
@@ -174,6 +178,8 @@ export function HostedFlow({
         consent={snap.consent as VerificationConsentContent | undefined}
         success={snap.success as VerificationSuccessContent | undefined}
         texts={snap.texts}
+        language={snap.language}
+        languageSelector={snap.languageSelector}
         emailVerification={snap.emailVerification as EmailVerificationConfig | undefined}
         phoneVerification={snap.phoneVerification as PhoneVerificationConfig | undefined}
         questionnaire={snap.questionnaire as QuestionnaireConfig | undefined}
@@ -193,6 +199,7 @@ export function HostedFlow({
             countries a resumed session may restore), so it must sit inside the
             config provider: outside it, every hosted link crashed on load
             (incident 2026-11-23, @toden/react 4.4.0). */}
+        <FlowLanguageRoot>
         <HostedSessionSync sessionId={bootstrap.sessionId} progress={bootstrap.progress} bootstrap={bootstrap} api={api} />
         <HostedFlowInner
           snapshot={carried}
@@ -212,6 +219,7 @@ export function HostedFlow({
           embedded={embedded}
           onClose={onClose}
         />
+        </FlowLanguageRoot>
       </VerificationConfigProvider>
     </VerificationProvider>
   );

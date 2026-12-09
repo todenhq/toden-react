@@ -29,3 +29,20 @@ describe('result copy from the text catalogue', () => {
     expect(describeOutcome(declined, undefined, t).description).toBe('Please visit a branch.');
   });
 });
+
+describe('describeOutcome in another language', () => {
+  // The declined description in French, as the language pack would give it.
+  const english = defaultText('result.faceCheck.declined.description');
+  const pack = { [english]: 'Nous n’avons pas pu confirmer votre identité.' };
+  const t = createTextFn(undefined, 'fr', {}, pack);
+  const frDeclined = { kind: 'settled' as const, status: 'declined' as const, reason: 'Face did not match', reasonCode: null };
+
+  it('still shows the server’s reason when the org wrote nothing (the stock text is translated, not the org’s)', () => {
+    expect(describeOutcome(frDeclined, undefined, t, t).description).toBe('Face did not match');
+  });
+
+  it('keeps the org’s own French decline words over the reason', () => {
+    const own = createTextFn({ fr: { 'result.faceCheck.declined.description': 'Contactez le support.' } }, 'fr', {}, pack);
+    expect(describeOutcome(frDeclined, undefined, own, t).description).toBe('Contactez le support.');
+  });
+});

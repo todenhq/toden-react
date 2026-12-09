@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { FaceWindow } from '../lib/liveness-cutout';
 import { createFaceMesh, type FaceMeshHandle } from '../liveness/face-mesh';
 import { DEFAULT_DIRECTION_COUNT, pickChallenges, pickFallbackGestures, planChallenges, ChallengeTracker, type ChallengeEntry } from '../liveness/challenge-manager';
-import { flashOutcome, FLASH_RETRY_GUIDANCE } from '../liveness/flash-outcome';
+import { flashOutcome, FLASH_RETRY_GUIDANCE_KEY } from '../liveness/flash-outcome';
 import {
   detectNod,
   detectHeadTurn,
@@ -34,6 +34,7 @@ import { PromptTimeline } from '../liveness/prompt-timeline';
 import { ResponseWatch } from '../liveness/response-watch';
 import { speak, stopSpeaking } from '../liveness/speech';
 import type { LightLevel, TrackedFace } from './useLightLevel';
+import type { ColourGate } from './useCameraColour';
 import { faceBoxOf } from '../lib/light-level';
 import { SelfieCandidates, type SelfieVerdict } from '../lib/selfie-candidates';
 import { planGate, type DirectionPlan, type PlanRequest } from '../liveness/direction-plan';
@@ -145,6 +146,13 @@ export interface UseLivenessOptions {
    */
   lightLevel?: LightLevel;
   /**
+   * Whether the feed shows colour (hooks/useCameraColour). Anything but `'ok'`
+   * keeps the first challenge from starting: `'hold'` while the check is
+   * still deciding, `'no_colour'` with the black and white sentence as the
+   * guidance. Once the challenges run it is no longer read.
+   */
+  cameraColour?: ColourGate;
+  /**
    * Full screen only: how much of the camera frame the face window shows
    * (lib/liveness-cutout). With one set, the face is judged against the window
    * rather than the frame. A ref: it changes with layout, never with a frame.
@@ -206,6 +214,7 @@ export function useLiveness({
   captureFrame,
   compressImage,
   lightLevel = 'ok',
+  cameraColour = 'ok',
   faceWindowRef,
   faceRef,
   requestDirectionPlan,
@@ -340,6 +349,8 @@ export function useLiveness({
   // Live lighting quality, read inside the Face Mesh callback.
   const lightLevelRef = useRef(lightLevel);
   lightLevelRef.current = lightLevel;
+  const cameraColourRef = useRef(cameraColour);
+  cameraColourRef.current = cameraColour;
 
   // True while a challenge is paused because >1 face is in frame — used to
   // restart the challenge timer when the frame returns to a single face.
@@ -735,7 +746,7 @@ export function useLiveness({
             index: trackerRef.current!.currentIndex,
             challenge: entry.config,
             timeRemaining: entry.config.timeoutSeconds,
-            warning: FLASH_RETRY_GUIDANCE,
+            warning: tRef.current(FLASH_RETRY_GUIDANCE_KEY),
           });
           startChallengeTimer(entry.config.timeoutSeconds);
           setTimeout(() => {
@@ -957,12 +968,26 @@ export function useLiveness({
         setPhase({ phase: 'positioning', guidance: light });
         return;
       }
+      // A camera showing no colour (an infrared one): the checks after the
+      // liveness need colour, so it never starts on this feed.
+      if (cameraColourRef.current === 'no_colour') {
+        readyAtRef.current = null;
+        positionStableRef.current = 0;
+        setPhase({ phase: 'positioning', guidance: tRef.current('general.camera.noColour') });
+        return;
+      }
 
       const pos = checkFacePosition(landmarks, tRef.current, positionFrame());
 
       if (pos.isCentered && pos.isCorrectDistance) {
         positionStableRef.current++;
         if (positionStableRef.current > POSITION_STABLE_FRAMES && tracker) {
+          // The colour check has seen a grey frame and not yet decided: wait
+          // the moment it takes, so the liveness cannot start on a grey feed.
+          if (cameraColourRef.current !== 'ok') {
+            setPhase({ phase: 'positioning', guidance: tRef.current('presence.position.holdStill') });
+            return;
+          }
           // In place: hold for the ready pause (liveness/ready-pause.ts)
           // before asking for anything.
           const ready = readyPauseStep(readyAtRef.current, performance.now());

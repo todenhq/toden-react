@@ -87,7 +87,7 @@ export function SessionRepeatScreen({ repeat, onClose }: { repeat: RepeatRefusal
 
         {verified ? null : (
           <div
-            className='mt-6 w-full overflow-hidden rounded-2xl border border-primary/15 bg-primary/[0.04] px-4 py-4 text-left animate-fade-in'
+            className='mt-6 w-full overflow-hidden rounded-2xl border border-primary/15 bg-primary/[0.04] px-4 py-4 text-start animate-fade-in'
             style={enter(440)}
           >
             {PENDING_TRACK.map(({ stage, title, caption }, i) => {
@@ -96,7 +96,7 @@ export function SessionRepeatScreen({ repeat, onClose }: { repeat: RepeatRefusal
               return (
                 <div key={title} className='relative flex gap-3 pb-4 last:pb-0'>
                   {i < PENDING_TRACK.length - 1 && (
-                    <span className='absolute bottom-0 left-[15px] top-9 w-px bg-primary/20' aria-hidden />
+                    <span className='absolute bottom-0 start-[15px] top-9 w-px bg-primary/20' aria-hidden />
                   )}
                   <span
                     className={cn(
@@ -110,10 +110,10 @@ export function SessionRepeatScreen({ repeat, onClose }: { repeat: RepeatRefusal
                   </span>
                   <span className='min-w-0 pt-0.5'>
                     <span className={cn('block text-[10px] font-semibold uppercase tracking-wider', active ? 'text-primary' : 'text-muted-foreground')}>
-                      {stage}
+                      {t(stage)}
                     </span>
-                    <span className='block text-sm font-medium leading-tight'>{title}</span>
-                    <span className='mt-0.5 block text-xs leading-snug text-muted-foreground'>{caption}</span>
+                    <span className='block text-sm font-medium leading-tight'>{t(title)}</span>
+                    <span className='mt-0.5 block text-xs leading-snug text-muted-foreground'>{t(caption)}</span>
                   </span>
                 </div>
               );

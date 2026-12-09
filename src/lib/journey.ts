@@ -88,7 +88,8 @@ export async function journeyUpload<T>(type: MediaUploadType, run: () => Promise
  * or glare.
  */
 export function captureRejectedDetail(kind: CaptureProblemKind): string {
-  return kind === 'not_complete' ? 'cut_off' : 'other';
+  if (kind === 'not_complete') return 'cut_off';
+  return kind === 'blurry' ? 'blur' : 'other';
 }
 
 /** PURE. The network failure's detail: a timeout, the device offline, or another failure. */

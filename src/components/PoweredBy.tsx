@@ -110,7 +110,7 @@ export function TrustAttributionMark({
           {customLogo && customLogo !== failedLogo ? (
             <img
               src={customLogo}
-              alt={resolved.companyName ? `${resolved.companyName} logo` : 'Organisation logo'}
+              alt={resolved.companyName ? t('general.header.logoNamed', { company: resolved.companyName }) : t('general.attribution.logo')}
               className="h-6 w-auto max-w-36 object-contain"
               onError={() => setFailedLogo(customLogo)}
             />

@@ -21,6 +21,7 @@ import {
 import { sessionDeclinedCopy, sessionDeclinedFrom, type SessionDeclined } from './lib/session-declined';
 import { SubmitSuccessScreen } from './steps/SubmittedScreens';
 import { defaultText } from './i18n/translate';
+import { useText } from './i18n';
 import { VerificationError } from './types/verification';
 
 export type { HostedVerificationProps, HostedVerificationReadyInfo } from './hosted/hosted-props';
@@ -32,6 +33,9 @@ export type { HostedVerificationProps, HostedVerificationReadyInfo } from './hos
  * authenticating every upload/verify with the session token (relative base URL,
  * so requests go through the hosting origin's API proxy).
  */
+/** Marks a bootstrap that failed without an Error: the screen then says the link is no longer valid. */
+const INVALID_LINK = 'invalid_link';
+
 export function HostedVerification({
   token,
   serverUrl = '',
@@ -48,6 +52,7 @@ export function HostedVerification({
   onError,
   onCompleted,
 }: HostedVerificationProps) {
+  const t = useText();
   // Direct to the API when the page names it; '' keeps the old same-origin
   // proxy path (see HostedVerificationProps.serverUrl for why direct is right).
   const [api] = useState<VerificationApi>(() => {
@@ -66,11 +71,12 @@ export function HostedVerification({
     let cancelled = false;
     // Cancelled by the organisation: its own screen, never "link unavailable"
     // (which reads as expired) or a generic error, and reported to the host once.
-    const reportCancelled = (message: string) => {
+    // `message` is the server's own sentence; null shows the catalogue's.
+    const reportCancelled = (message: string | null) => {
       setError(message);
       setPhase('cancelled');
       try {
-        onError?.(new VerificationError('session_cancelled', message));
+        onError?.(new VerificationError('session_cancelled', message ?? SESSION_CANCELLED_MESSAGE));
       } catch {
         /* a host's handler must never break the page */
       }
@@ -122,7 +128,7 @@ export function HostedVerification({
               // never the generic "something went wrong" verdict its `outcome`
               // (`error`, kept for older clients) would otherwise produce.
               if (summaryIsCancelled(data)) {
-                reportCancelled(SESSION_CANCELLED_MESSAGE);
+                reportCancelled(null);
                 return;
               }
               setSummary(data);
@@ -139,7 +145,7 @@ export function HostedVerification({
           return;
         }
         if (isSessionCancelledError(err)) {
-          reportCancelled(sessionCancelledMessage(err) ?? SESSION_CANCELLED_MESSAGE);
+          reportCancelled(sessionCancelledMessage(err));
           return;
         }
         const refusal = sessionDeclinedFrom(err);
@@ -147,7 +153,7 @@ export function HostedVerification({
           reportDeclined(refusal);
           return;
         }
-        setError(err instanceof Error ? err.message : 'This verification link is no longer valid.');
+        setError(err instanceof Error ? err.message : INVALID_LINK);
         setPhase('error');
       });
     return () => {
@@ -190,9 +196,9 @@ export function HostedVerification({
         <span className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10">
           <Check className="h-10 w-10 text-emerald-500" />
         </span>
-        <h1 className="text-lg font-semibold font-heading">Verification submitted</h1>
+        <h1 className="text-lg font-semibold font-heading">{t('general.hosted.submitted.title')}</h1>
         <p className="max-w-xs text-center text-sm text-muted-foreground">
-          This has already been sent for review. There is nothing more for you to do{embedded ? '.' : ', and you can close this tab.'}
+          {t(embedded ? 'general.hosted.submitted.description' : 'general.hosted.submitted.descriptionTab')}
         </p>
       </HostedScreen>,
     );
@@ -201,8 +207,8 @@ export function HostedVerification({
   if (phase === 'cancelled') {
     return frame(
       <HostedScreen appearance={screenAppearance} compact={embedded}>
-        <h1 className="text-lg font-semibold font-heading">This verification was cancelled</h1>
-        <p className="max-w-xs text-center text-sm text-muted-foreground">{error ?? SESSION_CANCELLED_MESSAGE}</p>
+        <h1 className="text-lg font-semibold font-heading">{t('general.sessionCancelled.title')}</h1>
+        <p className="max-w-xs text-center text-sm text-muted-foreground">{error ?? t('general.sessionCancelled.description')}</p>
       </HostedScreen>,
     );
   }
@@ -225,9 +231,11 @@ export function HostedVerification({
   if (phase === 'error' || !bootstrap) {
     return frame(
       <HostedScreen appearance={screenAppearance} compact={embedded}>
-        <h1 className="text-lg font-semibold font-heading">Link unavailable</h1>
+        <h1 className="text-lg font-semibold font-heading">{t('general.hosted.unavailable.title')}</h1>
         <p className="max-w-xs text-center text-sm text-muted-foreground">
-          {error ?? 'This verification link has expired or already been used. Return to your computer to start again.'}
+          {error === INVALID_LINK
+            ? t('general.hosted.invalidLink')
+            : error ?? t('general.hosted.unavailable.description')}
         </p>
       </HostedScreen>,
     );

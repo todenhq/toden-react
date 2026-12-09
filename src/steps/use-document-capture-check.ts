@@ -5,6 +5,7 @@ import { useVerificationConfig } from "../context/VerificationConfigContext";
 import { useVerificationContext } from "../context/VerificationContext";
 import {
 	captureCheckProblems,
+	holderNationality,
 	type CaptureProblem,
 	type CaptureSide,
 } from "../lib/document-capture-check";
@@ -15,7 +16,7 @@ import {
  */
 export function useDocumentCaptureCheck() {
 	const config = useVerificationConfig();
-	const { state } = useVerificationContext();
+	const { state, dispatch } = useVerificationContext();
 	const [problems, setProblems] = useState<CaptureProblem[] | null>(null);
 	const clear = useCallback(() => setProblems(null), []);
 
@@ -47,9 +48,14 @@ export function useDocumentCaptureCheck() {
 					return result ? { ...result, side } : null;
 				}),
 			);
+			// Whose accent the liveness voice speaks: the holder's, where the
+			// document names a nationality other than its own country (a
+			// residence card). Set on every run, null included, so a retaken
+			// document never keeps the last one's. Kept in the flow only.
+			dispatch({ type: "SET_HOLDER_NATIONALITY", payload: holderNationality(results) });
 			return captureCheckProblems(results);
 		},
-		[config, state.selectedIdType, state.sessionId],
+		[config, dispatch, state.selectedIdType, state.sessionId],
 	);
 
 	return { problems, setProblems, clear, check };

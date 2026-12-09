@@ -5,6 +5,7 @@ import { MapPinPicker } from './MapPinPicker';
 import { MapPinMarker } from './MapPinMarker';
 import type { LatLng } from '../lib/map-tiles';
 import { cn } from '../lib/utils';
+import { useText } from '../i18n';
 import { loadGoogleMaps, onGoogleMapsAuthFailure, type GoogleMapInstance } from '../lib/google-loader';
 
 // Google Maps rendering for the address picker — HOSTED pages only (the OkHi
@@ -42,6 +43,7 @@ export function GoogleMapPicker({
   className,
   interactive = true,
 }: GoogleMapPickerProps) {
+  const t = useText();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<GoogleMapInstance | null>(null);
   const lastEmitted = useRef<LatLng | null>(null);
@@ -132,10 +134,10 @@ export function GoogleMapPicker({
 
   return (
     <div className={cn('relative h-64 w-full overflow-hidden rounded-xl border border-border bg-muted/40', className)}>
-      <div ref={containerRef} className="absolute inset-0" aria-label="Map. Drag to position the pin on your address." />
+      <div ref={containerRef} className="absolute inset-0" aria-label={t('address.map.label')} />
       {!ready && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-          Loading map…
+          {t('address.map.loading')}
         </div>
       )}
       {/* The fixed centre pin — lifted off its ground shadow while panning. */}

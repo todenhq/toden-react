@@ -13,6 +13,9 @@ import { VerificationConfigProvider, useVerificationConfig, type ServerSdkConfig
 import { VerificationModal } from './components/VerificationModal';
 import { Button } from './components/ui/button';
 import { SdkFrame } from './lib/sdk-frame';
+import { FlowLanguageRoot } from './i18n/FlowLanguageRoot';
+import { defaultText } from './i18n/translate';
+import { TriggerLabel } from './components/TriggerLabel';
 import { buildThemeVars } from './lib/theme';
 import { primeFaceMesh } from './liveness/face-mesh';
 import { configureSpeech } from './liveness/speech';
@@ -50,6 +53,7 @@ import { handoffCaptureNeeded } from './lib/handoff-capture';
 import { resumedApplicationFrom } from './lib/resumed-application';
 import { applyAppCountry, resumableProgress } from './lib/app-country';
 import { isBusinessFlow } from './lib/business';
+import { servedCameraColourCheck } from './lib/camera-colour-switch';
 
 // Lazy-loaded so the QR/handoff code (and qrcode.react) is code-split out of the
 // initial bundle — it only loads when a desktop user actually reaches the gate.
@@ -228,6 +232,7 @@ function VerificationInner({
   success,
   texts,
   language,
+  languageSelector,
   emailVerification,
   phoneVerification,
   questionnaire,
@@ -292,6 +297,8 @@ function VerificationInner({
     ...(consent ? { consent: consent as Record<string, unknown> } : {}),
     ...(success ? { success: success as Record<string, unknown> } : {}),
     ...(texts ? { texts } : {}),
+    ...(language ? { language } : {}),
+    ...(languageSelector !== undefined ? { languageSelector } : {}),
     ...(questionnaire ? { questionnaire: questionnaire as { fields: unknown[] } } : {}),
     ...(bankAccount ? { bankAccount } : {}),
     ...(emailVerification ? { emailVerification } : {}),
@@ -310,7 +317,7 @@ function VerificationInner({
     ...(subjectType === 'business' ? { subjectType } : {}),
     ...(subjectType === 'business' && business ? { business } : {}),
     ...(assetsBasePath ? { assetsBasePath } : {}),
-  }), [subjectType, business, country, workflowId, idTypes, countries, idSelectionLayout, multiId, enableSelfie, enableDocumentCapture, allowDocumentUpload, allowDocumentScan, documentReview, documentAudio, livenessAudio, enableLiveness, livenessMode, flashSequenceLength, maxLivenessAttempts, livenessBrightScreen, livenessGestureGuide, livenessGestureSet, livenessDirectionCount, selfieReview, deviceIntelligence, deviceHandoff, consentStep, silentCapture, biometric, requireMobileDevice, voiceGuidance, showThemeToggle, progressStyle, fullScreen, disableClose, appearance, consent, success, texts, emailVerification, phoneVerification, questionnaire, bankAccount, proofOfAddress, supportingDocuments, addressCollection, nfc, metadata, userId, userData, businessPrefill, assetsBasePath]);
+  }), [subjectType, business, country, workflowId, idTypes, countries, idSelectionLayout, multiId, enableSelfie, enableDocumentCapture, allowDocumentUpload, allowDocumentScan, documentReview, documentAudio, livenessAudio, enableLiveness, livenessMode, flashSequenceLength, maxLivenessAttempts, livenessBrightScreen, livenessGestureGuide, livenessGestureSet, livenessDirectionCount, selfieReview, deviceIntelligence, deviceHandoff, consentStep, silentCapture, biometric, requireMobileDevice, voiceGuidance, showThemeToggle, progressStyle, fullScreen, disableClose, appearance, consent, success, texts, language, languageSelector, emailVerification, phoneVerification, questionnaire, bankAccount, proofOfAddress, supportingDocuments, addressCollection, nfc, metadata, userId, userData, businessPrefill, assetsBasePath]);
 
   // Pre-load MediaPipe Face Mesh model as soon as the SDK mounts and apply the
   // voice-guidance config (enabled + language) for the spoken liveness prompts.
@@ -423,6 +430,10 @@ function VerificationInner({
   // A resumed session's progress, held for one render while the flow moves to
   // the session's pinned version (lib/pinned-flow.ts).
   const [pendingRestore, setPendingRestore] = useState<StartSessionResponse['progress'] | null>(null);
+  // The camera colour check switch as /session/start served it on the
+  // session's snapshot (lib/camera-colour-switch.ts): the provider folds it
+  // into the served config. Only ever from the server.
+  const [sessionColourCheck, setSessionColourCheck] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     if (!pendingRestore) return;
     dispatch({ type: 'RESTORE_PROGRESS', payload: pendingRestore, flow: restoreFlowRef.current });
@@ -499,6 +510,7 @@ function VerificationInner({
         if (sessionScopeRef.current !== sessionScope) return started;
         dispatch({ type: 'SET_SESSION_ID', payload: started.sessionId });
         setUploadSessionId(started.sessionId);
+        setSessionColourCheck(servedCameraColourCheck(started.configSnapshot?.cameraColourCheck));
         // A resumed session pinned to another published version runs that
         // version: /verify judges it by its own config (lib/pinned-flow.ts).
         const flowMoved = onSessionStartedRef.current?.(started) === true;
@@ -669,6 +681,7 @@ function VerificationInner({
       ensureSubmitSession={startsSessions ? ensureSubmitSession : undefined}
       applicantWorkflowId={applicantWorkflowId}
       serverConfigOverride={serverConfigOverride}
+      sessionCameraColourCheck={sessionColourCheck}
       subjectType={subjectType}
       scope={scope}
       business={business}
@@ -710,6 +723,7 @@ function VerificationInner({
       success={success}
       texts={texts}
       language={language}
+      languageSelector={languageSelector}
       emailVerification={emailVerification}
       phoneVerification={phoneVerification}
       questionnaire={questionnaire}
@@ -725,6 +739,7 @@ function VerificationInner({
       onClose={handleClose}
       onError={onError}
     >
+      <FlowLanguageRoot>
       {previewStep !== undefined && <PreviewStepDriver step={previewStep} />}
       {!defaultOpen && (
         <Button
@@ -732,10 +747,7 @@ function VerificationInner({
           onClick={() => void handleOpen()}
           style={{ ...buildThemeVars(appearance), ...triggerProps.style }}
         >
-          {triggerProps.children ??
-            (appearance?.companyName
-              ? `Verify with ${appearance.companyName}`
-              : 'Verify Identity')}
+          {triggerProps.children ?? <TriggerLabel companyName={appearance?.companyName} />}
         </Button>
       )}
 
@@ -754,6 +766,7 @@ function VerificationInner({
       )}
 
       <VerificationModal open={state.isOpen} onClose={handleClose} showThemeToggle={showThemeToggle} disableClose={disableClose} fullScreen={fullScreen} />
+      </FlowLanguageRoot>
     </VerificationConfigProvider>
   );
 }
@@ -765,27 +778,51 @@ function VerificationInner({
 // Map a flow-resolution failure to a user-facing message + typed code. Every
 // failure is blocking: running with silently different config (ignoring the
 // flow) would be worse than stopping. A page reload retries.
-function describeFlowError(err: unknown): { message: string; statusCode?: number; code: VerificationError['code'] } {
+// `messageKey` names the catalogue text for a message the SDK wrote, so the
+// blocking screen shows it in the flow's language; `message` stays English for
+// the integrator's onError.
+function describeFlowError(err: unknown): {
+  message: string;
+  messageKey?: string;
+  statusCode?: number;
+  code: VerificationError['code'];
+} {
   if (err instanceof VerificationApiError) {
     if (err.statusCode === 404) {
       return {
-        message: 'This verification flow does not exist, is not published, or does not belong to this API key.',
+        message: defaultText('general.flowError.notFound'),
+        messageKey: 'general.flowError.notFound',
         statusCode: 404,
         code: 'invalid_workflow',
       };
     }
     if (err.statusCode === 401) {
-      return { message: 'Invalid API key. Please check the API key configured in the SDK.', statusCode: 401, code: 'invalid_api_key' };
+      return {
+        message: defaultText('general.configError.invalidApiKey'),
+        messageKey: 'general.configError.invalidApiKey',
+        statusCode: 401,
+        code: 'invalid_api_key',
+      };
     }
     if (err.statusCode === 403) {
-      return { message: err.message || 'This API key is not permitted to use this flow.', statusCode: 403, code: 'invalid_workflow' };
+      return {
+        message: err.message || defaultText('general.flowError.forbidden'),
+        messageKey: err.message ? undefined : 'general.flowError.forbidden',
+        statusCode: 403,
+        code: 'invalid_workflow',
+      };
     }
     return { message: err.message, statusCode: err.statusCode, code: 'unknown' };
   }
   if (err instanceof TypeError) {
-    return { message: 'Network error while loading the verification flow. Please check your connection and reload.', code: 'network_error' };
+    return {
+      message: defaultText('general.flowError.network'),
+      messageKey: 'general.flowError.network',
+      code: 'network_error',
+    };
   }
-  return { message: err instanceof Error ? err.message : 'Failed to load the verification flow.', code: 'unknown' };
+  if (err instanceof Error) return { message: err.message, code: 'unknown' };
+  return { message: defaultText('general.flowError.failed'), messageKey: 'general.flowError.failed', code: 'unknown' };
 }
 
 type WorkflowGateState =
@@ -835,10 +872,10 @@ function WorkflowGate(props: VerificationInnerProps) {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const { message, statusCode, code } = describeFlowError(err);
+        const { message, messageKey, statusCode, code } = describeFlowError(err);
         setState({
           phase: 'error',
-          override: { status: 'error', idTypes: [], error: message, statusCode, fatal: true },
+          override: { status: 'error', idTypes: [], error: message, errorKey: messageKey, statusCode, fatal: true },
         });
         const reportKey = `${workflowId}`;
         if (reportedRef.current !== reportKey) {
@@ -867,8 +904,8 @@ function WorkflowGate(props: VerificationInnerProps) {
         className={className}
         style={{ ...buildThemeVars(appearance), ...style }}
       >
-        <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" aria-hidden />
-        {children ?? (appearance?.companyName ? `Verify with ${appearance.companyName}` : 'Verify Identity')}
+        <Loader2 className="me-2 h-4 w-4 shrink-0 animate-spin" aria-hidden />
+        {children ?? <TriggerLabel companyName={appearance?.companyName} language={props.language} />}
       </Button>
     );
   }
@@ -908,6 +945,8 @@ function WorkflowGate(props: VerificationInnerProps) {
         addressSearchMode: state.flow.addressSearchMode,
         addressBook: state.flow.addressBook,
         mapsFrameUrl: state.flow.mapsFrameUrl,
+        // The platform's switch rides the served flow config only (never a prop).
+        cameraColourCheck: servedCameraColourCheck(state.flow.config.cameraColourCheck),
       }}
     />
   );
