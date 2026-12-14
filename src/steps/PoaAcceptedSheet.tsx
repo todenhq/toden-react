@@ -42,19 +42,18 @@ export function PoaAcceptedSheet({
   return (
     <Drawer direction={direction} {...sheet.rootProps}>
       <DrawerContent direction={direction} className={direction === 'bottom' ? 'max-h-[85%]' : undefined}>
-        <SheetHeader
-          direction={direction}
-          title={t('proofOfAddress.accepted.title')}
-          description={t('proofOfAddress.accepted.description')}
-          onClose={sheet.close}
-          closeLabel={t('proofOfAddress.accepted.close')}
-        />
-
         {/* One soft grouped card (the chip intro's language, 2026-12-02, as
             the mobile SDKs): each kind's glyph in a round tinted tile, its
             period as a tinted chip and its documents ticked below; the kind
             picked on the step is tinted. */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6">
+        <div data-sheet-body="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-1">
+          <SheetHeader
+            direction={direction}
+            title={t('proofOfAddress.accepted.title')}
+            description={t('proofOfAddress.accepted.description')}
+            onClose={sheet.close}
+            closeLabel={t('proofOfAddress.accepted.close')}
+          />
           <SheetCard as="ul">
             {kinds.map((kind) => {
               const chosen = kind === selected;

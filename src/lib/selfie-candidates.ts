@@ -1,8 +1,10 @@
 // The best selfie seen so far in one liveness run (rules in selfie-pick.ts).
 //
 // The detection loop snapshots the exact frame it hands the face mesh; when
-// the landmarks come back, that frame is offered here. A frame that faces the
-// camera with the eyes open and the face close enough is cut to the standard
+// the landmarks come back, that frame is offered here. A frame that passes the
+// selfie gate itself (selfie-gate.ts: in the circle, the whole face in the
+// picture) and faces the camera with the eyes open and the face close enough
+// is cut to the standard
 // selfie frame and kept if it beats the one held. A broken run (the face lost,
 // or a jump the continuity guard flags) clears it: the selfie must come from
 // the same unbroken live run as the gestures.
@@ -10,11 +12,15 @@
 import { calculateEAR } from '../liveness/gesture-detector';
 import type { NormalizedLandmark } from '../liveness/types';
 import { faceBoxOf } from './light-level';
+import type { SelfieGate } from './selfie-gate';
 import { laplacianVariance } from './selfie-sharpness';
 import { headPose, isFrontal, mirrorRect, selfieFrame, selfieScore, SELFIE_MAX_WIDTH, type ShareBox } from './selfie-pick';
 
-/** Why a frame was or was not kept, so the capture step can say what to fix. */
-export type SelfieVerdict = 'kept' | 'worse' | 'turned' | 'far' | 'eyes';
+/**
+ * Why a frame was or was not kept, so the capture step can say what to fix.
+ * `outside` is a frame that failed the selfie gate (lib/selfie-gate.ts).
+ */
+export type SelfieVerdict = 'kept' | 'worse' | 'outside' | 'turned' | 'far' | 'eyes';
 
 /** Eyes this far below their open baseline are closing or closed. */
 const EYES_OPEN_SHARE = 0.75;
@@ -49,12 +55,16 @@ export class SelfieCandidates {
   /**
    * Offer one analysed frame. `snap` is the frame as drawn (mirrored, as the
    * person sees themselves); the landmarks are in the camera's own orientation.
+   * `gate` is the selfie gate on this same frame: a frame that fails it is
+   * never kept, however well it scores, so the selfie is always a frame that
+   * passed the gate itself (user report 2026-12-12).
    */
-  consider(snap: HTMLCanvasElement, landmarks: NormalizedLandmark[]): SelfieVerdict {
+  consider(snap: HTMLCanvasElement, landmarks: NormalizedLandmark[], gate: SelfieGate): SelfieVerdict {
     const aspect = snap.width / Math.max(1, snap.height);
     // The open-eye baseline follows the run's widest eyes, slowly forgetting.
     const ear = (calculateEAR(landmarks, 'left', aspect) + calculateEAR(landmarks, 'right', aspect)) / 2;
     this.openEar = Math.max(this.openEar * 0.995, ear);
+    if (gate !== 'ok') return 'outside';
 
     const pose = headPose(landmarks, aspect);
     if (!pose || !isFrontal(pose)) return 'turned';

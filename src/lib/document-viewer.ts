@@ -35,8 +35,14 @@ export const MAX_ZOOM = 5;
 export const DOUBLE_TAP_ZOOM = 2.5;
 /** The + and - buttons multiply or divide by this. */
 export const ZOOM_STEP = 1.6;
-/** Clear space between the fitted picture and the stage's edge (the crop screen's margin). */
-export const VIEWER_INSET = 16;
+/**
+ * Clear space between the fitted picture and the stage's edge: none. The stage
+ * already sits clear of the title bar above and the hint and controls below,
+ * so a fitted picture fills it, as the mobile SDKs' viewers do (user,
+ * 2026-12-11: a 16px margin on every side kept a page well short of the room
+ * it had, on a short window most of all).
+ */
+export const VIEWER_INSET = 0;
 
 export const FIT_VIEW: ViewState = { zoom: 1, pan: { x: 0, y: 0 }, turns: 0 };
 

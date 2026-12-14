@@ -9,6 +9,9 @@ import { primeFaceMesh } from '../liveness/face-mesh';
 import { configureSpeech } from '../liveness/speech';
 import type { HandoffSessionSnapshot } from '../services/api';
 import type { VoiceGuidanceOption } from '../types/config';
+import { useVerificationConfig } from '../context/VerificationConfigContext';
+import { usePhoneCaptureRun } from '../lib/phone-capture-context';
+import { PhoneHandBackScreen, usePhoneHandBack } from './PhoneHandBack';
 
 // Lazy-loaded so the QR/handoff code (+ qrcode.react) stays out of the initial
 // hosted bundle: it only loads when a DESKTOP visitor reaches the gate.
@@ -41,6 +44,10 @@ export function HostedFlowInner({
   onClose?: () => void;
 }) {
   const { state, dispatch } = useVerificationContext();
+  const config = useVerificationConfig();
+  // A capture phone gives the flow back to the computer once its steps are
+  // done, and shows that instead of the next step (lib/phone-capture.ts).
+  const handBack = usePhoneHandBack(usePhoneCaptureRun(), config.api);
   // A DESKTOP hosted-link visitor is offered the "continue on your phone" gate
   // first (the gate mints a CHILD handoff session for the phone and polls it).
   // A phone visitor — the common hosted case — or a no-camera flow goes straight
@@ -97,8 +104,10 @@ export function HostedFlowInner({
           />
         </Suspense>
       )}
+      {handBack.screen && <PhoneHandBackScreen screen={handBack.screen} onRetry={handBack.retry} />}
       <VerificationModal
-        open={state.isOpen}
+        // Never the step after the phone's own: the computer takes it from here.
+        open={state.isOpen && !handBack.screen}
         onClose={embedded ? () => onClose?.() : () => undefined}
         showThemeToggle={showThemeToggle}
         disableClose={!embedded}

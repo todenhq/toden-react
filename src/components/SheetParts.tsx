@@ -21,8 +21,22 @@ type Tone = 'primary' | 'error';
 const SUCCESS = 'var(--verification-success,#0DA211)';
 const ERROR = 'var(--verification-error,#BD1B09)';
 
-/** An icon in two soft rings: the opening of an explaining sheet. */
-export function SheetHero({ icon: Icon, tone = 'primary', className }: { icon: AppIconComponent; tone?: Tone; className?: string }) {
+/**
+ * An icon in two soft rings: the opening of an explaining sheet. `glyph` draws
+ * a mark that is not an app icon (the WhatsApp mark) in its place, 26px in the
+ * primary colour.
+ */
+export function SheetHero({
+  icon: Icon,
+  glyph,
+  tone = 'primary',
+  className,
+}: {
+  icon?: AppIconComponent;
+  glyph?: React.ReactNode;
+  tone?: Tone;
+  className?: string;
+}) {
   const error = tone === 'error';
   return (
     <div
@@ -39,11 +53,22 @@ export function SheetHero({ icon: Icon, tone = 'primary', className }: { icon: A
           error ? 'bg-[color-mix(in_srgb,var(--verification-error,#BD1B09)_18%,transparent)]' : 'bg-primary/[0.18]',
         )}
       >
-        <Icon className="h-[26px] w-[26px]" style={{ color: error ? ERROR : 'var(--primary)' }} />
+        {glyph ? (
+          <span className="flex h-[26px] w-[26px] items-center justify-center text-primary [&>svg]:h-full [&>svg]:w-full">{glyph}</span>
+        ) : Icon ? (
+          <Icon className="h-[26px] w-[26px]" style={{ color: error ? ERROR : 'var(--primary)' }} />
+        ) : null}
       </div>
     </div>
   );
 }
+
+/**
+ * The close beside a sheet's hero: drawn in the sheet's pinned bar, 12px from
+ * the top and the end edge, so it never scrolls away (ui/drawer.tsx, user
+ * 2026-12-12).
+ */
+export { SheetCloseButton } from './ui/drawer';
 
 /** A sheet's opening: the hero, then its title and one line of why, left-aligned. */
 export function SheetIntro({
@@ -64,7 +89,7 @@ export function SheetIntro({
   return (
     <div>
       <SheetHero icon={icon} tone={tone} />
-      <h3 id={titleId} className="mt-4 font-heading text-2xl font-semibold text-foreground">
+      <h3 id={titleId} data-sheet-title="" className="mt-4 font-heading text-2xl font-semibold text-foreground">
         {title}
       </h3>
       {description ? (
@@ -76,7 +101,12 @@ export function SheetIntro({
   );
 }
 
-/** The soft grouped card the rows sit in: the soft surface, no border, hairlines between rows. */
+/**
+ * The soft grouped card the rows sit in: the soft surface, no border, hairlines
+ * between rows. Inside a sheet's body (`data-sheet-body`) it runs to the
+ * sheet's edges with square sides, and its rows take the body's padding, so the
+ * list is not inset twice (user, 2026-12-11; globals.css).
+ */
 export function SheetCard({
   children,
   role,
@@ -94,6 +124,7 @@ export function SheetCard({
     <Tag
       role={role}
       aria-label={label}
+      data-sheet-card=""
       className={cn('divide-y divide-border overflow-hidden rounded-2xl bg-surface-soft', className)}
     >
       {children}
@@ -101,14 +132,16 @@ export function SheetCard({
   );
 }
 
-/** The round tinted tile leading a row: 40px, the glyph 20px in the tint. */
+/** The round tinted tile leading a row: 40px, the glyph 20px in the tint. `glyph` draws a non-icon mark (the WhatsApp mark) instead. */
 export function SheetTile({
   icon: Icon,
+  glyph,
   tone = 'primary',
   className,
   children,
 }: {
-  icon: AppIconComponent;
+  icon?: AppIconComponent;
+  glyph?: React.ReactNode;
   tone?: 'primary' | 'success';
   className?: string;
   /** A badge pinned to the tile's corner (a number, a check). */
@@ -124,7 +157,11 @@ export function SheetTile({
         className,
       )}
     >
-      <Icon className="h-5 w-5" style={{ color: success ? SUCCESS : 'var(--primary)' }} />
+      {glyph ? (
+        <span className="flex h-5 w-5 items-center justify-center text-primary [&>svg]:h-full [&>svg]:w-full">{glyph}</span>
+      ) : Icon ? (
+        <Icon className="h-5 w-5" style={{ color: success ? SUCCESS : 'var(--primary)' }} />
+      ) : null}
       {children}
     </span>
   );
@@ -165,6 +202,7 @@ export function SheetRadio({ on }: { on: boolean }) {
 export function SheetRow({
   icon,
   leading,
+  stage,
   title,
   caption,
   selected = false,
@@ -173,12 +211,15 @@ export function SheetRow({
   role,
   label,
   disabled,
+  tabIndex,
   children,
   as: Tag = 'div',
 }: {
   icon?: AppIconComponent;
   /** Instead of the icon tile: a flag, a photo. */
   leading?: React.ReactNode;
+  /** Small above the title ("Send the code by"), as SheetReasons draws it. */
+  stage?: React.ReactNode;
   title: React.ReactNode;
   caption?: React.ReactNode;
   selected?: boolean;
@@ -187,6 +228,8 @@ export function SheetRow({
   role?: 'radio' | 'button';
   label?: string;
   disabled?: boolean;
+  /** A radio group's roving focus: 0 on the checked row, -1 on the others. */
+  tabIndex?: number;
   /** Anything under the caption (a list of documents). */
   children?: React.ReactNode;
   /** The element a static row renders as (`li` inside a list card). */
@@ -196,6 +239,7 @@ export function SheetRow({
     <>
       {leading ?? (icon ? <SheetTile icon={icon} /> : null)}
       <span className={cn('min-w-0 flex-1', children && 'pt-0.5')}>
+        {stage ? <span className="mb-px block text-xs font-semibold leading-4 text-muted-foreground">{stage}</span> : null}
         <span className="block text-base font-semibold text-foreground">{title}</span>
         {caption ? <span className="mt-0.5 block text-sm text-muted-foreground">{caption}</span> : null}
         {children}
@@ -206,7 +250,7 @@ export function SheetRow({
   const layout = cn('flex w-full gap-4 p-4 text-start', children ? 'items-start' : 'items-center');
   if (!onClick) {
     return (
-      <Tag aria-label={label} className={layout}>
+      <Tag aria-label={label} data-sheet-row="" className={layout}>
         {body}
       </Tag>
     );
@@ -218,7 +262,9 @@ export function SheetRow({
       aria-checked={role === 'radio' ? selected : undefined}
       aria-label={label}
       disabled={disabled}
+      tabIndex={tabIndex}
       onClick={onClick}
+      data-sheet-row=""
       className={cn(
         layout,
         'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50',

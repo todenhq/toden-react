@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
 import { Check, ChevronsUpDown, Search } from './icons';
 import { Input } from './ui/input';
@@ -13,6 +13,7 @@ import { PickerSurface, pickerListProps, usePickerSheet } from './PickerSurface'
 import { useText } from '../i18n';
 import { useFlowLanguage } from '../i18n/useFlowLanguage';
 import { regionCountryName } from '../lib/regions';
+import { useFieldBox } from './ui/field';
 
 // Phone input with a searchable dial-code country picker + as-you-type
 // national formatting (libphonenumber-js). Emits the E.164 value and validity.
@@ -58,11 +59,45 @@ export interface PhoneNumberInputProps {
    * empty offers every country. With one, its code is shown fixed, with no picker.
    */
   countries?: readonly string[];
+  /** The number box's id, so a <label htmlFor> names it. */
+  inputId?: string;
+  /** The line under the field (its hint or error), by id. */
+  describedBy?: string;
+  invalid?: boolean;
+  required?: boolean;
   /** Fires on every edit with the E.164 value ('' until parseable) + validity. */
   onChange: (value: { e164: string; isValid: boolean; country: string }) => void;
+  /** The dial-code country (ISO-2), first as the field opens and then on every change. */
+  onCountryChange?: (country: string) => void;
+  /** Fills the field from outside (the tester's test numbers) and focuses it. */
+  handleRef?: React.Ref<PhoneNumberInputHandle>;
 }
 
-export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, countries, onChange }: PhoneNumberInputProps) {
+/** What `handleRef` gives: a deliberate fill, unlike the one-way `value` seed. */
+export interface PhoneNumberInputHandle {
+  /**
+   * Shows `e164` in the field, with the dial code of `country` when that
+   * country shares the number's calling code (else the number's own), and
+   * reports it through `onChange`.
+   */
+  fill: (e164: string, country?: string | null) => void;
+  focus: () => void;
+}
+
+export function PhoneNumberInput({
+  value,
+  defaultCountry,
+  geoCountry,
+  disabled,
+  countries,
+  inputId,
+  describedBy,
+  invalid,
+  required,
+  onChange,
+  onCountryChange,
+  handleRef,
+}: PhoneNumberInputProps) {
   const t = useText();
   const { code: language } = useFlowLanguage();
   const offered = countries?.length ? countries.map((c) => c.toUpperCase()).sort().join(',') : '';
@@ -111,13 +146,41 @@ export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, 
     setCountry(next);
     setNational(formatNationalNumber(parsed.nationalNumber, next));
   }, [value, country]);
+  // The dial-code country, for the tester's test numbers (asked for per country).
+  const countryChanged = useRef(onCountryChange);
+  countryChanged.current = onCountryChange;
+  useEffect(() => {
+    countryChanged.current?.(country);
+  }, [country]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      fill: (e164, wanted) => {
+        const parsed = parsePhoneNumberFromString(e164);
+        if (!parsed) return;
+        const asked = wanted?.toUpperCase() as CountryCode | undefined;
+        const sharesCode = !!asked && getCountries().includes(asked) && getCountryCallingCode(asked) === parsed.countryCallingCode;
+        const next = (sharesCode && onOffer(asked) ? asked : parsed.country ?? country) as CountryCode;
+        const formatted = formatNationalNumber(parsed.nationalNumber, next);
+        // The seed effect must not redo this fill when the parent passes the number back.
+        seeded.current = parsed.number;
+        setCountry(next);
+        setNational(formatted);
+        emit(next, formatted);
+      },
+      focus: () => inputRef.current?.focus({ preventScroll: true }),
+    }),
+  );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const anchor = useDropdownAnchor(open, triggerRef, { menuRef });
+  // Inside a field's box the dial codes span the box, not just the code button.
+  const box = useFieldBox();
+  const anchor = useDropdownAnchor(open, box ?? triggerRef, box ? { width: 'trigger', menuRef } : { menuRef });
   // A bottom sheet on a phone, as the mobile SDKs open it; a menu otherwise.
   const sheet = usePickerSheet();
 
@@ -186,7 +249,8 @@ export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, 
       {fixed ? (
         <span
           aria-label={`${selected?.name ?? country} ${selected?.dialCode ?? ''}`}
-          className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-input bg-muted/40 px-3 text-sm font-medium"
+          data-dial-code
+          className="verification-field flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-input bg-muted/40 px-3 text-sm font-medium"
         >
           <CountryFlag code={country} className="h-5 w-5" title={selected?.name} />
           <span className="tabular-nums">{selected?.dialCode}</span>
@@ -199,9 +263,10 @@ export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, 
         aria-expanded={open}
         aria-label={t('general.phone.countryCode')}
         disabled={disabled}
+        data-dial-code
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-input bg-background px-3 text-sm font-medium',
+          'verification-field flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-input bg-background px-3 text-sm font-medium',
           'transition-colors hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50',
         )}
       >
@@ -212,9 +277,14 @@ export function PhoneNumberInput({ value, defaultCountry, geoCountry, disabled, 
       )}
 
       <Input
+        ref={inputRef}
+        id={inputId}
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        aria-required={required || undefined}
         placeholder={t('contact.phone.placeholder')}
         value={national}
         onChange={(e) => handleNationalChange(e.target.value)}

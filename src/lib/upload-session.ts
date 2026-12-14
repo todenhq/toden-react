@@ -17,3 +17,8 @@ export function setUploadSessionId(id: string | null): void {
 export function appendUploadSession(form: FormData): void {
   if (current) form.append('sessionId', current);
 }
+
+/** The session as a JSON body field, for the uploads that send JSON (a Sandbox sample). */
+export function uploadSessionField(): { sessionId?: string } {
+  return current ? { sessionId: current } : {};
+}

@@ -1,18 +1,20 @@
 'use client';
 
 import React from 'react';
-import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { useModalSurface } from '../lib/modal-surface';
-import { usePortalHost } from '../lib/sdk-frame-context';
-import { useThemeVars } from '../lib/theme-context';
-import { cn } from '../lib/utils';
+import { Drawer, DrawerContent } from './ui/drawer';
 
 /**
- * The desktop shape of a question that is a bottom sheet on a phone: a small
- * dialog centred inside the SDK window, its scrim over only that window, as the
- * address book's questions open. "Leave verification?" and the document from
- * another country use it beside the house drawer (the useDesktopPointer test
- * picks which).
+ * A question on a computer: the verification window's own bottom sheet (user,
+ * 2026-12-11). It rises from the window's bottom, as wide as the window, its
+ * scrim over only the window, and drags down to close as a phone's sheet does
+ * (ui/drawer.tsx DrawerContent places a bottom sheet in the window on a
+ * computer). "Leave verification?", the document from another country, the
+ * camera chooser and the sample documents open in it beside the phone's sheet
+ * (the useDesktopPointer test picks which). It used to be a small dialog
+ * centred in the window.
+ *
+ * Its body pads 24 at the sides, so a grouped card inside runs to the sheet's
+ * edges (`data-sheet-body`).
  */
 export function WindowDialog({
   open,
@@ -29,32 +31,18 @@ export function WindowDialog({
   onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
 }) {
-  const surface = useModalSurface();
-  const portalHost = usePortalHost();
-  const themeVars = useThemeVars();
-  // Inside the modal the window is the containing block; on a hosted page the
-  // page is the window, so the dialog is fixed to the viewport instead.
-  const place = surface ? 'absolute' : 'fixed';
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal container={surface ?? portalHost ?? undefined}>
-        <DialogPrimitive.Overlay className={cn(place, 'inset-0 z-50 rounded-[inherit] bg-black/60 motion-safe:animate-fade-in')} />
-        <DialogPrimitive.Content
-          role={role}
-          style={themeVars}
-          onOpenAutoFocus={onOpenAutoFocus}
-          onCloseAutoFocus={onCloseAutoFocus}
-          className={cn(
-            'verification-root',
-            place,
-            'left-1/2 top-1/2 z-50 max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-[420px] -translate-x-1/2 -translate-y-1/2',
-            'overflow-y-auto rounded-[var(--verification-radius-window,1rem)] border border-border bg-background p-6 text-foreground shadow-xl focus:outline-none',
-            'motion-safe:animate-fade-in',
-          )}
-        >
+    <Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
+      <DrawerContent
+        role={role}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
+        data-window-sheet=""
+      >
+        <div data-sheet-body="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-1">
           {children}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }

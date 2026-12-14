@@ -108,9 +108,11 @@ describe('the camera from the front to the back', () => {
   });
 
   it('turns the frame’s own sample over, with the frame up, and the box keeps its lines under it', () => {
-    // The frame and its sample stay up through the turn, and the sample turns there.
-    expect(src.match(/\(camera\.isReady \|\| turningOver\) && !camera\.error/g)).toHaveLength(2);
-    expect(src.match(/turning=\{turningOver\}/g)).toHaveLength(2);
+    // The frame and its sample stay up through the turn, and the sample turns
+    // there. One overlay since the desktop camera fills its window too.
+    expect(src.match(/\(camera\.isReady \|\| turningOver\) && !camera\.error/g)).toHaveLength(1);
+    expect(src.match(/turning=\{turningOver\}/g)).toHaveLength(1);
+    expect(src).toContain('hidden={turningOver}');
     expect(src).toContain('side: phase === "back" || turningOver ? "back" : "front",');
     // No second, separate card over the camera; the stand-alone one is for no camera only.
     expect(src).not.toContain('onCamera');

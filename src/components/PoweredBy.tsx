@@ -8,6 +8,7 @@ import { effectiveTrustAttribution } from '../lib/trust-attribution';
 import type { SdkTrustAttribution } from '../services/api';
 import { useText } from '../i18n';
 import { resolveTrustAttribution } from './trust-attribution-resolve';
+import { logoOnApi } from '../lib/logo-on-api';
 
 export { resolveTrustAttribution };
 
@@ -68,6 +69,7 @@ export function PoweredBy() {
         )}
         markColor={markColor}
         dark={isDark}
+        apiBase={config?.api?.apiBase}
       />
     </div>
   );
@@ -77,15 +79,18 @@ export function TrustAttributionMark({
   attribution,
   markColor,
   dark,
+  apiBase,
 }: {
   attribution?: SdkTrustAttribution;
   markColor: string;
   /** The flow is on its dark theme: use the dark-theme logo when there is one. */
   dark?: boolean;
+  /** Where the SDK reaches the API: the org's logo is loaded from there (lib/logo-on-api.ts). */
+  apiBase?: string;
 }) {
   const t = useText();
   const resolved = resolveTrustAttribution(attribution, dark);
-  const customLogo = resolved.mode === 'custom' ? resolved.logo : undefined;
+  const customLogo = resolved.mode === 'custom' ? logoOnApi(resolved.logo, apiBase) : undefined;
   // Keyed on the URL, so a new logo gets a fresh attempt.
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
 

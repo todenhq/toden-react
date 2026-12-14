@@ -5,36 +5,30 @@ import { BookUser, MapPin, MapPinCheck, type AppIconComponent } from '../../comp
 import { SheetCard, SheetHero, SheetNote, SheetRadio, SheetRow } from '../../components/SheetParts';
 import { Drawer, DrawerContent, DrawerTitle, useSheetClose } from '../../components/ui/drawer';
 import { useDesktopPointer } from '../../lib/use-desktop-pointer';
-import { AddressBookDialog, AddressBookDialogTitle } from './AddressBookDialog';
 import { savedAddressLine, type SavedAddress } from '../../lib/address-book';
 import { useText } from '../../i18n';
 
-/** Whether the open sheet is the desktop dialog, for its title and buttons. */
+/** Whether the sheet is open on a computer, for its buttons (side by side). */
 const DialogShape = createContext(false);
 
 /**
  * The sheet the saved address offer and the save question sit in: a bottom
- * drawer on a phone, a small dialog centred inside the SDK window on a desktop
- * (AddressBookDialog), where a drawer pinned to the foot of the page ran past
- * the window and covered the flow. Swipe, the backdrop and Escape close either.
+ * sheet everywhere. On a computer it is the verification window's own sheet
+ * (ui/drawer.tsx; user, 2026-12-11), so it no longer runs past the window, and
+ * its buttons sit side by side. A drag, the backdrop and Escape close it.
  */
 export function AddressBookSheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const desktop = useDesktopPointer();
   // A drag or an outside tap slides the sheet away before the parent removes it.
   const sheet = useSheetClose(onClose);
-  if (desktop) {
-    return (
-      <DialogShape.Provider value>
-        <AddressBookDialog onClose={onClose}>{children}</AddressBookDialog>
-      </DialogShape.Provider>
-    );
-  }
   return (
-    <Drawer direction="bottom" {...sheet.rootProps}>
-      <DrawerContent aria-describedby={undefined} className="max-h-[85vh]">
-        <div className="overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">{children}</div>
-      </DrawerContent>
-    </Drawer>
+    <DialogShape.Provider value={desktop}>
+      <Drawer direction="bottom" {...sheet.rootProps}>
+        <DrawerContent aria-describedby={undefined} className="max-h-[85vh]">
+          <div data-sheet-body="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1">{children}</div>
+        </DrawerContent>
+      </Drawer>
+    </DialogShape.Provider>
   );
 }
 
@@ -61,7 +55,7 @@ export function SheetHeading({
   title: string;
   description: string;
 }) {
-  const Title = useContext(DialogShape) ? AddressBookDialogTitle : DrawerTitle;
+  const Title = DrawerTitle;
   return (
     <div>
       <SheetHero icon={icon} />

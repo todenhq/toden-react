@@ -4,14 +4,20 @@
 // emirate (the US, India, Canada, the UAE). Shared by the name search and by
 // registration-number entry when the workflow offers no search: the register is
 // asked ONE region at a time, so the number alone does not name a company there.
+// Its last option, "My state or region isn't listed", opens the typed-in form,
+// and a federal register in the list is named under the select
+// (lib/business-region.ts).
 import { useEffect, useState } from 'react';
 import { CountryFlag } from './CountryFlag';
+import { FieldInfoTip } from './FieldInfoTip';
 import { UiSelect } from './UiSelect';
 import { Label } from './ui/label';
+import { Field } from './ui/field';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
+import { REGION_NOT_LISTED, federalRegion, regionFieldValue, type BusinessRegion } from '../lib/business-region';
 
-export type BusinessRegion = { code: string; name: string };
+export type { BusinessRegion };
 
 /** The country's registry regions; empty when it has a single register. */
 export function useBusinessRegions(country: string): BusinessRegion[] {
@@ -40,34 +46,59 @@ export function BusinessRegionField({
   country,
   regions,
   region,
+  notListed = false,
   onRegion,
 }: {
   country: string;
   regions: BusinessRegion[];
   region: string;
-  onRegion: (code: string) => void;
+  /** "My state or region isn't listed" is the answer. */
+  notListed?: boolean;
+  /** A region code, or REGION_NOT_LISTED. */
+  onRegion: (value: string) => void;
 }) {
   const t = useText();
   if (regions.length === 0) return null;
+  const federal = federalRegion(regions);
   return (
-    <div className="space-y-2">
-      <Label htmlFor="business-region">{t('business.search.regionLabel')}</Label>
-      {/* Searchable: fifty US states unfiltered is a scroll-and-hunt for a word
-          the person already knows how to spell. The flag is the country's,
-          because every option here belongs to it. */}
-      <UiSelect
-        id="business-region"
-        value={region || undefined}
-        options={regions.map((r) => ({
-          value: r.code,
-          label: r.name,
-          icon: <CountryFlag code={country} className="h-4 w-4 shrink-0" />,
-        }))}
-        onChange={onRegion}
-        searchable
-        placeholder={t('business.search.regionPlaceholder')}
-        aria-label={t('business.search.regionLabel')}
-      />
-    </div>
+    <Field
+      id="business-region"
+      label={t('business.search.regionLabel')}
+      required
+      hint={federal ? t('business.search.regionFederalHint', { name: federal.name }) : null}
+      // Why a region at all: most registers are national, so a person asked
+      // for a state can reasonably wonder which one (FieldInfoTip.tsx).
+      labelSlot={
+        <FieldInfoTip label={t('business.search.regionLabel')} text={t('business.search.regionHint')}>
+          <Label htmlFor="business-region">
+            {t('business.search.regionLabel')}
+          </Label>
+        </FieldInfoTip>
+      }
+    >
+      {(control) => (
+        // Searchable: fifty US states unfiltered is a scroll-and-hunt for a
+        // word the person already knows how to spell. The flag is the
+        // country's, because every option here belongs to it.
+        <UiSelect
+          id={control.id}
+          value={regionFieldValue({ subdivisionCode: region, regionNotListed: notListed }) || undefined}
+          options={[
+            ...regions.map((r) => ({
+              value: r.code,
+              label: r.name,
+              icon: <CountryFlag code={country} className="h-6 w-6 shrink-0" />,
+            })),
+            { value: REGION_NOT_LISTED, label: t('business.search.regionNotListed'), footer: true },
+          ]}
+          onChange={onRegion}
+          searchable
+          placeholder={t('business.search.regionPlaceholder')}
+          aria-label={t('business.search.regionLabel')}
+          aria-describedby={control['aria-describedby']}
+          aria-required
+        />
+      )}
+    </Field>
   );
 }

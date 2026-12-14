@@ -231,4 +231,10 @@ describe('the handoff poll', () => {
     expect(handoffPollOutcome({ status: 'opened' })).toEqual({ phase: 'opened' });
     expect(handoffPollOutcome({ status: 'pending' })).toBeNull();
   });
+
+  it('ends on a capture phone that gave the flow back, with where to carry on', () => {
+    const progress = { step: 'liveness', mediaIds: { documentFront: 'med_front' } };
+    expect(handoffPollOutcome({ status: 'returned', progress })).toEqual({ phase: 'returned', progress });
+    expect(handoffPollOutcome({ status: 'returned' })).toEqual({ phase: 'returned', progress: {} });
+  });
 });

@@ -36,6 +36,6 @@ describe('poaCountryOf', () => {
   it('the PoA step gates Continue on it', () => {
     const src = readFileSync(new URL('../steps/ProofOfAddressStep.tsx', import.meta.url).pathname, 'utf8');
     expect(src).toContain('poaCountryOf(');
-    expect(src).toMatch(/disabled=\{!uploaded \|\| uploading \|\| !poaCountry\}/);
+    expect(src).toMatch(/disabled=\{!uploaded \|\| uploading \|\| !poaCountry \|\| pendingPhoto !== null\}/);
   });
 });

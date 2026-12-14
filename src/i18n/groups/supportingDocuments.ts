@@ -34,7 +34,7 @@ export const SUPPORTING_DOCUMENTS_TEXTS: TextGroup = {
     {
       key: 'supportingDocuments.intro.mixed',
       label: 'Description: some required',
-      default: 'We need {required} of these {total} documents to continue, marked with *. Upload the others if you have them.',
+      default: 'We need {required} of these {total} documents to continue. Upload the ones marked Optional if you have them.',
       placeholders: ['required', 'total'],
       multiline: true,
     },

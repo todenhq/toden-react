@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
+import { useCheckPassedHold } from '../hooks/useCheckPassedHold';
 import { configScope } from '../lib/scope';
 import { describeWaiting } from '../lib/result-copy';
 import { useText } from '../i18n';
@@ -23,15 +24,31 @@ import { SubmittingScreen } from './SubmittedScreens';
 // changes. An upload that has already failed keeps the review, whose Retry
 // Upload is the recovery. Mirrors the RN SDK's liveness/LivenessHandover.tsx.
 
-/** Advance exactly once, the first render on which `ready` holds. */
-export function useSelfieAutoAdvance(opts: { enabled: boolean; ready: boolean; onAdvance: () => void }): void {
+/**
+ * Advance exactly once, the first render on which `ready` holds. With
+ * `holdPassed` (a fresh selfie whose check just passed), "Checking your
+ * selfie" shows its tick for the hold first (hooks/useCheckPassedHold.ts).
+ * Returns whether the tick is showing.
+ */
+export function useSelfieAutoAdvance(opts: {
+  enabled: boolean;
+  ready: boolean;
+  onAdvance: () => void;
+  holdPassed?: boolean;
+}): boolean {
   const advanced = useRef(false);
-  const { enabled, ready, onAdvance } = opts;
+  const { enabled, ready, onAdvance, holdPassed = false } = opts;
+  // The hold calls the newest handler, not the one from the render it began on.
+  const latestAdvance = useRef(onAdvance);
+  latestAdvance.current = onAdvance;
+  const { passed, pass } = useCheckPassedHold();
   useEffect(() => {
     if (!enabled || !ready || advanced.current) return;
     advanced.current = true;
-    onAdvance();
-  }, [enabled, ready, onAdvance]);
+    if (holdPassed) pass(() => latestAdvance.current());
+    else onAdvance();
+  }, [enabled, ready, onAdvance, holdPassed, pass]);
+  return passed;
 }
 
 export function LivenessHandover() {

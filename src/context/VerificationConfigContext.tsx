@@ -21,6 +21,7 @@ import { prepareVoiceClips } from '../liveness/speech';
 import { withoutUnchosenIdTypes } from '../lib/chosen-only-ids';
 import { isRetiredIdType } from '../lib/retired-id-types';
 import { servedCameraColourCheck } from '../lib/camera-colour-switch';
+import { servedTestResultPicker } from '../lib/test-result';
 
 // ---------------------------------------------------------------------------
 // Config value — the subset of VerificationConfig that steps need at runtime
@@ -70,6 +71,13 @@ export interface ServerSdkConfig {
    * integrator option.
    */
   cameraColourCheck?: boolean;
+  /**
+   * The tester's result card (lib/test-result.ts): `true` when any served
+   * source (/config, the workflow's config, the session's snapshot) says so,
+   * which Core does only in Sandbox and Development while the platform switch
+   * is on. Never an integrator option.
+   */
+  testResultPicker?: boolean;
   /** Loader error message, if `status === 'error'`. */
   error?: string;
   /**
@@ -403,9 +411,11 @@ type VerificationConfigProviderProps = Omit<VerificationConfigValue, 'serverConf
    * `serverConfig.cameraColourCheck`; internal, never a consumer prop.
    */
   sessionCameraColourCheck?: boolean;
+  /** The tester's result card switch as /session/start served it (lib/test-result.ts). Internal. */
+  sessionTestResultPicker?: boolean;
 };
 
-export function VerificationConfigProvider({ children, apiOverride, serverConfigOverride, sessionCameraColourCheck, ...config }: VerificationConfigProviderProps) {
+export function VerificationConfigProvider({ children, apiOverride, serverConfigOverride, sessionCameraColourCheck, sessionTestResultPicker, ...config }: VerificationConfigProviderProps) {
   const [serverConfig, setServerConfig] = useState<ServerSdkConfig>(
     serverConfigOverride ?? { status: 'loading', idTypes: [] },
   );
@@ -504,6 +514,7 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
           addressSearchMode: res.addressSearchMode,
           addressBook: res.addressBook,
           cameraColourCheck: servedCameraColourCheck(res.cameraColourCheck),
+          testResultPicker: servedTestResultPicker(res.testResultPicker),
         });
       })
       .catch((err: unknown) => {
@@ -554,10 +565,12 @@ export function VerificationConfigProvider({ children, apiOverride, serverConfig
       idTypes: workflowMount ? withoutUnchosenIdTypes(offered, effective) : offered,
       // Off when the server config or the session's snapshot says so.
       cameraColourCheck: servedCameraColourCheck(serverConfig.cameraColourCheck, sessionCameraColourCheck),
+      // On when the server config or the session's snapshot says so.
+      testResultPicker: servedTestResultPicker(serverConfig.testResultPicker, sessionTestResultPicker),
     };
   },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [workflowMount, serverConfig, sessionCameraColourCheck, effective.country, effective.idTypes, effective.countries],
+    [workflowMount, serverConfig, sessionCameraColourCheck, sessionTestResultPicker, effective.country, effective.idTypes, effective.countries],
   );
 
   const value = useMemo<VerificationConfigValue>(

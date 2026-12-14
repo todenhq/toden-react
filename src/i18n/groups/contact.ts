@@ -1,5 +1,9 @@
 import type { TextGroup } from '../types';
 import { CONTACT_CODE_TEXTS } from './contact-code';
+import { CONTACT_DELIVERY_TEXTS } from './contact-delivery';
+import { CONTACT_LIMIT_TEXTS } from './contact-limits';
+import { CONTACT_SEND_BY_TEXTS } from './contactSendBy';
+import { CONTACT_CODE_SCREEN_TEXTS } from './contactCodeScreen';
 
 /** The email and phone one-time-code steps, and the phone number field. */
 export const CONTACT_TEXTS: TextGroup = {
@@ -17,9 +21,16 @@ export const CONTACT_TEXTS: TextGroup = {
     {
       key: 'contact.phone.intro',
       label: 'Phone: description',
-      default: "We'll send a one-time code by {channel} to confirm this number belongs to you.",
+      default: "We'll send a one-time code by {channel}.",
       multiline: true,
       placeholders: ['channel'],
+    },
+    {
+      // A step that offers WhatsApp: the person has not chosen a channel yet.
+      key: 'contact.phone.introAnyChannel',
+      label: 'Phone: description (WhatsApp offered)',
+      default: "We'll send a one-time code.",
+      multiline: true,
     },
     {
       key: 'contact.email.recovery',
@@ -49,9 +60,15 @@ export const CONTACT_TEXTS: TextGroup = {
     {
       key: 'contact.phone.intro.business',
       label: 'Phone: description (business)',
-      default: "We'll send a one-time code by {channel} to confirm this number belongs to your business.",
+      default: "We'll send a one-time code by {channel}.",
       multiline: true,
       placeholders: ['channel'],
+    },
+    {
+      key: 'contact.phone.introAnyChannel.business',
+      label: 'Phone: description, WhatsApp offered (business)',
+      default: "We'll send a one-time code.",
+      multiline: true,
     },
     { key: 'contact.email.label.business', label: 'Email: field label (business)', default: 'Business email address' },
     { key: 'contact.phone.label.business', label: 'Phone: field label (business)', default: 'Business phone number' },
@@ -67,7 +84,7 @@ export const CONTACT_TEXTS: TextGroup = {
     { key: 'contact.channel.sms', label: 'Channel: SMS', default: 'SMS' },
     { key: 'contact.channel.smsHint', label: 'Channel: SMS hint', default: 'Text message' },
     { key: 'contact.channel.whatsapp', label: 'Channel: WhatsApp', default: 'WhatsApp' },
-    { key: 'contact.channel.whatsappHint', label: 'Channel: WhatsApp hint', default: 'Needs WhatsApp installed' },
+    { key: 'contact.channel.whatsappHint', label: 'Channel: WhatsApp hint', default: 'Needs WhatsApp' },
     { key: 'contact.sendCode', label: 'Send code button', default: 'Send code' },
     { key: 'contact.skip', label: 'Skip button', default: 'Skip for now' },
     { key: 'contact.email.footer', label: 'Email: footer note', default: 'We only use this to verify your identity.' },
@@ -78,5 +95,9 @@ export const CONTACT_TEXTS: TextGroup = {
     },
     { key: 'contact.phone.footer', label: 'Phone: footer note', default: 'Standard message rates may apply.' },
     ...CONTACT_CODE_TEXTS,
+    ...CONTACT_DELIVERY_TEXTS,
+    ...CONTACT_LIMIT_TEXTS,
+    ...CONTACT_SEND_BY_TEXTS,
+    ...CONTACT_CODE_SCREEN_TEXTS,
   ],
 };

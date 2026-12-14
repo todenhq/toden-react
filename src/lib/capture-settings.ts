@@ -170,10 +170,21 @@ export function buildVideoConstraints(
  * webcam usually reports nothing at all and is user-facing, so "no answer"
  * means front. The label check covers the remaining case — a mobile browser
  * that omits `facingMode` on a camera whose name says which way it points.
+ *
+ * One exception goes first: an iPhone or iPad used as a computer's camera
+ * (Continuity Camera, "Alex's iPhone Camera") is the phone's BACK camera,
+ * pointed at the document, so its preview is never mirrored: mirrored, the
+ * document's text read backwards on screen (user, 2026-12-12, reversing the
+ * 2026-12-11 choice to mirror it). It is decided by its name, since some
+ * browsers report no facing for it. A phone's own browser never names its
+ * cameras "iPhone", so this holds only on a computer.
  */
 export function isFrontFacingStream(stream: MediaStream | null): boolean {
   const track = stream?.getVideoTracks()[0];
   if (!track) return false;
+
+  const label = track.label ?? '';
+  if (/\b(iphone|ipad)\b/i.test(label)) return false;
 
   const facingMode = track.getSettings?.().facingMode;
   if (facingMode === 'user') return true;
@@ -277,4 +288,35 @@ export function logCaptureSize(label: string, data: Blob | string): void {
   }
   // eslint-disable-next-line no-console
   console.log(`[Verification] ${label}: ${(bytes / 1024).toFixed(1)} KB`);
+}
+
+/**
+ * Whether a camera gave a smaller picture than was asked for: its long side
+ * under nine tenths of the asked long side (long sides, so a phone held
+ * upright, which reports width and height swapped, compares like for like).
+ * Unknown when the browser does not report a size: then nothing is done.
+ *
+ * Why it happens: the frame-rate ceiling (CAPTURE_FRAMERATE_MAX) is a hard
+ * limit, and a camera that offers 1280x720 only at 30 frames a second (Safari
+ * on a Mac's own camera, among others) meets it with a smaller mode instead.
+ * The desktop dialog then draws a 640-wide picture across 1,300 px and the
+ * face looks blurred (user report 2026-12-11).
+ */
+export function belowRequestedSize(
+  settings: { width?: number; height?: number },
+  wanted: VideoCaptureConstraints,
+): boolean {
+  if (!settings.width || !settings.height) return false;
+  const got = Math.max(settings.width, settings.height);
+  const asked = Math.max(wanted.width, wanted.height);
+  return got < asked * 0.9;
+}
+
+/** The constraints that ask again for the size, without the frame-rate ceiling. */
+export function sizeFirstConstraints({ width, height }: VideoCaptureConstraints): MediaTrackConstraints {
+  return {
+    width: { ideal: width },
+    height: { ideal: height },
+    frameRate: { ideal: CAPTURE_FRAMERATE },
+  };
 }

@@ -16,11 +16,19 @@ import { eventPathIncludes } from '../lib/event-path';
 import { PickerSurface, usePickerSheet } from './PickerSurface';
 import { useText } from '../i18n';
 import { useFlowLanguage } from '../i18n/useFlowLanguage';
+import { useFieldBox } from './ui/field';
 
 export function formatIsoDate(date: Date): string {
   const m = `${date.getMonth() + 1}`.padStart(2, '0');
   const d = `${date.getDate()}`.padStart(2, '0');
   return `${date.getFullYear()}-${m}-${d}`;
+}
+
+/** Whether `value` is a real `YYYY-MM-DD` day after `today` (default: the
+ *  device's today). Anything that is not a date is not "in the future". */
+export function isFutureIsoDate(value: string | undefined, today: Date = new Date()): boolean {
+  const date = parseIsoDate(value);
+  return date !== undefined && formatIsoDate(date) > formatIsoDate(today);
 }
 
 function parseIsoDate(value: string | undefined): Date | undefined {
@@ -36,6 +44,9 @@ export function DateField({
   value,
   placeholder,
   title,
+  max,
+  invalid = false,
+  describedBy,
   onChange,
 }: {
   inputId: string;
@@ -43,6 +54,13 @@ export function DateField({
   placeholder?: string;
   /** The sheet's heading on a phone: the question or field it answers. */
   title?: string;
+  /** The last day that can be picked: later days are shown but cannot be
+   *  chosen, and the calendar does not page past its month. */
+  max?: Date;
+  /** Draws the field in the error colour (the message, if any, is the caller's). */
+  invalid?: boolean;
+  /** The line under the field (its hint or error), by id. */
+  describedBy?: string;
   onChange: (value: string | undefined) => void;
 }) {
   const t = useText();
@@ -53,7 +71,9 @@ export function DateField({
   const menuRef = useRef<HTMLDivElement>(null);
   // The calendar is wider than the field on a narrow phone, so it gets its own
   // width rather than the trigger's.
-  const anchor = useDropdownAnchor(open, triggerRef, { width: 300, menuRef });
+  // Inside a field's box the calendar opens from the box's start.
+  const box = useFieldBox();
+  const anchor = useDropdownAnchor(open, box ?? triggerRef, { width: 300, menuRef });
   // A bottom sheet on a phone, as the mobile SDKs open it; a menu otherwise.
   const sheet = usePickerSheet();
   const selected = parseIsoDate(value);
@@ -84,14 +104,18 @@ export function DateField({
         ref={triggerRef}
         id={inputId}
         type="button"
+        aria-haspopup="dialog"
         aria-expanded={open}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+          'verification-field flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
           !selected && 'text-muted-foreground',
+          invalid && 'border-destructive',
         )}
       >
-        <CalendarIcon className="h-4 w-4 shrink-0 opacity-60" />
+        <CalendarIcon className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
         {selected
           ? selected.toLocaleDateString(language, { year: 'numeric', month: 'long', day: 'numeric' })
           : placeholder ?? t('general.date.pick')}
@@ -117,7 +141,8 @@ export function DateField({
           <Calendar
             mode="single"
             selected={selected}
-            defaultMonth={selected}
+            defaultMonth={selected && max && selected > max ? max : selected}
+            {...(max ? { endMonth: max, disabled: { after: max } } : {})}
             onSelect={(date: Date | undefined) => {
               onChange(date ? formatIsoDate(date) : undefined);
               setOpen(false);

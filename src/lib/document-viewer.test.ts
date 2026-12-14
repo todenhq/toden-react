@@ -36,10 +36,34 @@ const fitted = fittedSize(natural, stage);
 const o = { x: 0, y: 0 };
 
 describe('fit', () => {
-  it('contains the picture in the stage, inside the margin', () => {
+  it('contains the picture in the stage', () => {
     expect(fitted.w).toBeCloseTo(stage.w - 2 * VIEWER_INSET);
     expect(fitted.h).toBeCloseTo((stage.w - 2 * VIEWER_INSET) * (1000 / 1586));
     expect(fittedSize({ w: 0, h: 10 }, stage)).toEqual({ w: 0, h: 0 });
+  });
+
+  // User, 2026-12-11: a supporting document's page sat small in a big black
+  // window. Fit fills the whole stage: no margin inside it, one side meeting
+  // the stage's, never cropped, the picture's own shape kept.
+  it('fills the whole stage: a portrait page or a landscape card meets one side of it, uncropped', () => {
+    expect(VIEWER_INSET).toBe(0);
+    const page = { w: 850, h: 1100 };
+    const card = { w: 1586, h: 1000 };
+    for (const s of [
+      { w: 1000, h: 515 }, // a desktop window
+      { w: 390, h: 560 }, // a phone upright
+      { w: 844, h: 141 }, // a phone on its side
+    ]) {
+      for (const pic of [page, card]) {
+        const f = fittedSize(pic, s);
+        expect(Math.max(f.w / s.w, f.h / s.h)).toBeCloseTo(1);
+        expect(f.w).toBeLessThanOrEqual(s.w + 1e-6);
+        expect(f.h).toBeLessThanOrEqual(s.h + 1e-6);
+        expect(f.w / f.h).toBeCloseTo(pic.w / pic.h);
+      }
+    }
+    // A portrait page on a desktop window is as tall as the stage.
+    expect(fittedSize(page, { w: 1000, h: 515 }).h).toBeCloseTo(515);
   });
 
   it('fits a turned picture again: its width on screen is its height', () => {

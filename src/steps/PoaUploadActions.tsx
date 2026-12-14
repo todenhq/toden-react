@@ -33,9 +33,12 @@ export function PoaUploadActions({
   onCamera,
   onFile,
   onDropFile,
+  uploadingLabel,
 }: {
   capture?: 'both' | 'camera' | 'file';
   uploading: boolean;
+  /** The progress row's words; proof of address's own by default. */
+  uploadingLabel?: string;
   onCamera: () => void;
   onFile: () => void;
   onDropFile: (file: File) => void;
@@ -50,7 +53,7 @@ export function PoaUploadActions({
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
           <Loader2 className="h-4 w-4 animate-spin" />
         </span>
-        <span className="text-sm font-medium">{t('proofOfAddress.uploading')}</span>
+        <span className="text-sm font-medium">{uploadingLabel ?? t('proofOfAddress.uploading')}</span>
       </div>
     );
   }

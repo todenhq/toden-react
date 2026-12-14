@@ -14,9 +14,14 @@ import { mayAskToReturnHandoff } from '../lib/handoff-return';
  * - `expired`   — the 15-min TTL elapsed without a submission
  * - `declined`  — the workflow declined the phone's session (and with it the
  *                 whole session tree, this device's included); `declined` set
+ * - `returned`  — a capture phone took the photos and gave the flow back;
+ *                 `returned` holds where to carry on (lib/phone-capture.ts)
  * - `error`     — the session couldn't be created
  */
-export type DeviceHandoffPhase = 'creating' | 'waiting' | 'opened' | 'submitted' | 'expired' | 'declined' | 'error';
+export type DeviceHandoffPhase = 'creating' | 'waiting' | 'opened' | 'submitted' | 'expired' | 'declined' | 'returned' | 'error';
+
+/** The progress a capture phone gave back, as the poll answered it. */
+export type ReturnedProgress = NonNullable<HandoffSessionStatusResponse['progress']>;
 
 export interface DeviceHandoffState {
   phase: DeviceHandoffPhase;
@@ -24,12 +29,16 @@ export interface DeviceHandoffState {
   code: string | null;
   /** Hosted-page URL the QR encodes (also copyable as a link). */
   url: string | null;
+  /** When the link stops working (ISO 8601), once minted. */
+  expiresAt: string | null;
   sessionId: string | null;
   /** Set once the phone submits (`phase === 'submitted'`). */
   verificationId: string | null;
   /** Set when the session was declined (`phase === 'declined'`). The channel
    *  is unknown on this device, so it is always null. */
   declined: SessionDeclined | null;
+  /** Set when a capture phone gave the flow back (`phase === 'returned'`). */
+  returned: ReturnedProgress | null;
   error: string | null;
   errorCode?: string;
   /**
@@ -56,11 +65,13 @@ export type HandoffPollOutcome =
   | { phase: 'submitted'; verificationId: string | null }
   | { phase: 'expired' }
   | { phase: 'opened' }
-  | { phase: 'declined'; declined: SessionDeclined };
+  | { phase: 'declined'; declined: SessionDeclined }
+  | { phase: 'returned'; progress: ReturnedProgress };
 
 export function handoffPollOutcome(s: HandoffSessionStatusResponse): HandoffPollOutcome | null {
   const status = s.status;
   if (status === 'submitted') return { phase: 'submitted', verificationId: s.verificationId ?? null };
+  if (status === 'returned') return { phase: 'returned', progress: s.progress ?? {} };
   if (status === 'expired') return { phase: 'expired' };
   if (status === 'declined') {
     const message = typeof s.message === 'string' && s.message.trim() ? s.message.trim() : null;
@@ -137,9 +148,11 @@ export function useDeviceHandoff(
   const [phase, setPhase] = useState<DeviceHandoffPhase>('creating');
   const [code, setCode] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [verificationId, setVerificationId] = useState<string | null>(null);
   const [declined, setDeclined] = useState<SessionDeclined | null>(null);
+  const [returned, setReturned] = useState<ReturnedProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>();
   const [unresolved, setUnresolved] = useState(false);
@@ -220,6 +233,7 @@ export function useDeviceHandoff(
       setSessionId(null);
       setCode(null);
       setUrl(null);
+      setExpiresAt(null);
       return true;
     } finally {
       releasingRef.current = false;
@@ -242,8 +256,8 @@ export function useDeviceHandoff(
     void Promise.resolve().then(() => {
       if (cancelled) return;
       sessionIdRef.current = null;
-      setPhase('creating'); setSessionId(null); setCode(null); setUrl(null);
-      setError(null); setErrorCode(undefined); setUnresolved(false); setVerificationId(null); setDeclined(null);
+      setPhase('creating'); setSessionId(null); setCode(null); setUrl(null); setExpiresAt(null);
+      setError(null); setErrorCode(undefined); setUnresolved(false); setVerificationId(null); setDeclined(null); setReturned(null);
     });
 
     if (mintRef.current?.scope !== parentScope || mintRef.current?.nonce !== nonce) {
@@ -275,6 +289,7 @@ export function useDeviceHandoff(
         setSessionId(res.sessionId);
         setCode(res.code);
         setUrl(res.url);
+        setExpiresAt(typeof res.expiresAt === 'string' ? res.expiresAt : null);
         setPhase('waiting');
 
         pollRef.current = setInterval(async () => {
@@ -286,6 +301,7 @@ export function useDeviceHandoff(
             if (!outcome) return;
             if (outcome.phase === 'submitted') setVerificationId(outcome.verificationId);
             if (outcome.phase === 'declined') setDeclined(outcome.declined);
+            if (outcome.phase === 'returned') setReturned(outcome.progress);
             setPhase(outcome.phase);
             if (outcome.phase !== 'opened') stopPoll();
           } catch {
@@ -311,5 +327,5 @@ export function useDeviceHandoff(
     };
   }, [api, mintEnabled, nonce, ensureParentSession, bearerIsParent, parentScope]);
 
-  return { phase, code, url, sessionId, verificationId, declined, error, errorCode, unresolved, regenerate, release };
+  return { phase, code, url, expiresAt, sessionId, verificationId, declined, returned, error, errorCode, unresolved, regenerate, release };
 }

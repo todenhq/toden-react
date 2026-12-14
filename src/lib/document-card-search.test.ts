@@ -126,3 +126,34 @@ describe('findCardBounds shape', () => {
     expect(rectOf(frameWithCard(30, 30, 210, 125), 4 / 3, true)).toBeNull();
   });
 });
+
+describe('a printed band inside the card (the back of a voter\'s card)', () => {
+  // A light card on a mid-grey desk, a dark barcode band across its top: the
+  // band's top edge is a far stronger line than the card's own top edge.
+  const CARD = { left: 40, top: 24, right: 200, bottom: 125 }; // 160 x 101, about 1.586
+  function frameWithBand(): Uint8ClampedArray {
+    const data = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const inside = x >= CARD.left && x < CARD.right && y >= CARD.top && y < CARD.bottom;
+        const band = inside && y >= CARD.top + 6 && y < CARD.top + 22;
+        const v = band ? 15 : inside ? 215 : 130;
+        const o = (y * W + x) * 4;
+        data[o] = data[o + 1] = data[o + 2] = v;
+        data[o + 3] = 255;
+      }
+    }
+    return data;
+  }
+  const search = (expectedAspect?: number) => {
+    const { gx, gy } = directionalSobel(toGrayscale(frameWithBand(), W, H), W, H);
+    return findCardBounds(gx, gy, W, H, W / H, false, expectedAspect);
+  };
+
+  it('frames the card from its own top edge when the step expects a card', () => {
+    const rect = search(85.6 / 53.98)!;
+    expect(rect).not.toBeNull();
+    expect(Math.abs(rect.top - CARD.top)).toBeLessThanOrEqual(2);
+    expect(Math.abs(rect.bottom - CARD.bottom)).toBeLessThanOrEqual(2);
+  });
+});

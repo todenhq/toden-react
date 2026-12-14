@@ -31,7 +31,7 @@ describe('the immersive (phone) cropper', () => {
   it('sits on a pure black stage, clear of the safe areas', () => {
     expect(CROPPER_STAGE).toBe('#000000');
     expect(html).toContain('background-color:#000000');
-    expect(html).toContain('margin-top:calc(env(safe-area-inset-top) + 8px)');
+    expect(html).toContain('margin-top:calc(env(safe-area-inset-top) + 16px)');
     expect(html).toContain('margin-bottom:calc(env(safe-area-inset-bottom) + 16px)');
   });
 
@@ -112,7 +112,7 @@ describe('the step', () => {
   const step = read('../steps/DocumentCaptureStep.tsx');
 
   it('hands a phone the full-screen cropper, with the surface and the document name', () => {
-    expect(step).toContain('const cropFullScreen = !!cropperSrc && !isDesktopDevice();');
+    expect(step).toContain('const cropFullScreen = !!cropperSrc && !desktopCamera;');
     expect(step).toContain('setImmersiveCapture(immersive || cropFullScreen);');
     expect(step).toContain("layout='immersive'");
     expect(step).toMatch(/shortDocumentLabel\(state\.selectedIdType, idTypeLabel, t\)\s*:\s*undefined/);

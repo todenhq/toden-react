@@ -167,6 +167,7 @@ export function AddressEntranceStep() {
           />
 
           {flow.error && <p className="text-sm text-destructive">{flow.error}</p>}
+          {flow.uploadErrorSheet}
 
           <Button
             onClick={() => flow.goNext('address-entrance')}

@@ -9,6 +9,7 @@ import {
   contactPrimaryAction,
   initialContactCodeState,
 } from './contact-code-state';
+import { CODE_PANEL_SCREEN } from '../__tests__/code-panel-screen';
 import { ContactCodePanel } from './ContactCodePanel';
 
 // A wrong code answers 400 invalid_code with attemptsRemaining; at 0 the code
@@ -91,6 +92,7 @@ describe('the code panel', () => {
   const render = (usedUp: boolean, style: 'segmented' | 'text') =>
     renderToStaticMarkup(
       <ContactCodePanel
+        {...CODE_PANEL_SCREEN}
         code="123456"
         onChange={() => undefined}
         onComplete={() => undefined}

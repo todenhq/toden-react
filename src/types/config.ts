@@ -408,8 +408,24 @@ export interface PhoneVerificationConfig {
    * `409 session_declined`; the SDK then shows the declined screen.
    */
   declineOnLastAttempt?: boolean;
-  /** Offered delivery channels (default ['sms']). */
+  /** Offered delivery channels (default ['sms']). With WhatsApp on offer and a served sender, the step starts on WhatsApp. */
   channels?: Array<'sms' | 'whatsapp'>;
+  /** A country's own channels (ISO alpha-2 to channels), served by Core as the workflow saved them; they replace `channels` for numbers of that country. */
+  countryChannels?: Record<string, Array<'sms' | 'whatsapp'>>;
+  /**
+   * Show the WhatsApp opt-in before a code is sent by WhatsApp. Set by the
+   * workflow. The opt-in shows whenever WhatsApp is on offer; this setting
+   * also offers it when Core picks the channel itself and lists SMS only.
+   */
+  consent?: { whatsappOptIn?: boolean };
+  /**
+   * Who sends WhatsApp codes, served by Core: `organisation` when the step
+   * sends from the organisation's own WhatsApp account, which picks the
+   * organisation's opt-in notice. `simulated` in Sandbox and Development,
+   * where Core only pretends to send WhatsApp (the code is the sandbox code).
+   * Anything but `organisation`: Toden's sender and notice.
+   */
+  whatsappSender?: 'toden' | 'organisation' | 'simulated';
   /** Default dial-code country for the phone input (falls back to the flow's country). */
   defaultCountry?: string;
   /** The dial-code countries the phone input offers (ISO-2; absent = all). One country is shown fixed, with no picker. */

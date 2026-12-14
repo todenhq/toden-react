@@ -5,7 +5,15 @@ import { useRef, useState, useEffect, useCallback } from 'react';
 import { CAPTURE_WIDTH, CAPTURE_HEIGHT, type VideoCaptureConstraints } from '../lib/capture-settings';
 import { inspectCameraStream } from '../lib/integrity-signals';
 import { acquireCamera, openByDeviceId, type FacingMode } from './camera-acquire';
-import { colourlessCameras, pickOtherCamera, videoInputs } from '../lib/camera-switch';
+import { colourlessCameras, pickOtherCamera } from '../lib/camera-switch';
+import {
+  cameraOptions,
+  forgetChosenCamera,
+  readChosenCamera,
+  rememberedCameraToOpen,
+  writeChosenCamera,
+  type CameraOption,
+} from '../lib/camera-choice';
 import { cameraColourCheckOn } from '../lib/camera-colour-switch';
 import { useOptionalVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
@@ -21,6 +29,12 @@ export interface UseCameraOptions {
    * higher resolution so the OCR still stays sharp.
    */
   resolution?: VideoCaptureConstraints;
+  /**
+   * Open the camera the person chose earlier in this session first, and
+   * remember each pick from {@link UseCameraReturn.chooseCamera}
+   * (lib/camera-choice.ts). The document camera's; the selfie never sets it.
+   */
+  rememberChoice?: boolean;
 }
 
 export interface UseCameraReturn {
@@ -38,6 +52,16 @@ export interface UseCameraReturn {
    * one (lib/camera-switch.ts). Offered when the feed shows no colour.
    */
   switchCamera: () => void;
+  /**
+   * Every camera attached, by the browser's names. Listed once the camera is
+   * open (names are empty before it is allowed) and again when one is
+   * plugged in or out.
+   */
+  cameras: CameraOption[];
+  /** The device id of the camera in use, once it is open. */
+  currentCameraId: string | null;
+  /** Reopens the preview on this camera, at the same resolution. */
+  chooseCamera: (deviceId: string) => void;
 }
 
 function stopAllTracks(stream: MediaStream | null) {
@@ -49,6 +73,7 @@ export function useCamera({
   facingMode = 'user',
   enabled = true,
   resolution = { width: CAPTURE_WIDTH, height: CAPTURE_HEIGHT },
+  rememberChoice = false,
 }: UseCameraOptions = {}): UseCameraReturn {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -59,6 +84,13 @@ export function useCamera({
   const t = useText();
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [canSwitch, setCanSwitch] = useState(false);
+  const [cameras, setCameras] = useState<CameraOption[]>([]);
+  const [currentCameraId, setCurrentCameraId] = useState<string | null>(null);
+  const rememberChoiceRef = useRef(rememberChoice);
+  rememberChoiceRef.current = rememberChoice;
+  // The unnamed camera's fallback name, read when the list is built.
+  const fallbackNameRef = useRef((n: number) => t('general.camera.numbered', { n }));
+  fallbackNameRef.current = (n: number) => t('general.camera.numbered', { n });
 
   // Hold the latest resolution in a ref so `startCamera` stays stable even
   // though callers pass a fresh object literal each render (which would
@@ -71,6 +103,21 @@ export function useCamera({
   const colourCheckOnRef = useRef(true);
   colourCheckOnRef.current = cameraColourCheckOn(useOptionalVerificationConfig()?.serverConfig.cameraColourCheck);
 
+  // The cameras attached, by name, and whether there is another to move to.
+  // Ids and names are listed only once a camera is allowed, so this runs after
+  // the stream opens.
+  const listCameras = useCallback(() => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => {
+        const options = cameraOptions(devices, fallbackNameRef.current);
+        setCameras(options);
+        setCanSwitch(options.length > 1);
+      })
+      .catch(() => undefined);
+  }, []);
+
   const startCamera = useCallback(async (mode: FacingMode, signal?: AbortSignal, deviceId?: string) => {
     setError(null);
     setPermissionDenied(false);
@@ -80,9 +127,11 @@ export function useCamera({
     stopAllTracks(streamRef.current);
 
     try {
+      const remembered = deviceId || !rememberChoiceRef.current ? null : await rememberedCamera();
       const mediaStream = deviceId
         ? await openByDeviceId(deviceId, resolutionRef.current)
-        : await acquireCamera(mode, resolutionRef.current, { avoidColourless: colourCheckOnRef.current });
+        : ((remembered ? await openRememberedCamera(remembered, resolutionRef.current) : null) ??
+          (await acquireCamera(mode, resolutionRef.current, { avoidColourless: colourCheckOnRef.current })));
 
       // If the effect was cleaned up while we awaited, stop the new stream immediately
       if (signal?.aborted) {
@@ -93,8 +142,10 @@ export function useCamera({
       streamRef.current = mediaStream;
       setStream(mediaStream);
       // Injection heuristics (virtual cameras, bare emulated devices) — rides
-      // the submit's device metadata. Best-effort, never blocks startup.
-      inspectCameraStream(mediaStream);
+      // the submit's device metadata — and the camera's name for the uploads
+      // it takes: the face check's camera faces the person, any other is the
+      // document camera (lib/capture-cameras.ts). Best-effort, never blocks startup.
+      inspectCameraStream(mediaStream, mode === 'user' ? 'face' : 'document');
 
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
@@ -112,7 +163,8 @@ export function useCamera({
         }
         if (!signal?.aborted) {
           setIsReady(true);
-          countCameras(setCanSwitch);
+          setCurrentCameraId(mediaStream.getVideoTracks()[0]?.getSettings().deviceId ?? null);
+          listCameras();
         }
       }
     } catch (err) {
@@ -139,7 +191,7 @@ export function useCamera({
         setError(message);
       }
     }
-  }, []);
+  }, [listCameras]);
 
   const stop = useCallback(() => {
     stopAllTracks(streamRef.current);
@@ -164,6 +216,24 @@ export function useCamera({
       if (next) await startCamera(facingMode, undefined, next);
     })();
   }, [startCamera, facingMode]);
+
+  const chooseCamera = useCallback(
+    (deviceId: string) => {
+      if (rememberChoiceRef.current) writeChosenCamera(deviceId);
+      if (deviceId === streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId) return;
+      void startCamera(facingMode, undefined, deviceId);
+    },
+    [startCamera, facingMode],
+  );
+
+  // A camera plugged in or out while the preview runs (a phone used as a
+  // webcam can join late) updates the list.
+  useEffect(() => {
+    const media = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+    if (!enabled || !isReady || !media?.addEventListener) return undefined;
+    media.addEventListener('devicechange', listCameras);
+    return () => media.removeEventListener('devicechange', listCameras);
+  }, [enabled, isReady, listCameras]);
 
   const restart = useCallback(
     (mode?: FacingMode) => {
@@ -191,16 +261,50 @@ export function useCamera({
   }, [facingMode, enabled, startCamera]);
 
   const shownError = error === null ? null : 'key' in error ? t(error.key) : error.raw;
-  return { videoRef, stream, isReady, error: shownError, permissionDenied, restart, stop, canSwitch, switchCamera };
+  return {
+    videoRef,
+    stream,
+    isReady,
+    error: shownError,
+    permissionDenied,
+    restart,
+    stop,
+    canSwitch,
+    switchCamera,
+    cameras,
+    currentCameraId,
+    chooseCamera,
+  };
 }
 
-/** Says whether more than one camera is attached. Ids are listed only once a camera is allowed. */
-function countCameras(set: (many: boolean) => void): void {
-  if (!navigator.mediaDevices?.enumerateDevices) return;
-  navigator.mediaDevices
-    .enumerateDevices()
-    .then((devices) => set(videoInputs(devices).length > 1))
-    .catch(() => undefined);
+/** The camera chosen earlier this session, unless it is known to be gone. */
+async function rememberedCamera(): Promise<string | null> {
+  const remembered = readChosenCamera();
+  if (!remembered) return null;
+  try {
+    return rememberedCameraToOpen(remembered, (await navigator.mediaDevices?.enumerateDevices?.()) ?? []);
+  } catch {
+    return remembered;
+  }
+}
+
+/**
+ * Opens the remembered camera, or null when it cannot be opened (unplugged,
+ * busy) so the usual pick takes over and the stale choice is forgotten. A
+ * refused permission is thrown, so it is reported as itself.
+ */
+async function openRememberedCamera(
+  deviceId: string,
+  resolution: VideoCaptureConstraints,
+): Promise<MediaStream | null> {
+  try {
+    return await openByDeviceId(deviceId, resolution);
+  } catch (err) {
+    const name = (err as { name?: unknown } | null)?.name;
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') throw err;
+    forgetChosenCamera();
+    return null;
+  }
 }
 
 /**

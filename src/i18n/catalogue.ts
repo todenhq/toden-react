@@ -6,6 +6,7 @@ import { PRIMER_TEXTS } from './groups/primer';
 import { UPLOAD_DOCUMENT_TEXTS } from './groups/uploadDocument';
 import { NFC_TEXTS } from './groups/nfc';
 import { PRESENCE_TEXTS } from './groups/presence';
+import { BIOMETRIC_CONSENT_TEXTS } from './groups/biometricConsent';
 import { ADDRESS_TEXTS } from './groups/address';
 import { PROOF_OF_ADDRESS_TEXTS } from './groups/proofOfAddress';
 import { SUPPORTING_DOCUMENTS_TEXTS } from './groups/supportingDocuments';
@@ -16,6 +17,10 @@ import { QUESTIONNAIRE_TEXTS } from './groups/questionnaire';
 import { RESULT_TEXTS } from './groups/result';
 import { HANDOFF_TEXTS } from './groups/handoff';
 import { GENERAL_TEXTS } from './groups/general';
+import { TEST_RESULT_TEXTS } from './groups/testResult';
+import { TEST_IDS_TEXTS } from './groups/testIds';
+import { TEST_CONTACTS_TEXTS } from './groups/testContacts';
+import { UPLOAD_ERROR_TEXTS } from './groups/uploadError';
 import type { TextGroup } from './types';
 
 /**
@@ -30,6 +35,7 @@ export const TEXT_GROUPS: TextGroup[] = [
   PRIMER_TEXTS,
   UPLOAD_DOCUMENT_TEXTS,
   NFC_TEXTS,
+  BIOMETRIC_CONSENT_TEXTS,
   PRESENCE_TEXTS,
   ADDRESS_TEXTS,
   PROOF_OF_ADDRESS_TEXTS,
@@ -41,6 +47,10 @@ export const TEXT_GROUPS: TextGroup[] = [
   RESULT_TEXTS,
   HANDOFF_TEXTS,
   GENERAL_TEXTS,
+  UPLOAD_ERROR_TEXTS,
+  TEST_RESULT_TEXTS,
+  TEST_IDS_TEXTS,
+  TEST_CONTACTS_TEXTS,
   COMMON_TEXTS,
 ];
 

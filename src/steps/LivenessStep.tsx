@@ -20,7 +20,6 @@ import { useCamera } from '../hooks/useCamera';
 import { useCameraPrimer } from '../hooks/useCameraPrimer';
 import { useDocumentMicrophone } from '../hooks/useDocumentMicrophone';
 import { recordsLivenessAudio } from '../lib/liveness-audio';
-import { useImageCapture } from '../hooks/useImageCapture';
 import { useImageCompress } from '../hooks/useImageCompress';
 import { useLiveness } from '../hooks/useLiveness';
 import { LeaveQuestionOpenContext } from '../components/leave-question';
@@ -147,7 +146,6 @@ export function LivenessStep() {
     enabled: cameraAllowed && (!wantsAudio || microphone.settled),
     resolution: selfieSize,
   });
-  const { capture } = useImageCapture({ videoRef: camera.videoRef, mirror: true });
   const { compress, isCompressing } = useImageCompress();
 
   // Video recording refs
@@ -190,7 +188,6 @@ export function LivenessStep() {
   const liveness = useLiveness({
     videoRef: camera.videoRef,
     cameraReady: camera.isReady && !preview,
-    captureFrame: capture,
     compressImage: compress,
     lightLevel,
     cameraColour,
@@ -571,12 +568,14 @@ export function LivenessStep() {
 
   // Hands forward once, the moment the selfie is taken. A step opened on a
   // selfie that already exists stays put (see `arrivedDone`).
-  useSelfieAutoAdvance({
+  const selfiePassed = useSelfieAutoAdvance({
     enabled: !selfieReview && !arrivedDone,
     // A fresh capture waits for the upload and the selfie check, and stops for
     // a retake it asks for; a restored selfie was checked when it was taken.
     ready: (restoredSelfie || (!!preview && selfieCheck !== 'idle' && !checkPending && !checkAdvice)) && !uploadError,
     onAdvance: handleContinue,
+    // A fresh selfie that passed shows the tick on "Checking your selfie" first.
+    holdPassed: !restoredSelfie && !!preview,
   });
 
   // A tap in the hand for each step that lands and for the photo, where the
@@ -618,7 +617,12 @@ export function LivenessStep() {
   // "Checking your selfie": the camera is done, so the flow goes back to its
   // own theme (a dark flow stays dark), as the review does on mobile.
   const checkingSelfie =
-    !!preview && !selfieReview && !uploadError && !arrivedDone && !checkAdvice && (checkPending || selfieCheck === 'idle');
+    !!preview &&
+    !selfieReview &&
+    !uploadError &&
+    !arrivedDone &&
+    !checkAdvice &&
+    (checkPending || selfieCheck === 'idle' || selfiePassed);
   useReleaseLivenessLight(checkingSelfie);
 
   // ---------------------------------------------------------------------------
@@ -636,12 +640,16 @@ export function LivenessStep() {
       if (checkingSelfie) {
         return (
           <SubmittingScreen
-            title={t('presence.check.handoverTitle')}
+            // Once the check passes, the words say so with the tick (2026-12-11).
+            title={selfiePassed ? t('presence.check.passedTitle') : t('presence.check.handoverTitle')}
             description={
-              retryInfo && isUploading
-                ? t('presence.review.retrying', { attempt: retryInfo.attempt, total: retryInfo.total })
-                : t('presence.check.handoverDescription')
+              selfiePassed
+                ? t('presence.check.passedDescription')
+                : retryInfo && isUploading
+                  ? t('presence.review.retrying', { attempt: retryInfo.attempt, total: retryInfo.total })
+                  : t('presence.check.handoverDescription')
             }
+            passed={selfiePassed}
           />
         );
       }

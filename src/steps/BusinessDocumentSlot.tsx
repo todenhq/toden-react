@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useRef } from 'react';
-import { CircleCheck, Loader2, Upload, X } from '../components/icons';
-import { UploadedFileThumb, UploadedImageTile, isImageFile } from '../components/UploadedFilePreview';
+import { Loader2, Upload, X } from '../components/icons';
+import { UploadedDocumentPage } from '../components/UploadedDocumentPage';
 import { useText } from '../i18n';
+import { OptionalTag } from '../components/ui/field';
 
 export const BUSINESS_DOC_ACCEPTED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
@@ -64,34 +65,34 @@ export function BusinessDocumentSlot({
       />
 
       {uploaded ? (
-        <div className="space-y-3 rounded-2xl bg-surface-soft p-4">
-          {/* A picture is shown as the review's document card, which opens the viewer. */}
-          <UploadedImageTile file={file} label={label} />
-          <div className="flex items-center gap-3">
-            {file && !isImageFile(file) ? (
-              <UploadedFileThumb file={file} label={label} />
-            ) : (
-              <CircleCheck className="h-5 w-5 shrink-0 text-[var(--verification-success,#0DA211)]" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{fileName}</p>
+        <div className="rounded-2xl bg-surface-soft p-4">
+          {/* The document, photo or PDF, is proof of address's small ticked
+              page beside its name, opening the viewer, as React Native and
+              Flutter show it (components/UploadedDocumentPage, user
+              2026-12-11); Replace and Remove sit under the name. */}
+          <div className="flex items-start gap-4">
+            <UploadedDocumentPage file={file} label={label} />
+            <div className="flex min-w-0 flex-1 flex-col self-stretch">
+              <p className="line-clamp-2 break-all text-sm font-medium">{fileName}</p>
               <p className="text-xs text-muted-foreground">{label}</p>
+              <div className="-ms-2 mt-auto flex items-center pt-2">
+                <button
+                  type="button"
+                  className="flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-primary hover:underline"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {t('business.documents.replace')}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('business.documents.removeDocument', { document: label })}
+                  onClick={onRemove}
+                  className="ms-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              className="text-xs font-medium text-primary hover:underline"
-              onClick={() => inputRef.current?.click()}
-            >
-              {t('business.documents.replace')}
-            </button>
-            <button
-              type="button"
-              aria-label={t('business.documents.removeDocument', { document: label })}
-              onClick={onRemove}
-              className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </div>
       ) : (
@@ -105,9 +106,11 @@ export function BusinessDocumentSlot({
             {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-base font-semibold">
-              {label}
-              {required && <span className="text-destructive"> *</span>}
+            {/* A required slot is plain, an optional one carries the
+                "Optional" tag; never an asterisk (user decision 2026-12-11). */}
+            <span className="flex min-w-0 items-center text-base font-semibold">
+              <span className="truncate">{label}</span>
+              {required ? null : <OptionalTag>{t('business.optional')}</OptionalTag>}
             </span>
             {description && !uploading && (
               <span className="mt-0.5 block text-xs leading-relaxed text-foreground/70">{description}</span>

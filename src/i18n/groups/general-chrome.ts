@@ -146,6 +146,15 @@ export const GENERAL_CHROME_TEXTS: TextEntry[] = [
     multiline: true,
   },
   { key: 'general.camera.switch', label: 'Camera: switch to another camera', default: 'Switch camera' },
+  // components/viewfinder/CameraChooser.tsx: the document camera's list of cameras.
+  { key: 'general.camera.select', label: 'Camera list: title', default: 'Select camera' },
+  { key: 'general.camera.inUse', label: 'Camera list: the camera in use', default: 'In use' },
+  {
+    key: 'general.camera.numbered',
+    label: 'Camera list: a camera without a name, by its place',
+    default: 'Camera {n}',
+    placeholders: ['n'],
+  },
   { key: 'general.verificationPending.step1.stage', label: 'Still being checked: step 1 stage', default: 'Done' },
   { key: 'general.verificationPending.step1.title', label: 'Still being checked: step 1 title', default: 'Details received' },
   {

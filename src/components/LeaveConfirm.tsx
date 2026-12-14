@@ -42,7 +42,9 @@ export function LeaveConfirm({
   const stayRef = useRef<HTMLButtonElement>(null);
   const focusStay = (event: Event) => {
     event.preventDefault();
-    stayRef.current?.focus();
+    // Without scrolling: the sheet starts below the window's foot, and a plain
+    // focus() scrolled the whole window to reach it (TestResultSheet.tsx).
+    stayRef.current?.focus({ preventScroll: true });
   };
 
   if (desktop) {
@@ -55,8 +57,8 @@ export function LeaveConfirm({
   return (
     // No background scaling: it opens over the flow's own window.
     <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && onStay()}>
-      <DrawerContent role="alertdialog" direction="bottom" onOpenAutoFocus={focusStay}>
-        <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
+      <DrawerContent role="alertdialog" direction="bottom" className="max-h-[85%]" onOpenAutoFocus={focusStay}>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1">
           <LeaveConfirmBody shape="sheet" resumable={resumable} stayRef={stayRef} onStay={onStay} onLeave={onLeave} />
         </div>
       </DrawerContent>

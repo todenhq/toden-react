@@ -12,10 +12,11 @@
 // runs the register check, which is why selection is an explicit act rather
 // than something that happens as they type.
 import { useState } from 'react';
-import { Search, Loader2, Building2, TriangleAlert, PenLine, Filter } from './icons';
+import { Search, Loader2, Building2, TriangleAlert, Filter } from './icons';
 import { Button } from './ui/button';
 import { CountryFlag } from './CountryFlag';
 import { BusinessRegionField, useBusinessRegions } from './BusinessRegionField';
+import { BusinessNotListedCard } from './BusinessNotListed';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
 import { businessSearchRefusal } from '../lib/business-search';
@@ -47,6 +48,7 @@ export function BusinessSearch({
   /** The chosen registry region, for the countries that have several. */
   region: string;
   onRegion: (code: string) => void;
+  /** "Not in the registry?": straight to the full form, typed in. */
   onManualEntry: () => void;
   /** The server refused search by name for this attempt (the server's message,
    *  or null): the step moves to registration-number entry. */
@@ -126,7 +128,7 @@ export function BusinessSearch({
         <BusinessRegionField country={country} regions={regions} region={region} onRegion={onRegion} />
 
         <div className="relative">
-          <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input
             type="text"
             value={query}
@@ -261,15 +263,9 @@ export function BusinessSearch({
       )}
 
       {/* Always offered, not only on failure. Some companies are not in the
-          index at all, and a dead end at the first step ends the application. */}
-      <button
-        type="button"
-        onClick={onManualEntry}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <PenLine className="h-3.5 w-3.5" />
-        {t('business.search.manualEntry')}
-      </button>
+          index at all, and a dead end at the first step ends the application.
+          A card, not a faint link, so it is noticed (BusinessNotListed.tsx). */}
+      <BusinessNotListedCard onClick={onManualEntry} />
     </div>
   );
 }

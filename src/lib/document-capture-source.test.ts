@@ -23,8 +23,8 @@ describe('an ID photo keeps how it was captured', () => {
   it('a scanned side uploads as camera, a picked one as upload', () => {
     rememberCaptureSource('data:image/jpeg;base64,FRONT', 'camera');
     rememberCaptureSource('data:image/jpeg;base64,BACK', 'upload');
-    expect(captureUploadOptions('data:image/jpeg;base64,FRONT')).toEqual({ capture: 'camera' });
-    expect(captureUploadOptions('data:image/jpeg;base64,BACK')).toEqual({ capture: 'upload' });
+    expect(captureUploadOptions('data:image/jpeg;base64,FRONT')).toEqual({ capture: 'camera', fileMetadata: null });
+    expect(captureUploadOptions('data:image/jpeg;base64,BACK')).toEqual({ capture: 'upload', fileMetadata: null });
   });
 
   it('a photo with no source known uploads without one', () => {
@@ -51,12 +51,12 @@ describe('the ID document step', () => {
     // Auto-capture (with and without the zoom) and the manual shutter.
     expect(step.match(/storeCapture\((captured|compressed), "camera"\)/g)).toHaveLength(3);
     const crop = step.slice(step.indexOf('const handleCropConfirm'), step.indexOf('const cancelUpload'));
-    expect(crop).toContain('storeCapture(compressed, "upload")');
+    expect(crop).toContain('storeCapture(compressed, "upload", original)');
   });
 
   it('remembers the source with the photo and sends it with each side', () => {
     const store = step.slice(step.indexOf('function storeCapture'), step.indexOf('function finishFlip'));
-    expect(store).toContain('rememberCaptureSource(base64, source)');
+    expect(store).toContain('rememberCaptureSource(base64, source,');
     expect(step).toContain('api.upload(frontBlob, "document_front", captureUploadOptions(frontPreview))');
     expect(step).toContain('api.upload(backBlob, "document_back", captureUploadOptions(backPreview))');
   });
@@ -70,29 +70,37 @@ describe('proof of address', () => {
   const poa = read('steps/use-poa-upload.tsx');
 
   it('uploads the SDK camera photo as camera', () => {
-    expect(poa).toContain("onPhoto={(file) => void upload(file, 'camera')}");
+    // Shown at once, then uploaded behind its preview (lib/photo-save.ts).
+    expect(poa).toContain("onPhoto={(file) => photo.start('', file, (taken) => upload(taken, 'camera', undefined, photo.retry))}");
   });
 
   it('uploads a chosen or dropped file as upload', () => {
     expect(poa).toContain("if (file) void upload(file, 'upload');");
     expect(poa).toContain("upload: (file: File) => void upload(file, 'upload')");
-    expect(poa).toContain("config.api.upload(file, 'proof_of_address', { capture })");
+    // A Sandbox sample is named by its id instead (lib/sample-documents.ts).
+    expect(poa).toContain("config.api.upload(file, 'proof_of_address', sampleId ? { sampleId } : { capture })");
   });
 });
 
 describe('supporting and company documents', () => {
   it('a supporting document is camera from the SDK camera and upload from a picker', () => {
     const step = read('steps/SupportingDocumentsStep.tsx');
-    expect(step).toContain("handlePick(cameraSlot.key, file, 'camera')");
+    expect(step).toContain('onPhoto={(file) => savePhoto(cameraSlot.key, file)}');
+    expect(step).toContain("pickRef.current(key, taken, 'camera', undefined, photo.retry)");
     expect(step).toContain("handlePick(camera.target, picked, 'upload')");
     expect(step).toContain("handlePick(slot.key, file, 'upload')");
-    expect(step).toContain("config.api.upload(file, 'supporting_document', { capture })");
+    expect(step).toContain("config.api.upload(file, 'supporting_document', sampleId ? { sampleId } : { capture })");
   });
 
-  it('a company document, only ever a picked file, is upload', () => {
-    expect(read('steps/business-documents/use-group-upload.ts')).toContain(
-      "config.api.upload(file, 'business_document', { capture: 'upload' })",
-    );
+  // Since 2026-12-12 a company document can be photographed too (the
+  // card's "Take a photo" tile): camera from the SDK's camera, else upload.
+  it('a company document is camera from the SDK camera, upload when picked', () => {
+    const hook = read('steps/business-documents/use-group-upload.ts');
+    expect(hook).toContain("capture: 'upload' | 'camera' = 'upload'");
+    // A Sandbox sample (2026-12-12) is sent by its id instead.
+    expect(hook).toContain("config.api.upload(file, 'business_document', sample ? { sampleId: sample.id } : { capture })");
+    expect(read('steps/BusinessDocumentsStep.tsx')).toContain('onPhoto={(file) => docs.savePhoto(cameraGroup, file)}');
+    expect(hook).toContain("uploadRef.current(group, taken, 'camera', photo.retry)");
   });
 });
 

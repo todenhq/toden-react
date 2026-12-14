@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useOptionalVerificationConfig } from '../context/VerificationConfigContext';
+import { recordLanguageChange } from '../lib/step-log';
+import { browserLocales, resolveLanguage } from './language';
 import { useThemeRoot } from '../lib/sdk-frame-context';
 import { LanguageChoiceContext, useFlowLanguage } from './useFlowLanguage';
 
@@ -14,7 +17,16 @@ import { LanguageChoiceContext, useFlowLanguage } from './useFlowLanguage';
 export function FlowLanguageRoot({ children }: { children: ReactNode }) {
   // A language chosen in the flow (the header's picker) holds for the rest of it.
   const [chosen, setChosen] = useState<string | null>(null);
-  const choice = useMemo(() => ({ chosen, choose: setChosen }), [chosen]);
+  // The language on screen, so a pick is recorded from it to the new one on
+  // the journey ("Changed the language from English to French").
+  const configured = useOptionalVerificationConfig()?.language;
+  const shown = useRef('en');
+  shown.current = resolveLanguage(chosen ?? configured, browserLocales());
+  const choose = useCallback((code: string) => {
+    recordLanguageChange(shown.current, resolveLanguage(code, browserLocales()));
+    setChosen(code);
+  }, []);
+  const choice = useMemo(() => ({ chosen, choose }), [chosen, choose]);
   return (
     <LanguageChoiceContext.Provider value={choice}>
       <FlowDirectionRoot>{children}</FlowDirectionRoot>

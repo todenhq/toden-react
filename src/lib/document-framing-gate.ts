@@ -117,6 +117,37 @@ export function documentBoxFrom(
   };
 }
 
+/**
+ * documentBoxFrom judged against the part of the frame the applicant can SEE
+ * (`visible`, normalised to the frame, as document-corners.ts
+ * coverVisibleRegion reports it) rather than the whole frame.
+ *
+ * The desktop camera needs it: a webcam's landscape frame shown in the
+ * taller desktop window loses half its width off screen, so a card that fills
+ * the guide covers under a fifth of the whole frame and would be told to move
+ * closer until its corners left the screen. Judged against what is on screen,
+ * "fills the guide" reads as well framed again. A phone's frame and screen
+ * share a shape, so it keeps documentBoxFrom.
+ */
+export function documentBoxInView(
+  bounds: { x: number; y: number; width: number; height: number },
+  frame: { width: number; height: number },
+  visible: { left: number; top: number; right: number; bottom: number },
+  confidence = 1,
+): DocumentBox | null {
+  const view = {
+    x: visible.left * frame.width,
+    y: visible.top * frame.height,
+    width: (visible.right - visible.left) * frame.width,
+    height: (visible.bottom - visible.top) * frame.height,
+  };
+  return documentBoxFrom(
+    { x: bounds.x - view.x, y: bounds.y - view.y, width: bounds.width, height: bounds.height },
+    { width: view.width, height: view.height },
+    confidence,
+  );
+}
+
 export class DocumentFramingGate {
   private readonly o: Required<FramingGateOptions>;
   private heldSince: number | null = null;

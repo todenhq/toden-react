@@ -70,3 +70,28 @@ describe('createHandoffSession', () => {
     expect(snapshot).not.toHaveProperty('parentSessionId');
   });
 });
+
+describe('handBackSession', () => {
+  it('gives the flow back from the phone with its own token and its progress', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ handedBack: true }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const progress = { step: 'liveness', mediaIds: { documentFront: 'med_front' } };
+    await expect(createVerificationApi('https://core.example.test', 'hs_synthetic-phone')
+      .handBackSession('phone/session', progress)).resolves.toEqual({ handedBack: true });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://core.example.test/api/v1/session/phone%2Fsession/hand-back');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ progress });
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer hs_synthetic-phone');
+  });
+
+  it('keeps the refusal that means the verification stays on the phone', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: 'hand_back_refused', message: 'This verification continues on this phone.',
+    }), { status: 409, headers: { 'content-type': 'application/json' } })));
+    await expect(createVerificationApi('https://core.example.test', 'hs_synthetic-phone')
+      .handBackSession('phone-session', {})).rejects.toMatchObject({ code: 'hand_back_refused' });
+  });
+});

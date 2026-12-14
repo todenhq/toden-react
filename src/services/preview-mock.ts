@@ -27,6 +27,11 @@ export function withPreviewMocks(api: VerificationApi): VerificationApi {
       /* preview never persists */
     },
 
+    // Preview uploads nothing, so it has nothing to show again.
+    async sessionMediaPreview(): Promise<Blob> {
+      throw new Error('preview has no stored media');
+    },
+
     async upload(): Promise<string> {
       await delay(350); // keep the real "uploading…" affordance visible
       mediaCounter += 1;
@@ -47,6 +52,15 @@ export function withPreviewMocks(api: VerificationApi): VerificationApi {
     // Nothing was uploaded, so nothing is checked.
     async checkSelfieCapture() {
       return { face: null, usable: null, problem: null };
+    },
+
+    // The preview has no applicant, so it never asks for biometric consent.
+    async biometricConsentCheck() {
+      return { show: false, status: null, trigger: null, policyUrl: null, retentionMonths: null };
+    },
+
+    async biometricConsentAgree() {
+      return { status: 'given', givenAt: new Date().toISOString() };
     },
 
     async verify(): Promise<VerifyResponse> {
@@ -166,6 +180,10 @@ export function withPreviewMocks(api: VerificationApi): VerificationApi {
     },
 
     async createHandoffSession(): Promise<never> {
+      throw new Error('Device handoff is unavailable in preview mode.');
+    },
+
+    async handBackSession(): Promise<never> {
       throw new Error('Device handoff is unavailable in preview mode.');
     },
   };

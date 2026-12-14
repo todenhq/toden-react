@@ -5,7 +5,11 @@ import { recordStep } from '../lib/step-log';
 import { normalizeRestoredKeyPeople } from '../lib/key-person-normalize';
 import { documentPeopleReducer } from '../lib/document-people';
 import { withoutUnrecordedSelfie } from '../lib/liveness-resume';
+import { leavesLockBackwards, sameStepLock } from '../lib/phone-capture';
 import { bankAccountResumeStep, restoredBankAccount } from '../lib/bank-account-resume';
+import { restoredBusinessCheck } from '../lib/business-check-resume';
+import { restoredPoa } from '../lib/poa-resume';
+import { restoredTestOutcome } from '../lib/test-result';
 import { primeDeviceHints } from '../utils/device-metadata';
 import type { VerificationState, VerificationAction } from './types';
 import { IDLE_SELFIE_UPLOAD } from '../lib/selfie-upload-wait';
@@ -124,7 +128,7 @@ export const initialVerificationState: VerificationState = {
   idNumber: '',
   userData: { firstName: '', lastName: '', dateOfBirth: '' },
   business: { country: null, product: null, registrationNumber: '', registrationName: '', contactEmail: '', address: '', email: '', phone: '', website: '', dateOfIncorporation: '', taxId: '', vatNumber: '', companyType: '', natureOfBusiness: '' },
-  businessCheck: { status: 'idle', company: null, keyPeople: [], checkedNumber: null, prefilled: [] },
+  businessCheck: { status: 'idle', company: null, keyPeople: [], checkedNumber: null, prefilled: [], registerGapRequiredFields: null },
   businessApplication: { keyPeople: [], documents: [], applicantRole: null, applicantName: '', applicantKeyPersonIndex: null, uboUnidentifiable: false },
   supportingDocuments: [],
   selfieImage: null,
@@ -132,6 +136,8 @@ export const initialVerificationState: VerificationState = {
   selfieUpload: IDLE_SELFIE_UPLOAD,
   addressPhotoPreview: null,
   addressSandboxOutcome: null,
+  testOutcome: null,
+  testOutcomeChosen: false,
   addressIntroSeen: false,
   documentFrontVideoBlob: null,
   documentBackVideoBlob: null,
@@ -160,7 +166,19 @@ function ended(state: VerificationState): boolean {
   return state.sessionCancelled !== null || state.sessionDeclined !== null || state.sessionRepeat !== null;
 }
 
+/**
+ * The reducer, with a returning capture phone held on its step
+ * (lib/phone-capture.ts): any move but on to a later step, whatever the action,
+ * is refused and marks the lock as backed out, which gives the flow back.
+ */
 export function verificationReducer(state: VerificationState, action: VerificationAction): VerificationState {
+  const next = flowReducer(state, action);
+  const lock = state.phoneStepLock;
+  if (!lock || next === state || !leavesLockBackwards(lock, state.currentStep, next.currentStep)) return next;
+  return { ...state, phoneStepLock: { ...lock, backedOut: true } };
+}
+
+function flowReducer(state: VerificationState, action: VerificationAction): VerificationState {
   switch (action.type) {
     case 'OPEN_MODAL':
       return { ...state, isOpen: true };
@@ -203,6 +221,13 @@ export function verificationReducer(state: VerificationState, action: Verificati
       // sends a person past the step back to it (lib/bank-account-resume.ts).
       const savedBank = (data as { bankAccount?: unknown } | undefined)?.bankAccount;
       const bankAccount = restoredBankAccount(savedBank, action.flow?.bankAccount);
+      // A register gap or a company typed in by choice, which the details
+      // screen and the submission depend on (lib/business-check-resume.ts).
+      const businessCheck = restoredBusinessCheck((data as { businessCheck?: unknown } | undefined)?.businessCheck);
+      // The tester's result pick (lib/test-result.ts) survives a resume.
+      const savedTest = data as { testOutcome?: unknown; testOutcomeChosen?: unknown } | undefined;
+      const testOutcome = restoredTestOutcome(savedTest?.testOutcome);
+      const testOutcomeChosen = testOutcome !== null || savedTest?.testOutcomeChosen === true;
       const resumeStep = bankAccountResumeStep(step, {
         saved: savedBank,
         restored: bankAccount,
@@ -211,8 +236,19 @@ export function verificationReducer(state: VerificationState, action: Verificati
       });
       return {
         ...state,
-        ...(resumeStep ? { currentStep: resumeStep as VerificationState['currentStep'] } : {}),
+        // A capture phone opens on its own step, whatever earlier evidence the
+        // progress lacks (lib/phone-capture.ts).
+        ...(action.openOn
+          ? { currentStep: action.openOn }
+          : resumeStep
+            ? { currentStep: resumeStep as VerificationState['currentStep'] }
+            : {}),
         ...(bankAccount ? { bankAccount } : {}),
+        // The proof of address's kind and country, beside its upload
+        // (lib/poa-resume.ts): a phone's hand-back or a reload keeps them.
+        ...restoredPoa((data as { proofOfAddress?: unknown } | undefined)?.proofOfAddress),
+        ...(testOutcome ? { testOutcome } : {}),
+        ...(testOutcomeChosen ? { testOutcomeChosen } : {}),
         ...(mediaIds ? { mediaIds: { ...state.mediaIds, ...mediaIds } } : {}),
         ...(d.selectedCountry ? { selectedCountry: d.selectedCountry } : {}),
         ...(d.selectedIdType ? { selectedIdType: d.selectedIdType } : {}),
@@ -225,6 +261,9 @@ export function verificationReducer(state: VerificationState, action: Verificati
         ...(typeof d.idNumber === 'string' ? { idNumber: d.idNumber } : {}),
         ...(d.userData ? { userData: { ...state.userData, ...d.userData } } : {}),
         ...(d.business ? { business: { ...state.business, ...d.business } } : {}),
+        ...(businessCheck
+          ? { businessCheck: { ...initialVerificationState.businessCheck, ...businessCheck } }
+          : {}),
         // Restored uploads carry no preview file, so the slot renders in its
         // plain uploaded state. Validate-and-drop: a snapshot written by an
         // older build must degrade to restoring less, never to breaking.
@@ -355,6 +394,11 @@ export function verificationReducer(state: VerificationState, action: Verificati
 
     case 'SET_STEP':
       return { ...state, currentStep: action.payload, error: null, arrivedBack: action.back === true };
+
+    case 'SET_PHONE_STEP_LOCK':
+      return sameStepLock(state.phoneStepLock, action.payload)
+        ? state
+        : { ...state, phoneStepLock: action.payload && { ...action.payload, backedOut: state.phoneStepLock?.backedOut } };
 
     case 'SET_OPENING_STEP':
       return state.openingStep === action.payload ? state : { ...state, openingStep: action.payload };
@@ -552,6 +596,14 @@ export function verificationReducer(state: VerificationState, action: Verificati
     case 'SET_DOCUMENT_BACK':
       return { ...state, documentBackImage: action.payload };
 
+    case 'RESTORE_DOCUMENT_PREVIEW': {
+      // Late by nature: a retake or another ID since it was asked for wins.
+      const { mediaId, image } = action.payload;
+      if (state.mediaIds.documentFront === mediaId && !state.documentFrontImage) return { ...state, documentFrontImage: image };
+      if (state.mediaIds.documentBack === mediaId && !state.documentBackImage) return { ...state, documentBackImage: image };
+      return state;
+    }
+
     case 'CLEAR_DOCUMENT_FRONT':
       return {
         ...state,
@@ -713,6 +765,8 @@ export function verificationReducer(state: VerificationState, action: Verificati
       return { ...state, address: action.payload };
     case 'SET_ADDRESS_SANDBOX_OUTCOME':
       return { ...state, addressSandboxOutcome: action.payload };
+    case 'SET_TEST_OUTCOME':
+      return { ...state, testOutcome: action.payload, testOutcomeChosen: true };
     case 'SET_ADDRESS_BOOK_SAVE':
       return state.address ? { ...state, address: { ...state.address, book: action.payload } } : state;
     case 'SET_ADDRESS_BOOK_REUSE':
@@ -815,6 +869,7 @@ export function VerificationProvider({
   children,
   initialStep,
   initialDeclined,
+  initialRestore,
 }: {
   children: ReactNode;
   /**
@@ -829,12 +884,22 @@ export function VerificationProvider({
    * rather than a frame of the first step.
    */
   initialDeclined?: import('../lib/session-declined').SessionDeclined;
+  /**
+   * Progress restored before the first paint: a capture phone opens ON the
+   * step it was scanned for (lib/phone-capture.ts), with the ID it restored
+   * already picked, so the step order it is built against is right from the
+   * first render and no screen before it is ever shown.
+   */
+  initialRestore?: Extract<VerificationAction, { type: 'RESTORE_PROGRESS' }>;
 }) {
-  const [state, dispatch] = useReducer(verificationReducer, initialVerificationState, (base) => ({
-    ...base,
-    ...(initialStep ? { currentStep: initialStep } : {}),
-    ...(initialDeclined ? { sessionDeclined: initialDeclined } : {}),
-  }));
+  const [state, dispatch] = useReducer(verificationReducer, initialVerificationState, (base) => {
+    const seeded = {
+      ...base,
+      ...(initialStep ? { currentStep: initialStep } : {}),
+      ...(initialDeclined ? { sessionDeclined: initialDeclined } : {}),
+    };
+    return initialRestore ? verificationReducer(seeded, initialRestore) : seeded;
+  });
 
   // Step journey log — records every step the user reaches, at the ONE seam
   // every mount variant shares (embedded modal, config-driven, hosted page —
@@ -862,9 +927,31 @@ export function VerificationProvider({
   return <VerificationContext.Provider value={value}>{children}</VerificationContext.Provider>;
 }
 
+/**
+ * The same state with another `dispatch` for everything below: the opening
+ * step's Test result gate (components/TestResultGate.tsx) holds the move that
+ * leaves the step while the tester answers the sheet.
+ */
+export function VerificationDispatchScope({
+  dispatch,
+  children,
+}: {
+  dispatch: React.Dispatch<VerificationAction>;
+  children: ReactNode;
+}) {
+  const { state } = useVerificationContext();
+  const value = useMemo<VerificationContextValue>(() => ({ state, dispatch }), [state, dispatch]);
+  return <VerificationContext.Provider value={value}>{children}</VerificationContext.Provider>;
+}
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
+
+/** The flow's state, or null outside a provider (a component also drawn on its own, e.g. in a test). */
+export function useOptionalVerificationContext(): VerificationContextValue | null {
+  return useContext(VerificationContext);
+}
 
 export function useVerificationContext(): VerificationContextValue {
   const ctx = useContext(VerificationContext);

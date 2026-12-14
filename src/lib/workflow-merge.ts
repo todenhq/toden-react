@@ -116,6 +116,8 @@ export function mergeWorkflowConfig<P extends Record<string, unknown>>(
   // config onto the server config by the mount, and a prop of that name is
   // never carried through.
   delete merged['cameraColourCheck'];
+  // Likewise the tester's result card switch (lib/test-result.ts).
+  delete merged['testResultPicker'];
 
   // A multi-region flow declares its ID offering inside countries[], where a
   // country pinning nothing already means "every granted ID for that country",

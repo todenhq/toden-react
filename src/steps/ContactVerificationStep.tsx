@@ -1,40 +1,42 @@
 'use client';
 
-import React, { useReducer, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { CircleCheck, Loader2, Mail, Smartphone } from '../components/icons';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { StepHeader } from '../components/StepHeader';
 import { Button } from '../components/ui/button';
-import { ContactChannelPicker, channelName } from '../components/ContactChannelPicker';
-import { offeredPhoneChannels, type PhoneOtpChannel } from '../lib/contact-channels';
+import { channelName } from '../components/ContactChannelPicker';
+import { ContactSendBy } from '../components/ContactSendBy';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import type { PhoneOtpChannel } from '../lib/contact-channels';
+import {
+  SEND_CODE_ON_WHATSAPP, initialPhoneChannel, phoneChannelChoice, phoneChannelsFor, whatsappNotice,
+} from '../lib/whatsapp-optin';
 import { useText } from '../i18n';
 import { ContactDestinationField } from './ContactDestinationField';
 import { ContactCodePanel } from './ContactCodePanel';
-import { stepAfterContactVerified } from './contact-recovery';
+import { ContactEntryPanel } from './ContactEntryPanel';
+import { useBranding } from '../hooks/useBranding';
+import { ContactPrimaryButton } from './ContactPrimaryButton';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
-import { stepAfterContact, stepBeforeContact } from '../lib/contact-steps';
-import { isBusinessFlow } from '../lib/business';
+import { stepBeforeContact } from '../lib/contact-steps';
 import { isScopedBusiness } from '../lib/scope';
 import { businessKey } from '../i18n/business-variants';
-import { codeIsUsedUp, describeSendError, describeCheckError, isWrongCode } from '../lib/contact-errors';
-import { recordJourneyEvent } from '../lib/step-log';
 import { defaultCountry } from '../lib/country-default';
-import { sentCodeLength } from '../lib/contact-code-length';
-import { sessionEndAction } from '../lib/session-cancelled';
+import { useContactChallenge } from './useContactChallenge';
+import { contactDescriptionKey } from './contact-step-copy';
+import { ContactVerified } from './ContactVerified';
 import {
-  CONTACT_PRIMARY_LABEL,
-  contactCodeReducer,
-  contactPrimaryAction,
-  initialContactCodeState,
-} from './contact-code-state';
+  codeHintKey, enterCodeKey, entryIntroKey, entryTitleKey, formatDestination, privacyCompany,
+  privateCaption, sentByKey, takesOwnWords, testModeCode,
+} from '../lib/contact-code-screen';
 
-// Contact-verification OTP step (email or phone — one component, two mounts).
-// enter → send → code entry → verified → continue. The proof token is stored
-// in the reducer and submitted with /verify (contact.emailToken/phoneToken).
-
-const DEFAULT_CODE_LENGTH = 6;
+// Contact-verification OTP step (email or phone — one component, two mounts): enter → send →
+// code entry → verified → continue. The proof token is submitted with /verify. Sending and
+// checking live in useContactChallenge; with Core's phone code engine on, the code panel
+// also shows how delivery stands and the resend wait.
 
 export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone' }) {
   const { state, dispatch } = useVerificationContext();
@@ -45,14 +47,8 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
   const scopedBusiness = isScopedBusiness(config);
   const stepConfig = isEmail ? config.emailVerification : config.phoneVerification;
   const required = stepConfig?.required !== false;
-  const configuredLength = Math.min(8, Math.max(4, stepConfig?.codeLength ?? DEFAULT_CODE_LENGTH));
-  // What the server actually sent, which its pinned workflow decides.
-  const [sentLength, setSentLength] = useState<number | null>(null);
-  const codeLength = sentLength ?? configuredLength;
-  const maxAttempts = stepConfig?.maxAttempts;
   // Letters as well as digits, when the org turned it on in the builder.
   const alphanumeric = stepConfig?.alphanumericCode === true;
-  const alreadyVerified = isEmail ? state.contact.emailToken != null : state.contact.phoneToken != null;
 
   // Email: the typed address is the destination. Phone: the PhoneNumberInput
   // emits the E.164 value + validity; we send that. Both open on what the
@@ -68,128 +64,79 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
   // number of slots — in one click, without typing a real destination.
   const canSend = config.previewMode || (isEmail ? /.+@.+\..+/.test(destination) : phone.isValid);
 
-  // Delivery channel. The org chooses what's ON OFFER; the person receiving the
-  // code chooses between them — only they know whether they have WhatsApp, or
-  // whether SMS is landing for them today. One offered channel = no choice to
-  // make, and the picker renders nothing.
-  const offeredChannels: PhoneOtpChannel[] = isEmail
-    ? []
-    : offeredPhoneChannels(config.phoneVerification?.channels);
-  const [via, setVia] = useState<PhoneOtpChannel>(offeredChannels[0] ?? 'sms');
-  const otherChannel = offeredChannels.find((c) => c !== via) ?? null;
+  // The org chooses what's ON OFFER (per country when the workflow says so); the person
+  // receiving the code chooses between them under "Send the code by" (only they know whether
+  // they have WhatsApp). WhatsApp is the default when Core serves it, and a press of "Send code
+  // on WhatsApp" is the opt-in (lib/whatsapp-optin.ts). One offered channel: no row.
+  const phoneConfig = config.phoneVerification;
+  // The phone field's dial code, reported as it opens and on every change.
+  const [country, setCountry] = useState<string | null>(null);
+  const offeredChannels: PhoneOtpChannel[] = isEmail ? [] : phoneChannelsFor(phoneConfig, country);
+  const notice = isEmail ? null : whatsappNotice(phoneConfig, country);
+  const startVia: PhoneOtpChannel = isEmail ? 'sms' : initialPhoneChannel(phoneConfig, country);
+  const [via, setVia] = useState<PhoneOtpChannel>(startVia);
 
-  const [challengeId, setChallengeId] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
-  // The typed code, and whether the current code is used up (its attempts ran
-  // out): the field is then disabled until a new code is sent.
-  const [{ code, usedUp }, codeDispatch] = useReducer(contactCodeReducer, initialContactCodeState);
-  const setCode = (next: string) => codeDispatch({ type: 'typed', code: next });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const flow = useContactChallenge({ channel, destination, via, setVia, canSend, notice });
+  const { challengeId, alreadyVerified, recovery, busy, engine, engaged } = flow;
+  // The channel Core says carried the code (`deliveryChannel`); the one picked until it says.
+  const shownChannel = flow.deliveredBy;
+  const choice = isEmail ? null : phoneChannelChoice(phoneConfig, notice, via, shownChannel, country);
+  // After Core texted the code by itself, only Resend: another channel would send a second code.
+  const smsFallback = engaged && engine.view.smsFallback;
+  // "Text me instead" is a resend by SMS: only while Core still allows another code.
+  const offeredOther = choice?.otherChannel ?? null;
+  const textInsteadClosed = engaged && offeredOther === 'sms' && !engine.view.textInsteadOpen;
+  const otherChannel = smsFallback || textInsteadClosed ? null : offeredOther;
+  // The WhatsApp choice stands in for the picker and the Send button until a code is out.
+  // A code on screen, unless the engine needed a fresh one while WhatsApp was the channel:
+  // the choice shows again, since only a press gives the opt-in (useContactChallenge).
+  const codeOut = challengeId !== null && !flow.rechoose;
+  const choosing = !!choice?.showsChoice && !!notice && !codeOut && !alreadyVerified;
+  // A new country with other channels starts again on its own default, until a code is out.
+  const channelsKey = `${offeredChannels.join(',')}|${startVia}`;
+  const lastChannelsKey = useRef(channelsKey);
+  useEffect(() => {
+    if (lastChannelsKey.current === channelsKey) return;
+    lastChannelsKey.current = channelsKey;
+    if (!codeOut) setVia(startVia);
+  }, [channelsKey, startVia, codeOut]);
+  // Enter in the number field sends nothing while choosing: only a press of the button sends.
+  const onSubmit = (e: React.FormEvent) => (choosing ? e.preventDefault() : flow.onPrimary(e));
+  const sendDisabled = busy || !canSend || engine.resending || flow.sendWait.held;
 
-  // Entered via submit recovery? (The server refused this channel's proof at
-  // submit — the token had expired or was already claimed — so the person was
-  // walked back here.) Captured at mount: verifying clears the flag, and
-  // Continue must still route back to 'submitted' afterwards.
-  const expiredList = Array.isArray(state.contact.expired) ? state.contact.expired : [];
-  const recovery = useRef(expiredList.includes(channel)).current;
-
-  const advance = () =>
-    dispatch({
-      type: 'SET_STEP',
-      payload: stepAfterContactVerified({
-        recovery,
-        expired: expiredList,
-        channel,
-        forward: stepAfterContact(
-          { ...config, subjectTypeIsBusiness: isBusinessFlow(config) },
-          isEmail ? 'email-verification' : 'phone-verification',
-        ),
-      }),
-    });
-
-  /** `switchTo` re-sends over the other channel when the first one didn't land. */
-  const send = async (switchTo?: PhoneOtpChannel) => {
-    const sendVia = switchTo ?? via;
-    if (switchTo) setVia(switchTo);
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await config.api.contactSend({
-        channel,
-        destination,
-        codeLength: configuredLength,
-        ...(state.sessionId ? { sessionId: state.sessionId } : {}),
-        ...(maxAttempts != null ? { maxAttempts } : {}),
-        ...(isEmail ? {} : { via: sendVia }),
-      });
-      // A code after an earlier one is a resend (drop-off insights).
-      if (challengeId !== null) recordJourneyEvent('code_resent', isEmail ? 'email' : 'phone');
-      setSentLength(sentCodeLength(res.codeLength, configuredLength));
-      setChallengeId(res.challengeId);
-      setExpiresAt(res.expiresAt ?? null);
-      codeDispatch({ type: 'sent' });
-    } catch (err) {
-      // The session was cancelled or declined: the modal swaps to its screen.
-      const ended = sessionEndAction(err, channel);
-      if (ended) {
-        dispatch(ended);
-        return;
-      }
-      setError(describeSendError(err, t));
-    } finally {
-      setBusy(false);
-    }
+  // The workflow's own words for what the code is for, or where it went, win over the screens'
+  // fixed lines: the entry screen's under its title, the code screen's where-to-look.
+  const descriptionKey = contactDescriptionKey({ channel, codeOut, alphanumeric, offered: offeredChannels, scopedBusiness });
+  const ownWords = takesOwnWords(config.texts, descriptionKey);
+  const describe = () => t(descriptionKey, { codeLength: flow.codeLength, destination, channel: channelName(shownChannel, t) });
+  // A business flow keeps its business line on the entry screen.
+  const entryIntro = ownWords || scopedBusiness ? describe() : t(entryIntroKey(channel, offeredChannels));
+  const codeHint = ownWords ? describe() : t(codeHintKey(channel, shownChannel));
+  const company = privacyCompany(useBranding().companyName);
+  const privacy = privateCaption(company);
+  const changeDestination = () => {
+    flow.editDestination();
+    // The field again, with what was typed: focus goes to it once it is back.
+    requestAnimationFrame(() => document.getElementById('contact-destination')?.focus());
   };
-
-  const check = async (submitted?: string) => {
-    const value = (submitted ?? code).trim();
-    if (!challengeId || usedUp || value.length < 4) return;
-    setBusy(true);
-    setError(null);
-    try {
-      // The session + country let the server charge this check as it runs
-      // rather than at submit. Both are optional and validated server-side, so
-      // an older SDK simply keeps the old billing moment.
-      // The session lets the server bill this component on completion, which is
-      // this call. Optional: without it the charge happens at submit.
-      const res = await config.api.contactCheck({
-        challengeId,
-        code: value,
-        ...(state.sessionId ? { sessionId: state.sessionId } : {}),
-        ...(config.country ? { country: config.country } : {}),
-      });
-      dispatch({ type: 'SET_CONTACT_PROOF', payload: { channel, token: res.token, destination } });
-      advance();
-    } catch (err) {
-      // A workflow set to decline on the last attempt declines the session
-      // when this code runs out (409 session_declined): the modal swaps to the
-      // declined screen, worded for this channel.
-      const ended = sessionEndAction(err, channel);
-      if (ended) {
-        dispatch(ended);
-        return;
-      }
-      if (isWrongCode(err) || codeIsUsedUp(err)) recordJourneyEvent('code_invalid', isEmail ? 'email' : 'phone');
-      codeDispatch({ type: 'checkFailed', error: err });
-      setError(describeCheckError(err, t));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const testCode = testModeCode(config.serverConfig?.environment, config.previewMode, flow.codeLength);
+  const recoveryNote = recovery && !alreadyVerified ? (
+    <div className="rounded-xl bg-secondary/15 p-4 text-sm">{t(`contact.${channel}.recovery`)}</div>
+  ) : null;
+  const errorNotice = flow.error ? (
+    <ErrorNotice>
+      {flow.sendWait.liveText ? (
+        // The words count down; screen readers hear them once, as first shown.
+        <>
+          <span aria-hidden="true">{flow.sendWait.liveText}</span>
+          <span className="sr-only">{flow.error}</span>
+        </>
+      ) : flow.error}
+    </ErrorNotice>
+  ) : null;
+  const panelShown = !alreadyVerified;
 
   const Icon = isEmail ? Mail : Smartphone;
-  const primary = contactPrimaryAction({ verified: alreadyVerified, codeSent: challengeId !== null, usedUp });
-  const canSubmit = primary === 'continue'
-    || (!busy && (primary === 'verify' ? code.trim().length >= 4 : primary === 'send' ? canSend : true));
-  const onPrimary = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit) return;
-    if (primary === 'continue') advance();
-    else if (primary === 'verify') void check();
-    else void send();
-  };
-
   return (
     <div className="space-y-6 animate-slide-up">
       <StepHeader
@@ -197,25 +144,18 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
         // recovering from a refused submission, which returns to the end.
         onBack={recovery ? undefined : () => dispatch({ type: 'SET_STEP', payload: stepBeforeContact(config, channel) })}
         title={t(businessKey(isEmail ? 'contact.email.title' : 'contact.phone.title', scopedBusiness))}
-        description={t(
-          businessKey(
-            `contact.${channel}.${challengeId ? (alphanumeric ? 'codeSentAlphanumeric' : 'codeSent') : 'intro'}`,
-            scopedBusiness,
-          ),
-          { codeLength, destination, channel: channelName(via, t) },
-        )}
+        // Engine mode: the last place focus can go when the resend control leaves (M5R2-07).
+        headingRef={engaged ? engine.headingRef : undefined}
+        // The entry and code screens say it beside their hero; the header keeps only the title.
+        description={panelShown ? undefined : describe()}
       />
-
-      {recovery && !alreadyVerified && (
-        <div className="rounded-xl bg-secondary/15 p-4 text-sm">
-          {t(`contact.${channel}.recovery`)}
-        </div>
-      )}
 
       {/* A form, so Enter in the email or phone field (or the code field)
           does what the main button says: send, verify or send a new code. */}
-      <form className="space-y-6" noValidate onSubmit={onPrimary}>
-        {alreadyVerified ? (
+      <form className="space-y-6" noValidate onSubmit={onSubmit}>
+        {alreadyVerified && flow.justVerified ? (
+          <ContactVerified label={t(isEmail ? 'contact.codeScreen.verifiedEmail' : 'contact.codeScreen.verifiedPhone')} />
+        ) : alreadyVerified ? (
           <div className="flex items-center gap-3 rounded-xl bg-primary/5 p-4">
             <CircleCheck className="h-5 w-5 shrink-0 text-primary" />
             <p className="text-sm font-medium">
@@ -224,8 +164,13 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
               })}
             </p>
           </div>
-        ) : !challengeId ? (
-          <div className="space-y-4">
+        ) : !codeOut ? (
+          <ContactEntryPanel
+            isEmail={isEmail}
+            title={t(entryTitleKey(channel, scopedBusiness))}
+            intro={entryIntro}
+            notice={recoveryNote}
+          >
             <ContactDestinationField
               isEmail={isEmail}
               email={email}
@@ -244,48 +189,80 @@ export function ContactVerificationStep({ channel }: { channel: 'email' | 'phone
               disabled={busy}
               scopedBusiness={scopedBusiness}
               countries={config.phoneVerification?.countries}
+              onCountryChange={setCountry}
             />
-            <ContactChannelPicker offered={offeredChannels} picked={via} onPick={setVia} disabled={busy} />
-          </div>
+            {choosing && <ContactSendBy offered={offeredChannels} picked={via} onPick={setVia} disabled={busy} />}
+          </ContactEntryPanel>
         ) : (
           <ContactCodePanel
-            code={code}
-            onChange={setCode}
-            onComplete={(c) => check(c)}
-            codeLength={codeLength}
+            code={flow.code}
+            onChange={flow.setCode}
+            onComplete={(c) => flow.check(c)}
+            codeLength={flow.codeLength}
             style={stepConfig?.inputStyle ?? 'segmented'}
             alphanumeric={alphanumeric}
-            expiresAt={expiresAt}
-            onResend={send}
+            expiresAt={flow.expiresAt}
+            onResend={(to) => (to ? flow.switchChannel(to) : void flow.send())}
             otherChannel={otherChannel}
             disabled={busy}
-            usedUp={usedUp}
+            usedUp={flow.locked}
+            engine={engaged ? engine : undefined}
+            codeAreaRef={engine.codeAreaRef}
+            title={t(enterCodeKey(alphanumeric), { codeLength: flow.codeLength })}
+            hint={codeHint}
+            route={isEmail ? 'email' : shownChannel}
+            testCode={testCode}
+            tone={flow.codeTone}
+            shakeKey={flow.wrongCount}
+            notice={recoveryNote}
+            alert={errorNotice}
+            card={{
+              destination: formatDestination(channel, destination),
+              sentBy: t(sentByKey(channel, shownChannel)),
+              change: {
+                label: t('contact.codeScreen.change'),
+                name: t(isEmail ? 'contact.codeScreen.changeEmail' : 'contact.codeScreen.changePhone'),
+                disabled: busy,
+                onClick: changeDestination,
+              },
+              privacy: t(privacy.key, privacy.company ? { company: privacy.company } : undefined),
+            }}
           />
         )}
 
-        {error && <ErrorNotice>{error}</ErrorNotice>}
+        {/* The code screen draws its alert under the pills, by the cells. */}
+        {codeOut && !alreadyVerified ? null : errorNotice}
 
         <div className="space-y-3">
-          {primary === 'continue' ? (
+          {choosing && notice ? (
+            // Says what a press sends. "Send code on WhatsApp" is Core's notice text, never
+            // translated, and its press is the opt-in; with SMS chosen it is the ordinary Send code.
+            <Button id="contact-send-code" type="button" className="w-full" disabled={sendDisabled} onClick={() => void flow.send(via)}>
+              {busy ? (
+                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              ) : via === 'whatsapp' ? (
+                <WhatsAppIcon className="me-2 h-4 w-4" />
+              ) : null}
+              {via === 'whatsapp' ? SEND_CODE_ON_WHATSAPP : t('contact.sendCode')}
+            </Button>
+          ) : flow.justVerified ? null : flow.primary === 'continue' ? (
             <Button type="submit" className="w-full">
-              {t(CONTACT_PRIMARY_LABEL.continue)}
+              {t(flow.primaryLabel)}
             </Button>
           ) : (
-            <Button
-              type="submit"
-              className="w-full"
-              // A used-up code cannot be verified: the button sends a new one.
-              disabled={!canSubmit}
-            >
-              {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-              {t(CONTACT_PRIMARY_LABEL[primary])}
-            </Button>
+            <ContactPrimaryButton
+              label={t(flow.primaryLabel)}
+              busy={busy}
+              canSubmit={flow.canSubmit}
+              waiting={flow.primaryWaiting}
+              buttonRef={engine.primaryRef}
+            />
           )}
           {!required && !alreadyVerified && (
             <button
               type="button"
               className="mx-auto block w-fit text-sm text-muted-foreground hover:text-foreground"
-              onClick={advance}
+              onClick={flow.advance}
             >
               {t('contact.skip')}
             </button>

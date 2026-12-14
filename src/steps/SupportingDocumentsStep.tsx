@@ -21,9 +21,17 @@ import { cn } from '../lib/utils';
 import { GroupEdge, TuckedRow } from './business-documents/GroupRow';
 import { PhotoCamera } from '../components/PhotoCamera';
 import { usePhotoCamera } from '../hooks/usePhotoCamera';
+import { usePhotoSave } from '../hooks/usePhotoSave';
+import { SavingLabel } from '../components/PendingPhotoCard';
+import { pendingFor, photoSaving } from '../lib/photo-save';
 import { PHOTO_COPY, photoFileName } from '../lib/photo-mode';
 import { journeyUpload } from '../lib/journey';
 import { uploadRefusalText } from '../lib/upload-refusal';
+import { SampleDocumentAction } from '../components/SampleDocumentAction';
+import { StepFooter } from '../components/step-footer-slot';
+import { PhoneCaptureOffer } from '../components/PhoneCaptureOffer';
+import { sampleImageFile, supportingSampleDocument } from '../lib/sample-documents';
+import { useUploadErrorSheet } from '../components/UploadErrorSheet';
 
 /**
  * Supporting-documents step: one upload slot per requested document.
@@ -67,32 +75,65 @@ export function SupportingDocumentsStep() {
   const setError = (key: string, message: string | null) =>
     setErrors((prev) => ({ ...prev, [key]: message ?? undefined }));
 
-  /** [capture]: the SDK's camera took it, or the person picked the file. */
-  const handlePick = async (key: string, file: File, capture: UploadCapture) => {
+  // A camera photo is shown at once and saved behind it (lib/photo-save.ts).
+  const photo = usePhotoSave();
+  // A failed send opens the upload error sheet (components/UploadErrorSheet.tsx).
+  const uploadError = useUploadErrorSheet();
+  // "Choose another file" from the sheet: the slot it picks for.
+  const anotherInput = useRef<HTMLInputElement>(null);
+  const anotherTarget = useRef<string | null>(null);
+  const chooseAnother = (key: string) => {
+    const capture = slots.find((s) => s.key === key)?.capture;
+    if (capture === 'camera') return camera.show(key);
+    anotherTarget.current = key;
+    anotherInput.current?.click();
+  };
+
+  /**
+   * [capture]: the SDK's camera took it, or the person picked the file. True
+   * once stored. [retry] is how the sheet's Try again sends it again: a
+   * camera photo goes back through its save, so its preview reads Saving.
+   */
+  const handlePick = async (key: string, file: File, capture: UploadCapture, sampleId?: string, retry?: () => void): Promise<boolean> => {
     setError(key, null);
+    // A picked file or a sample replaces a camera photo that did not save.
+    if (capture !== 'camera' && photo.pending?.key === key) photo.discard();
     if (!BUSINESS_DOC_ACCEPTED_MIMES.includes((file.type.split(';')[0] || '').toLowerCase())) {
       setError(key, t('supportingDocuments.error.fileType'));
-      return;
+      return false;
     }
     if (uploadSizeError(file.type, file.size)) {
       const tooLarge = isPdfMime(file.type) ? 'pdfTooLarge' : 'imageTooLarge';
       setError(key, t(`supportingDocuments.error.${tooLarge}`));
-      return;
+      return false;
     }
     setUploadingKey(key);
     try {
-      const mediaId = await journeyUpload('supporting_document', () => config.api.upload(file, 'supporting_document', { capture }));
+      const mediaId = await journeyUpload('supporting_document', () => config.api.upload(file, 'supporting_document', sampleId ? { sampleId } : { capture }));
       setFiles((prev) => ({ ...prev, [key]: file }));
       dispatch({
         type: 'SET_SUPPORTING_DOCUMENTS',
         payload: [...uploads.filter((d) => d.type !== key), { type: key, mediaId, fileName: file.name, method: 'uploaded' }],
       });
+      return true;
     } catch (err) {
       setError(key, uploadRefusalText(err, 'supportingDocuments.error.uploadFailed', t));
+      // The sheet is the signal; the file and its preview stay, so Try again
+      // sends the same file without a new pick.
+      uploadError.show(err, {
+        retry: retry ?? (() => void pickRef.current(key, file, capture, sampleId)),
+        chooseAnother: () => chooseAnother(key),
+      });
+      return false;
     } finally {
       setUploadingKey(null);
     }
   };
+  // The latest handlePick, so Try again saves into the step as it is now.
+  const pickRef = useRef(handlePick);
+  pickRef.current = handlePick;
+  const savePhoto = (key: string, file: File) =>
+    photo.start(key, file, (taken) => pickRef.current(key, taken, 'camera', undefined, photo.retry));
 
   const handleSign = async (key: string, drawing: SignatureDrawing) => {
     setError(key, null);
@@ -110,12 +151,20 @@ export function SupportingDocumentsStep() {
     } catch (err) {
       const empty = err instanceof VerificationApiError && err.code === 'signature_empty';
       setError(key, t(empty ? 'supportingDocuments.error.signatureEmpty' : 'supportingDocuments.error.signatureFailed'));
+      // A drawing that did not save: Try again sends the same strokes. An
+      // empty one stays a line on the pad.
+      if (!empty) uploadError.show(err, { retry: () => void signRef.current(key, drawing) });
     } finally {
       setUploadingKey(null);
     }
   };
 
+  // The latest handleSign, so Try again saves into the step as it is now.
+  const signRef = useRef(handleSign);
+  signRef.current = handleSign;
+
   const handleRemove = (key: string) => {
+    if (photo.pending?.key === key) photo.discard();
     setFiles((prev) => ({ ...prev, [key]: undefined }));
     dispatch({ type: 'SET_SUPPORTING_DOCUMENTS', payload: uploads.filter((d) => d.type !== key) });
   };
@@ -171,13 +220,30 @@ export function SupportingDocumentsStep() {
         title={cameraSlot.label}
         instruction={t(PHOTO_COPY.fitDocument)}
         fileName={photoFileName(cameraSlot.label)}
-        onPhoto={(file) => void handlePick(cameraSlot.key, file, 'camera')}
+        // Shown at once; the upload runs behind the preview (PendingPhotoCard).
+        onPhoto={(file) => savePhoto(cameraSlot.key, file)}
         onDismiss={camera.dismiss}
-        onUpload={null}
+        // A camera document has no Upload, as the workflow wants it
+        // photographed now; one that also takes a file (the card's two tiles,
+        // 2026-12-12) keeps the camera's Upload, as proof of address does.
+        onUpload={cameraSlot.capture === 'camera' ? null : () => photoInput.current?.click()}
         onUploadInstead={() => photoInput.current?.click()}
       />
     )}
+    {uploadError.sheet}
     <div className={cn('space-y-6 animate-slide-up', camera.open && 'hidden')}>
+      <input
+        ref={anotherInput}
+        type="file"
+        accept={BUSINESS_DOC_ACCEPTED_MIMES.join(',')}
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          const key = anotherTarget.current;
+          if (picked && key) void handlePick(key, picked, 'upload');
+          e.target.value = '';
+        }}
+      />
       <input
         ref={photoInput}
         type="file"
@@ -229,11 +295,30 @@ export function SupportingDocumentsStep() {
               drawn={uploadFor(slot.key)?.method === 'drawn'}
               onSign={(drawing) => void handleSign(slot.key, drawing)}
               file={files[slot.key] ?? null}
+              mediaId={uploadFor(slot.key)?.mediaId ?? null}
               uploading={uploadingKey === slot.key}
               error={errors[slot.key] ?? null}
               onPick={(file) => void handlePick(slot.key, file, 'upload')}
+              // Pinned above "Protected by" while this card is the open one
+              // and asks for a file (user, 2026-12-12), as Flutter has it.
+              sampleAction={
+                <StepFooter>
+                  <SampleDocumentAction
+                    input={{ type: 'supporting_document', document: supportingSampleDocument(slot.key, slot.capture) }}
+                    disabled={uploadingKey === slot.key}
+                    onPick={([picked]) => {
+                      if (picked) void handlePick(slot.key, sampleImageFile(picked.image, picked.sample.id), 'upload', picked.sample.id);
+                    }}
+                    className='pt-2'
+                  />
+                </StepFooter>
+              }
               onRemove={() => handleRemove(slot.key)}
               onTakePhoto={() => camera.show(slot.key)}
+              // Retake is onTakePhoto: the photo that did not save stays until
+              // a new one replaces it, so backing out of the camera keeps it.
+              pendingPhoto={pendingFor(photo.pending, slot.key)}
+              onRetryPhoto={photo.retry}
             />
           </div>
           <div key={`behind-${index}`} className={cn(direction && 'animate-fade-in')}>
@@ -255,11 +340,21 @@ export function SupportingDocumentsStep() {
         onClick={handleContinue}
         // The open document: a required one must be provided first. On the
         // last, every required document must be.
-        disabled={(slot?.required && !provided) || (last && !requiredComplete) || uploadingKey !== null}
+        disabled={(slot?.required && !provided) || (last && !requiredComplete) || uploadingKey !== null || photoSaving(photo.pending)}
+        aria-busy={photoSaving(photo.pending) || undefined}
         className="w-full"
       >
-        {t(slot && !slot.required && !provided ? 'common.skip' : 'common.continue')}
+        {photoSaving(photo.pending) ? (
+          <SavingLabel />
+        ) : (
+          t(slot && !slot.required && !provided ? 'common.skip' : 'common.continue')
+        )}
       </Button>
+      {/* Desktop only, while a document is still to come: take them on a
+          phone instead (lib/phone-capture.ts), under the action as on the ID step. */}
+      {slots.some((s) => uploadFor(s.key) === null) && uploadingKey === null && (
+        <PhoneCaptureOffer step='supporting-documents' />
+      )}
     </div>
     </>
   );

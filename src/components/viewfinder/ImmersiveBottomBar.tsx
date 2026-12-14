@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Flash, FlashOff, Image, Loader2, ScanLine } from '../icons';
 import type { AppIconComponent } from '../icons';
 import { cn } from '../../lib/utils';
@@ -265,8 +265,13 @@ export function Shutter({
   );
 }
 
-/** Upload, shutter and torch, in three equal slots along the bottom. */
+/**
+ * Upload, shutter and torch, in three equal slots along the bottom. Given a
+ * `start` control (the desktop camera's chooser), that takes the first slot
+ * and upload moves to the last, beside the torch when there is one.
+ */
 export function BottomBar({
+  start,
   onUpload,
   onCapture,
   busy,
@@ -281,6 +286,8 @@ export function BottomBar({
   uploadHint,
   showProgress = true,
 }: {
+  /** The first slot's control, in place of upload (which moves to the last slot). */
+  start?: ReactNode;
   onUpload: (() => void) | null;
   onCapture: () => void;
   busy: boolean;
@@ -305,27 +312,28 @@ export function BottomBar({
   // Three equal slots, so the shutter stays centred whether or not the upload
   // and torch buttons are shown.
   const slot = 'flex flex-1 items-center justify-center';
+  const upload = onUpload ? (
+    <>
+      {/* Outside the button, so it describes it without becoming part of its name. */}
+      <span id={uploadHintId} className="sr-only">
+        {uploadHint ?? t('uploadDocument.cameraBar.uploadHint')}
+      </span>
+      <SideButton
+        icon={Image}
+        caption={t(UPLOAD_CAPTION_KEY)}
+        label={t('uploadDocument.camera.uploadInstead')}
+        describedBy={uploadHintId}
+        onClick={onUpload}
+      />
+    </>
+  ) : null;
   return (
     <div
       className="pointer-events-none absolute z-20 flex items-start justify-center"
       style={{ left: SIDE_MARGIN, right: SIDE_MARGIN, bottom: safeBottom(BOTTOM_OFFSET), height: BOTTOM_ROW_HEIGHT }}
     >
       <div className={slot} style={{ height: SHUTTER_SIZE }}>
-        {onUpload && (
-          <>
-            {/* Outside the button, so it describes it without becoming part of its name. */}
-            <span id={uploadHintId} className="sr-only">
-              {uploadHint ?? t('uploadDocument.cameraBar.uploadHint')}
-            </span>
-            <SideButton
-              icon={Image}
-              caption={t(UPLOAD_CAPTION_KEY)}
-              label={t('uploadDocument.camera.uploadInstead')}
-              describedBy={uploadHintId}
-              onClick={onUpload}
-            />
-          </>
-        )}
+        {start ?? upload}
       </div>
 
       <div className={slot} style={{ height: SHUTTER_SIZE }}>
@@ -341,7 +349,8 @@ export function BottomBar({
         />
       </div>
 
-      <div className={slot} style={{ height: SHUTTER_SIZE }}>
+      <div className={cn(slot, 'gap-4')} style={{ height: SHUTTER_SIZE }}>
+        {start ? upload : null}
         {hasTorch && (
           <SideButton
             // One family for one toggle: Flash and FlashOff are the same bolt,

@@ -29,6 +29,7 @@ export const BUSINESS_VARIANT_BASES: Readonly<Record<string, string>> = {
   'contact.email.footer.business': 'contact.email.footer',
   'contact.phone.title.business': 'contact.phone.title',
   'contact.phone.intro.business': 'contact.phone.intro',
+  'contact.phone.introAnyChannel.business': 'contact.phone.introAnyChannel',
   'contact.phone.label.business': 'contact.phone.label',
   'questionnaire.title.business': 'questionnaire.title',
   'questionnaire.description.business': 'questionnaire.description',

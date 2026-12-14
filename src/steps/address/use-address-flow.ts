@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useVerificationConfig } from '../../context/VerificationConfigContext';
 import { useVerificationContext } from '../../context/VerificationContext';
 import { configScope, isScopedBusiness } from '../../lib/scope';
@@ -9,7 +9,8 @@ import { defaultMapView } from '../../lib/map-tiles';
 import { addressBackStep, addressNextStep } from '../../lib/address-step-nav';
 import { backToStepAction } from '../../lib/capture-back';
 import { verifiedIdsFromState } from '../../lib/supporting-documents';
-import { deviceFixFields, uploadAddressPhoto } from '../address-helpers';
+import { AddressPhotoSendError, deviceFixFields, uploadAddressPhoto } from '../address-helpers';
+import { useUploadErrorSheet } from '../../components/UploadErrorSheet';
 import { addressFlowOptions, addressFlowSteps, addressVendorsStubbed, nextAddressStep, prevAddressStep } from './flow-steps';
 import { addressBookOffer } from '../../lib/address-book';
 import { usePinActions } from './use-pin-actions';
@@ -107,6 +108,9 @@ export function useAddressFlow() {
   // move) live in use-pin-actions.ts — split per the 200-line rule.
   const pinActions = usePinActions({ config, state, dispatch, setError });
 
+  // A photo that did not reach us opens the upload error sheet; Try again
+  // sends the same photo (components/UploadErrorSheet.tsx).
+  const uploadError = useUploadErrorSheet();
   const pickPhoto = async (file: File, capture: UploadCapture) => {
     setError(null);
     setUploading(true);
@@ -116,10 +120,16 @@ export function useAddressFlow() {
       dispatch({ type: 'SET_ADDRESS_PHOTO_PREVIEW', payload: URL.createObjectURL(file) });
     } catch (err) {
       setError(err instanceof Error ? err.message : t('address.photo.error.generic'));
+      if (err instanceof AddressPhotoSendError) {
+        uploadError.show(err.sent, { retry: () => void pickRef.current(file, capture) });
+      }
     } finally {
       setUploading(false);
     }
   };
+  // The latest pickPhoto, so Try again sends into the step as it is now.
+  const pickRef = useRef(pickPhoto);
+  pickRef.current = pickPhoto;
 
   const removePhoto = () =>
     dispatch({ type: 'SET_MEDIA_ID', payload: { mediaType: 'addressPhoto', mediaId: undefined } });
@@ -184,6 +194,8 @@ export function useAddressFlow() {
     error,
     setError,
     pickPhoto,
+    /** The upload error sheet for the entrance photo; the entrance step renders it. */
+    uploadErrorSheet: uploadError.sheet,
     removePhoto,
     goNext,
     goBack,

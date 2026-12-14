@@ -1,6 +1,7 @@
 'use client';
 
 import { useVerificationConfig } from '../context/VerificationConfigContext';
+import { logoOnApi } from '../lib/logo-on-api';
 
 export interface ResolvedBranding {
   /**
@@ -29,7 +30,8 @@ export function useBranding(): ResolvedBranding {
   const configuredLogo = config.appearance?.logo;
 
   return {
-    logo: resolveLogo(configuredLogo, serverBranding?.logo),
+    // On the address this SDK reaches the API at (lib/logo-on-api.ts).
+    logo: logoOnApi(resolveLogo(configuredLogo, serverBranding?.logo), config.api?.apiBase),
     companyName: config.appearance?.companyName ?? serverBranding?.companyName,
   };
 }

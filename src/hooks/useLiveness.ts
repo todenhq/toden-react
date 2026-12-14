@@ -37,6 +37,8 @@ import type { LightLevel, TrackedFace } from './useLightLevel';
 import type { ColourGate } from './useCameraColour';
 import { faceBoxOf } from '../lib/light-level';
 import { SelfieCandidates, type SelfieVerdict } from '../lib/selfie-candidates';
+import { selfieGate } from '../lib/selfie-gate';
+import { CAPTURE_STABLE_FRAMES, SelfieShutter } from '../lib/selfie-shutter';
 import { planGate, type DirectionPlan, type PlanRequest } from '../liveness/direction-plan';
 import type { SelfieScene } from '../lib/selfie-review';
 import {
@@ -65,10 +67,10 @@ function lightingGuidance(level: LightLevel, t: TextFn): string | null {
   return null;
 }
 
-// Draw the current video frame into the buffer canvas, mirrored to match the
-// selfie capture (useImageCapture is mounted with mirror:true). Reuses the
-// canvas across frames. Used to snapshot the exact frame FaceMesh analyzes so
-// the auto-captured selfie can't be a later, faceless frame.
+// Draw the current video frame into the buffer canvas, mirrored as the person
+// sees themselves. Reuses the canvas across frames. Used to snapshot the exact
+// frame FaceMesh analyzes: the selfie is only ever cut from such a frame, one
+// the selfie gate passed, never a later, unchecked one.
 function drawAnalyzedFrame(
   video: HTMLVideoElement,
   ref: React.MutableRefObject<HTMLCanvasElement | null>,
@@ -137,7 +139,6 @@ export interface UseLivenessOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   cameraReady: boolean;
   config?: Partial<LivenessConfig>;
-  captureFrame: () => string | null;
   compressImage: (base64: string) => Promise<string>;
   /**
    * Current lighting quality. When not `'ok'` the flow discourages capture —
@@ -181,18 +182,6 @@ export interface UseLivenessOptions {
 // Hook
 // ---------------------------------------------------------------------------
 
-/**
- * Frames of a steady, well-lit face before the shutter fires (~0.5s at 30fps).
- *
- * Named because it is no longer only a threshold: the capture ring divides by
- * it, so the arc a user watches fill IS this counter. Change it and the ring
- * follows.
- */
-const CAPTURE_STABLE_FRAMES = 15;
-
-/** After this long on the final capture, the run's best front-on frame is used. */
-const CAPTURE_WAIT_MS = 4000;
-
 /** Frames of a centred, well-placed face before the first challenge starts (~0.8s). */
 const POSITION_STABLE_FRAMES = 25;
 /** The share of the positioning part of the line the steady frames fill; the
@@ -211,7 +200,6 @@ export function useLiveness({
   videoRef,
   cameraReady,
   config,
-  captureFrame,
   compressImage,
   lightLevel = 'ok',
   cameraColour = 'ok',
@@ -330,9 +318,10 @@ export function useLiveness({
   const selfiesRef = useRef(new SelfieCandidates());
   const snapFreshRef = useRef(false);
   const sendCountRef = useRef(0);
-  // The final capture: when it began (the best frame so far is used if no
-  // better one comes), and no-face frames in a row (the run breaks on a gap).
-  const capturingSinceRef = useRef(0);
+  // The final capture: the shutter (lib/selfie-shutter.ts: its wait, its
+  // steady frames, closed once it fires), and no-face frames in a row (the
+  // run breaks on a gap).
+  const shutterRef = useRef(new SelfieShutter());
   const capturingNoFaceRef = useRef(0);
 
   // Video recording
@@ -340,9 +329,7 @@ export function useLiveness({
   const recordedChunksRef = useRef<Blob[]>([]);
   const [videoBlob, setVideoBlob] = useState<Blob | null>(null);
 
-  // Keep captureFrame and compressImage in refs so callbacks don't go stale
-  const captureFrameRef = useRef(captureFrame);
-  captureFrameRef.current = captureFrame;
+  // Keep compressImage in a ref so callbacks don't go stale
   const compressImageRef = useRef(compressImage);
   compressImageRef.current = compressImage;
 
@@ -566,22 +553,14 @@ export function useLiveness({
   // -----------------------------------------------------------------------
 
   const doCapture = useCallback(async () => {
-    // Close the ring. The counter reaches the shutter and the phase changes in
-    // the same frame, so without this the arc is simply removed from the screen
-    // at wherever it had got to — the user watches it build and never once sees
-    // it finish, which is the whole point of a ring.
-    livenessProgressRef.current = 1;
-    stopRecording();
-
-    // Capture from the exact frame FaceMesh confirmed a centered face on
-    // (snapshotted at send-time), so the selfie matches the landmarks even if
-    // the camera has since moved on — no blank/faceless capture. Fall back to
-    // the live frame only if the snapshot is somehow unavailable.
-    let base64: string | null = null;
     // The best front-on frame of the run, already cut to the standard frame.
+    // Every frame that can be kept passed the selfie gate itself
+    // (lib/selfie-gate.ts), snapshotted as FaceMesh analysed it, so the
+    // selfie is never a frame of the face leaving the circle, nor the live
+    // frame of this moment (user report 2026-12-12).
+    let base64: string | null = null;
     const chosen = selfiesRef.current.bestCanvas;
-    // The frame the selfie was cut from, for the review. The fallbacks below
-    // are whole frames themselves and need none.
+    // The frame the selfie was cut from, for the review.
     let selfieScene: SelfieScene | null = null;
     if (chosen) {
       try {
@@ -599,22 +578,31 @@ export function useLiveness({
         base64 = null;
       }
     }
-    const snap = analyzedFrameRef.current;
-    if (!base64 && snap && snap.width > 0 && snap.height > 0) {
-      try {
-        base64 = snap.toDataURL('image/jpeg', SELFIE_IMAGE_QUALITY);
-      } catch {
-        base64 = null;
-      }
-    }
-    if (!base64) base64 = captureFrameRef.current();
     if (!base64) {
-      setPhase({ phase: 'failed', reason: 'face_lost' });
+      // No confirmed still: back to the gate rather than photograph whatever
+      // is in view. Not a failed attempt, unless it keeps happening.
+      if (shutterRef.current.refused(performance.now()) === 'give_up') {
+        selfiesRef.current.clear();
+        stopRecording();
+        setPhase({ phase: 'failed', reason: 'face_lost' });
+        return;
+      }
+      capturingGuidanceRef.current = tRef.current('presence.position.placeFace');
+      setPhase({ phase: 'capturing', guidance: capturingGuidanceRef.current });
       return;
     }
+    shutterRef.current.taken();
+
+    // Close the ring. The counter reaches the shutter and the phase changes in
+    // the same frame, so without this the arc is simply removed from the screen
+    // at wherever it had got to — the user watches it build and never once sees
+    // it finish, which is the whole point of a ring.
+    livenessProgressRef.current = 1;
+    stopRecording();
 
     const compressed = await compressImageRef.current(base64);
-    if (!mountedRef.current) return;
+    // A retry while the still was being encoded: it belongs to no attempt.
+    if (!mountedRef.current || phaseRef.current !== 'capturing') return;
 
     logCaptureSize('selfie still', compressed);
     setPhase({ phase: 'complete', selfieBase64: compressed, selfieScene });
@@ -669,9 +657,8 @@ export function useLiveness({
         maybeStartFlash();
       } else {
         // All challenges passed — wait for steady face then capture
-        positionStableRef.current = 0;
         capturingGuidanceRef.current = null;
-        capturingSinceRef.current = performance.now();
+        shutterRef.current.reset(performance.now());
         capturingNoFaceRef.current = 0;
         setPhase({ phase: 'capturing' });
       }
@@ -824,7 +811,7 @@ export function useLiveness({
           seg *
           (1 +
             challengeCount +
-            Math.min(CHALLENGE_SEGMENT_CAP, positionStableRef.current / CAPTURE_STABLE_FRAMES));
+            Math.min(CHALLENGE_SEGMENT_CAP, shutterRef.current.stable / CAPTURE_STABLE_FRAMES));
         break;
       case 'complete':
         value = 1;
@@ -896,12 +883,12 @@ export function useLiveness({
           setChallenges([...tracker.all]);
           setPhase({ phase: 'failed', reason: 'face_lost' });
         }
-      } else if (phase === 'capturing') {
+      } else if (phase === 'capturing' && !shutterRef.current.hasFired) {
         // Face left while waiting to auto-capture — reset progress so we never
         // snap a blank selfie the moment the face reappears. Gone for ~1s, the
         // run is broken: the selfie must come from the same live run as the
         // gestures, not from whatever is held up after a gap.
-        positionStableRef.current = 0;
+        shutterRef.current.stable = 0;
         capturingNoFaceRef.current++;
         if (capturingNoFaceRef.current > 30) {
           selfiesRef.current.clear();
@@ -937,15 +924,19 @@ export function useLiveness({
           warning: MULTI_FACE_WARNING,
         });
       } else if (phase === 'capturing') {
-        positionStableRef.current = 0;
+        shutterRef.current.stable = 0;
       }
       return;
     }
 
-    // Offer the frame the loop snapshotted for these landmarks as the selfie.
+    // Offer the frame the loop snapshotted for these landmarks as the selfie,
+    // with the selfie gate judged on that same frame. Once the shutter has
+    // fired nothing more is offered: the selfie is already chosen.
     let selfieVerdict: SelfieVerdict | null = null;
-    if (snapFreshRef.current && (phase === 'challenge' || phase === 'capturing') && analyzedFrameRef.current) {
-      selfieVerdict = selfiesRef.current.consider(analyzedFrameRef.current, landmarks);
+    const offering = phase === 'challenge' || (phase === 'capturing' && !shutterRef.current.hasFired);
+    if (snapFreshRef.current && offering && analyzedFrameRef.current) {
+      const gate = selfieGate(landmarks, faceWindowRef?.current);
+      selfieVerdict = selfiesRef.current.consider(analyzedFrameRef.current, landmarks, gate);
     }
     snapFreshRef.current = false;
 
@@ -1168,45 +1159,46 @@ export function useLiveness({
 
     // --- Capturing phase: wait for steady face before taking selfie ---
     if (phase === 'capturing') {
+      const shutter = shutterRef.current;
+      // The shutter has fired: the still is being encoded, and no later frame
+      // may take its place or fire it again.
+      if (shutter.hasFired) return;
       // Don't auto-capture the selfie while lighting is poor.
       const light = lightingGuidance(lightLevelRef.current, tRef.current);
       if (light) {
-        positionStableRef.current = 0;
+        shutter.stable = 0;
         setPhase({ phase: 'capturing', guidance: light });
         return;
       }
       if (continuityBroken(landmarks)) return;
-      // The best frame so far stands in once the person has had a fair chance
-      // to give a better one, rather than holding them on the step.
-      if (selfiesRef.current.bestCanvas && performance.now() - capturingSinceRef.current > CAPTURE_WAIT_MS) {
-        doCapture();
-        return;
-      }
       const pos = checkFacePosition(landmarks, tRef.current, positionFrame());
       // A frame counts toward the shutter only if it could be the selfie:
-      // facing the camera, eyes open, close enough for the standard frame.
+      // through the selfie gate, facing the camera, eyes open, close enough
+      // for the standard frame. After a fair wait the run's best still stands
+      // in rather than holding the person on the step; either way the still
+      // is a frame that passed the gate (lib/selfie-shutter.ts).
       const usable = selfieVerdict === 'kept' || selfieVerdict === 'worse';
-      if (pos.isCentered && pos.isCorrectDistance && usable) {
-        positionStableRef.current++;
-        // Need ~15 stable frames (~0.5s) for a clear photo
-        if (positionStableRef.current > CAPTURE_STABLE_FRAMES) {
-          doCapture();
-        } else if (capturingGuidanceRef.current) {
+      const call = shutter.frame({ usable, hasStill: selfiesRef.current.bestCanvas !== null, now: performance.now() });
+      if (call === 'shoot') {
+        doCapture();
+      } else if (usable) {
+        if (capturingGuidanceRef.current) {
           // Was showing "move closer" etc.; face is good now → back to hold-still.
           capturingGuidanceRef.current = null;
           setPhase({ phase: 'capturing' });
         }
       } else {
-        positionStableRef.current = Math.max(0, positionStableRef.current - 3);
         // Surface WHY we're not capturing (too far / off-centre / turned)
         // instead of a silent "hold still" the user can't act on.
         const guidance =
           pos.guidance ??
-          (selfieVerdict === 'turned'
-            ? tRef.current('presence.position.lookStraight')
-            : selfieVerdict === 'far'
-              ? tRef.current('presence.position.moveCloser')
-              : tRef.current('presence.position.holdStill'));
+          (selfieVerdict === 'outside'
+            ? tRef.current('presence.position.placeFace')
+            : selfieVerdict === 'turned'
+              ? tRef.current('presence.position.lookStraight')
+              : selfieVerdict === 'far'
+                ? tRef.current('presence.position.moveCloser')
+                : tRef.current('presence.position.holdStill'));
         if (capturingGuidanceRef.current !== guidance) {
           capturingGuidanceRef.current = guidance;
           setPhase({ phase: 'capturing', guidance });
@@ -1378,8 +1370,7 @@ export function useLiveness({
         return;
       case 'restart-capture':
         // The shutter's wait starts again.
-        positionStableRef.current = 0;
-        capturingSinceRef.current = performance.now();
+        shutterRef.current.begin(performance.now());
         capturingNoFaceRef.current = 0;
         capturingGuidanceRef.current = null;
         setPhase({ phase: 'capturing' });
@@ -1418,6 +1409,7 @@ export function useLiveness({
     prevFaceSigRef.current = null;
     faceGlitchesRef.current = 0;
     selfiesRef.current.clear();
+    shutterRef.current.reset(performance.now());
     snapFreshRef.current = false;
 
     // Cancel and close any existing FaceMesh instance so the effect re-initialises cleanly

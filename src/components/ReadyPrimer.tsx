@@ -24,6 +24,9 @@ import { SheetCard, SheetTile } from './SheetParts';
  * OS prompt. Two asks in a row, each with a reason, and never a surprise.
  */
 export interface ReadyPrimerProps {
+  /** Drawn just below the button, inside the sheet, so the spacer above the
+   *  button never pushes it out of view (the desktop phone offer). */
+  belowAction?: React.ReactNode;
   /** Hero glyph — the thing being captured (document, face). */
   icon: AppIconComponent;
   /** A picture of the step itself, shown in the hero in place of the glyph. */
@@ -68,6 +71,7 @@ export function ReadyPrimer({
   textKeys,
   textVars,
   onReady,
+  belowAction,
   className,
 }: ReadyPrimerProps) {
   const t = useText();
@@ -134,7 +138,7 @@ export function ReadyPrimer({
           {rows.map(({ icon: RowIcon, label }, i) => (
             <li key={i} className="flex items-center gap-4 p-4">
               <SheetTile icon={RowIcon} />
-              <span className="min-w-0 flex-1 text-base text-foreground">{label}</span>
+              <span className="min-w-0 flex-1 text-sm text-foreground">{label}</span>
             </li>
           ))}
         </SheetCard>
@@ -146,6 +150,7 @@ export function ReadyPrimer({
       <Button className="h-12 w-full text-base font-medium" onClick={onReady}>
         {buttonLabel ?? t('primer.readyButton')}
       </Button>
+      {belowAction ? <div className="mt-3">{belowAction}</div> : null}
     </div>
   );
 }

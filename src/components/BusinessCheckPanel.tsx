@@ -6,7 +6,7 @@
 // invisibly: the applicant sees the business confirmed by name before they
 // invest in documents and a selfie, and a company that is not on the register is
 // caught here instead of after all that work.
-import { SearchX, TriangleAlert } from './icons';
+import { Info, SearchX, TriangleAlert } from './icons';
 import type { BusinessCheckState } from '../context/types';
 import { useText } from '../i18n';
 
@@ -16,8 +16,9 @@ export function BusinessCheckPanel({ check }: { check: BusinessCheckState }) {
   // which is not the applicant's problem and not something they can act on;
   // the check simply happens at submission instead. `checking` shows nothing
   // either — the loader lives inside the Continue button they just pressed,
-  // not in a panel appearing elsewhere on the page.
-  if (check.status === 'idle' || check.status === 'skipped' || check.status === 'checking') {
+  // not in a panel appearing elsewhere on the page. Nor does `manual`: the
+  // applicant chose to type the company in, and no register was asked.
+  if (check.status === 'idle' || check.status === 'skipped' || check.status === 'checking' || check.status === 'manual') {
     return null;
   }
 
@@ -30,6 +31,20 @@ export function BusinessCheckPanel({ check }: { check: BusinessCheckState }) {
             {t('business.check.notFoundTitle')}
           </p>
           <p className="text-amber-800 dark:text-amber-300">{t('business.check.notFoundBody')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (check.status === 'register_gap') {
+    // The calm note, not the amber warning: the applicant can go on, typing
+    // the company's details in by hand above (lib/business-register-gap.ts).
+    return (
+      <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4 text-sm">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        <div className="space-y-1">
+          <p className="font-medium">{t('business.check.registerGapTitle')}</p>
+          <p className="text-muted-foreground">{t('business.check.registerGapBody')}</p>
         </div>
       </div>
     );

@@ -6,12 +6,16 @@ import { useVerificationContext } from '../context/VerificationContext';
 import { useText } from '../i18n';
 import { PhotoCamera } from '../components/PhotoCamera';
 import { usePhotoCamera } from '../hooks/usePhotoCamera';
+import { usePhotoSave } from '../hooks/usePhotoSave';
 import { PHOTO_COPY, photoFileName } from '../lib/photo-mode';
 import { isPdfMime, uploadSizeError } from '../lib/upload-limits';
 import type { PoaDocumentType } from '../types/config';
 import { journeyUpload } from '../lib/journey';
 import { uploadRefusalText } from '../lib/upload-refusal';
 import type { UploadCapture } from '../services/api';
+import type { PickedSample } from '../components/SampleDocumentAction';
+import { sampleImageFile } from '../lib/sample-documents';
+import { useUploadErrorSheet } from '../components/UploadErrorSheet';
 
 const ACCEPTED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
@@ -31,26 +35,44 @@ export function usePoaUpload(kind: PoaDocumentType) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
+  // A camera photo is shown at once and saved behind it (lib/photo-save.ts).
+  const photo = usePhotoSave();
+  // A failed send opens the upload error sheet (components/UploadErrorSheet.tsx).
+  const uploadError = useUploadErrorSheet();
 
-  /** [capture]: the SDK's camera took it, or the person picked the file. */
-  const upload = async (file: File, capture: UploadCapture) => {
+  /**
+   * [capture]: the SDK's camera took it, or the person picked the file. True
+   * once stored. [retry] is how the sheet's Try again sends it again: a
+   * camera photo goes back through its save, so its preview reads Saving.
+   */
+  const upload = async (file: File, capture: UploadCapture, sampleId?: string, retry?: () => void): Promise<boolean> => {
     setError(null);
+    // A picked file or a sample replaces a camera photo that did not save.
+    if (capture !== 'camera') photo.discard();
     if (!ACCEPTED_MIMES.includes((file.type.split(';')[0] || '').toLowerCase())) {
       setError(t('proofOfAddress.error.fileType'));
-      return;
+      return false;
     }
     if (uploadSizeError(file.type, file.size)) {
       setError(t(isPdfMime(file.type) ? 'proofOfAddress.error.pdfTooLarge' : 'proofOfAddress.error.imageTooLarge'));
-      return;
+      return false;
     }
     setUploading(true);
     try {
-      const mediaId = await journeyUpload('proof_of_address', () => config.api.upload(file, 'proof_of_address', { capture }));
+      const mediaId = await journeyUpload('proof_of_address', () => config.api.upload(file, 'proof_of_address', sampleId ? { sampleId } : { capture }));
       setPickedFile(file);
       dispatch({ type: 'SET_MEDIA_ID', payload: { mediaType: 'proofOfAddress', mediaId } });
       dispatch({ type: 'SET_POA_DOCUMENT', payload: { documentType: kind, fileName: file.name } });
+      return true;
     } catch (err) {
       setError(uploadRefusalText(err, 'proofOfAddress.error.uploadFailed', t));
+      // The sheet is the signal; the file and its preview stay, so Try again
+      // sends the same file without a new pick.
+      uploadError.show(err, {
+        retry: retry ?? (() => void upload(file, capture, sampleId)),
+        chooseAnother: config.proofOfAddress?.capture === 'camera' ? () => camera.show(null) : pickFile,
+      });
+      return false;
     } finally {
       setUploading(false);
     }
@@ -77,7 +99,8 @@ export function usePoaUpload(kind: PoaDocumentType) {
       title={t('proofOfAddress.title')}
       instruction={t(PHOTO_COPY.fitDocument)}
       fileName={photoFileName(t('proofOfAddress.title'))}
-      onPhoto={(file) => void upload(file, 'camera')}
+      // Shown at once; the upload runs behind the preview (PendingPhotoCard).
+      onPhoto={(file) => photo.start('', file, (taken) => upload(taken, 'camera', undefined, photo.retry))}
       onDismiss={camera.dismiss}
       onUpload={config.proofOfAddress?.capture === 'camera' ? null : pickFile}
       onUploadInstead={pickFile}
@@ -88,15 +111,26 @@ export function usePoaUpload(kind: PoaDocumentType) {
     inputs,
     /** The camera, while open; the step hides its own content under it. */
     cameraView,
+    /** The upload error sheet; the step renders it. */
+    uploadErrorSheet: uploadError.sheet,
     cameraOpen: camera.open,
     uploading,
     error,
     pickedFile,
+    /** The camera photo shown while it saves, or after its save failed. */
+    pendingPhoto: photo.pending,
+    retryPhoto: photo.retry,
+    // The photo that did not save stays until a new one replaces it, so
+    // backing out of the camera keeps it (and its Try again).
+    retakePhoto: () => camera.show(null),
     pickFile,
     takePhoto: () => camera.show(null),
     /** A file dropped on the step: picked, not taken. */
     upload: (file: File) => void upload(file, 'upload'),
+    /** A Sandbox sample: shown like a picked file, sent by its id (lib/sample-documents.ts). */
+    takeSample: ({ sample, image }: PickedSample) => void upload(sampleImageFile(image, sample.id), 'upload', sample.id),
     clear: () => {
+      photo.discard();
       setPickedFile(null);
       dispatch({ type: 'CLEAR_POA_DOCUMENT' });
     },

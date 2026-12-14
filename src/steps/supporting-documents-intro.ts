@@ -31,7 +31,7 @@ export function supportingDocumentsIntro(
       : t('supportingDocuments.intro.required.all', { total });
   }
 
-  // Mixed, and the only case where the asterisk earns its place on the screen.
-  // The noun agrees with the TOTAL, which is always two or more here.
+  // Mixed: the count says how many, and each optional document's card says
+  // which (no asterisk, user decision 2026-12-11). The noun agrees with the TOTAL, which is always two or more here.
   return t('supportingDocuments.intro.mixed', { required, total });
 }

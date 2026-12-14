@@ -259,3 +259,15 @@ export function companyInfoFieldModes(
     FIELDS.map((f) => [f, off ? 'off' : (modes[f] ?? 'optional')]),
   ) as Record<F, M>;
 }
+
+/** Whether every company-profile field the modes mark required has a value:
+ *  the registry facts too, as the server's 422 `missing_company_info` checks
+ *  at submission. */
+export function requiredCompanyInfoFilled(
+  modes: Record<import('../types/business').CompanyInfoField, import('../types/business').CompanyInfoMode>,
+  values: Record<import('../types/business').CompanyInfoField, string>,
+): boolean {
+  return (Object.keys(modes) as import('../types/business').CompanyInfoField[]).every(
+    (f) => modes[f] !== 'required' || values[f].trim() !== '',
+  );
+}

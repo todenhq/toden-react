@@ -6,6 +6,7 @@ import { StepHeader } from '../components/StepHeader';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { FieldLabel } from '../components/ui/field';
 import {
   Select,
   SelectContent,
@@ -150,7 +151,7 @@ export function ApplicantRoleStep() {
       {hasPeople && (
         <div className="space-y-3">
           <Label>{t('business.applicant.whoLabel')}</Label>
-          <div role="radiogroup" aria-label={t('business.applicant.whoAreYou')} className="space-y-2">
+          <div role="radiogroup" aria-label={t('business.applicant.whoAreYou')} aria-required className="space-y-2">
             {people.map(({ row, index }) => {
               const isSelected = selection === index;
               const country = row.country.trim().toUpperCase();
@@ -235,13 +236,13 @@ export function ApplicantRoleStep() {
 
       {(!hasPeople || selection === 'other') && (
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="applicantRole">{t('business.applicant.roleLabel')}</Label>
+          <div className="space-y-2.5">
+            <FieldLabel htmlFor="applicantRole">{t('business.applicant.roleLabel')}</FieldLabel>
             <Select
               value={applicantRole ?? ''}
               onValueChange={(role) => setApplication({ applicantRole: role as ApplicantRole })}
             >
-              <SelectTrigger id="applicantRole">
+              <SelectTrigger id="applicantRole" aria-required>
                 <SelectValue placeholder={t('business.applicant.rolePlaceholder')} />
               </SelectTrigger>
               <SelectContent>
@@ -254,11 +255,10 @@ export function ApplicantRoleStep() {
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="applicantName">
-              {t('business.applicant.nameLabel')}{' '}
-              <span className="text-muted-foreground">{t('business.optional')}</span>
-            </Label>
+          <div className="space-y-2.5">
+            <FieldLabel htmlFor="applicantName" optional={t('business.optional')}>
+              {t('business.applicant.nameLabel')}
+            </FieldLabel>
             <Input
               id="applicantName"
               placeholder={t('business.applicant.namePlaceholder')}

@@ -74,10 +74,26 @@ export function PickerSurface({
       // (the key-person form), and the page must not shrink twice.
       <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && onClose()}>
         <DrawerContent direction="bottom" className="max-h-[85%]">
-          <SheetHeader title={title} onClose={onClose} classic={classicHeader} />
-          <div ref={menuRef} role={role} className="flex min-h-0 flex-1 flex-col">
-            {children}
-          </div>
+          {classicHeader ? (
+            // The select's small title is drawn in the pinned bar; its list scrolls under it.
+            <>
+              <SheetHeader title={title} onClose={onClose} classic />
+              <div ref={menuRef} role={role} className="flex min-h-0 flex-1 flex-col">
+                {children}
+              </div>
+            </>
+          ) : (
+            // A titled picker (the date): the large title scrolls with its body
+            // under the pinned bar and collapses into it.
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="px-6">
+                <SheetHeader title={title} onClose={onClose} />
+              </div>
+              <div ref={menuRef} role={role} className="flex flex-col">
+                {children}
+              </div>
+            </div>
+          )}
         </DrawerContent>
       </Drawer>
     );

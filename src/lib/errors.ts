@@ -16,6 +16,7 @@ import type { BusinessDocumentKey } from '../types/business';
 import { defaultText } from '../i18n/translate';
 import type { TextFn } from '../i18n/types';
 import { businessDocumentGroupTitle } from './business-document-groups';
+import { UploadOfflineError, UploadTimeoutError } from './upload-error';
 
 /** Which operation failed — picks the fallback code for non-HTTP failures. */
 export type ErrorContext = 'upload' | 'verify';
@@ -158,8 +159,10 @@ export function mapToVerificationError(err: unknown, context: ErrorContext, t: T
     const code: VerificationErrorCode = context === 'upload' ? 'upload_failed' : 'unknown';
     return new VerificationError(code, err.message);
   }
-  // fetch() throws a TypeError on network failure (offline / DNS / CORS).
-  if (err instanceof TypeError) {
+  // fetch() throws a TypeError on network failure (offline / DNS / CORS); an
+  // upload is not sent while the browser is offline, and gives up when it
+  // stalls (lib/upload-error.ts).
+  if (err instanceof TypeError || err instanceof UploadOfflineError || err instanceof UploadTimeoutError) {
     return new VerificationError('network_error', t('general.error.network'));
   }
   const code: VerificationErrorCode = context === 'upload' ? 'upload_failed' : 'unknown';

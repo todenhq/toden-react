@@ -2,6 +2,9 @@ import type { VerificationState } from '../context/types';
 import { getStepLog, type StepLog } from './step-log';
 import { multiIdWireSlots } from './multi-id';
 import { bankAccountProgress, type SavedBankAccount } from './bank-account-resume';
+import { businessCheckProgress, type SavedBusinessCheck } from './business-check-resume';
+import { poaProgress, type SavedProofOfAddress } from './poa-resume';
+import type { TestOutcome } from './test-result';
 
 /**
  * The slice of flow state worth carrying between visits.
@@ -32,6 +35,12 @@ export interface SessionProgressPayload {
     idNumber?: string;
     userData?: unknown;
     business?: unknown;
+    /**
+     * How the business check settled, when a resume must rebuild it (a
+     * register gap, or a company typed in by choice). Never the register's
+     * record or key people (lib/business-check-resume.ts).
+     */
+    businessCheck?: SavedBusinessCheck;
     businessApplication?: unknown;
     /** Supporting documents already uploaded — `{ type, mediaId }` only. */
     supportingDocuments?: unknown;
@@ -44,6 +53,12 @@ export interface SessionProgressPayload {
      * (lib/bank-account-resume.ts).
      */
     bankAccount?: SavedBankAccount;
+    /** The proof of address's kind and country, beside its upload (lib/poa-resume.ts). */
+    proofOfAddress?: SavedProofOfAddress;
+    /** The tester's result pick (lib/test-result.ts), Sandbox and Development only. */
+    testOutcome?: TestOutcome;
+    /** The tester answered the Test result sheet (Real result included). */
+    testOutcomeChosen?: true;
   };
 }
 
@@ -66,6 +81,7 @@ export function progressFromState(state: VerificationState): SessionProgressPayl
       idNumber: state.idNumber || undefined,
       userData: state.userData,
       business: state.business,
+      businessCheck: businessCheckProgress(state.businessCheck),
       businessApplication: state.businessApplication,
       // The uploads, without their preview file names: a restored attempt
       // shows the slot as uploaded, which is what the mediaId is for. Preview
@@ -82,6 +98,9 @@ export function progressFromState(state: VerificationState): SessionProgressPayl
       questionnaireAnswers: state.questionnaireAnswers,
       address: state.address ?? undefined,
       bankAccount: bankAccountProgress(state.bankAccount),
+      proofOfAddress: poaProgress(state),
+      testOutcome: state.testOutcome ?? undefined,
+      testOutcomeChosen: state.testOutcomeChosen ? true : undefined,
     },
   };
 }
@@ -106,7 +125,8 @@ export function isUntouchedProgress(payload: SessionProgressPayload, openingStep
   if (Object.keys(payload.mediaIds ?? {}).length > 0) return false;
   const d = payload.data;
   if (!d) return true;
-  return !d.selectedCountry && !d.selectedIdType && !d.idNumber;
+  // A tester's result pick is worth keeping too, so a reload restores it.
+  return !d.selectedCountry && !d.selectedIdType && !d.idNumber && !d.testOutcome && !d.testOutcomeChosen;
 }
 
 /**

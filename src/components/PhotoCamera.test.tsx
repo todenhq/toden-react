@@ -10,12 +10,14 @@ import {
   PHOTO_COPY,
   PHOTO_JPEG_QUALITY,
   PHOTO_SHUTTER,
-  captureStill,
   encodeStill,
+  freezeFrame,
   handlePhotoCameraKey,
   photoCameraExits,
   photoFileName,
   photoHint,
+  photoLightHint,
+  shutterMark,
   stillFile,
   type StillEnvironment,
 } from '../lib/photo-mode';
@@ -32,13 +34,13 @@ const noop = () => undefined;
 function overlay(over: Partial<PhotoOverlayProps> = {}) {
   return renderToStaticMarkup(
     <PhotoOverlay
-      layout="immersive"
       title="Proof of address"
       hint={defaultText(PHOTO_COPY.fitDocument)}
       onCapture={noop}
       onBack={noop}
       onClose={noop}
       onUpload={noop}
+      cameraChoice={null}
       hasTorch={false}
       torch={false}
       onToggleTorch={noop}
@@ -48,59 +50,96 @@ function overlay(over: Partial<PhotoOverlayProps> = {}) {
   );
 }
 
+const TWO_CAMERAS = {
+  cameras: [
+    { deviceId: 'a', label: 'Built-in camera' },
+    { deviceId: 'b', label: 'Desk camera' },
+  ],
+  currentId: 'a',
+  onChoose: noop,
+};
+
 describe('the photo camera has no scanning', () => {
-  for (const layout of ['immersive', 'inline'] as const) {
-    describe(layout, () => {
-      const html = overlay({ layout });
+  const html = overlay();
 
-      it('draws no guide, sample document or scan frame', () => {
-        expect(html).not.toContain('<canvas');
-        expect(html).not.toContain('<svg viewBox');
-        expect(html).not.toMatch(/FRONT|BACK|Front|Back of/);
-      });
+  it('draws no guide, sample document or scan frame', () => {
+    expect(html).not.toContain('<canvas');
+    expect(html).not.toContain('<svg viewBox');
+    expect(html).not.toMatch(/FRONT|BACK|Front|Back of/);
+  });
 
-      it('keeps the shutter enabled, with a camera glyph and its own name', () => {
-        const shutter = html.match(/<button[^>]*aria-label="Take photo"[^>]*>/)?.[0];
-        expect(shutter).toBeDefined();
-        expect(shutter).not.toContain('disabled');
-        expect(shutter).not.toContain('aria-disabled');
-        expect(shutter).not.toContain('cursor-not-allowed');
-        expect(html).not.toContain('Capture document');
-        expect(PHOTO_SHUTTER).toEqual({ busy: false, progress: 0, blockedReason: null });
-      });
+  it('keeps the shutter enabled, with a camera glyph and its own name', () => {
+    const shutter = html.match(/<button[^>]*aria-label="Take photo"[^>]*>/)?.[0];
+    expect(shutter).toBeDefined();
+    expect(shutter).not.toContain('disabled');
+    expect(shutter).not.toContain('aria-disabled');
+    expect(shutter).not.toContain('cursor-not-allowed');
+    expect(html).not.toContain('Capture document');
+    expect(PHOTO_SHUTTER).toEqual({ busy: false, progress: 0, blockedReason: null });
+  });
 
-      it('names what is photographed and shows the instruction as a neutral pill', () => {
-        expect(html).toContain('>Proof of address</span>');
-        expect(html).toContain('Fit the whole document in view');
-        // A plain instruction stands on its words alone: no icon (2026-12-02).
-        const pill = html.match(/<div role="status"[\s\S]*?<\/div>/)?.[0] ?? '';
-        expect(pill).toContain('Fit the whole document in view');
-        expect(pill).not.toContain('<svg');
-      });
+  it('names what is photographed and shows the instruction as a neutral pill', () => {
+    expect(html).toContain('>Proof of address</span>');
+    expect(html).toContain('Fit the whole document in view');
+    // A plain instruction stands on its words alone: no icon (2026-12-02).
+    const pill = html.match(/<div role="status"[\s\S]*?<\/div>/)?.[0] ?? '';
+    expect(pill).toContain('Fit the whole document in view');
+    expect(pill).not.toContain('<svg');
+  });
 
-      it('offers Upload with the existing label and a hint outside it', () => {
-        expect(html).toMatch(/<button[^>]*aria-label="Upload a photo instead"[^>]*aria-describedby="([^"]+)"/);
-        const id = html.match(/aria-label="Upload a photo instead"[^>]*aria-describedby="([^"]+)"/)![1];
-        expect(html).toContain(`<span id="${id}" class="sr-only">Choose a photo instead of using the camera.</span>`);
-      });
+  it('offers Upload with the existing label and a hint outside it', () => {
+    expect(html).toMatch(/<button[^>]*aria-label="Upload a photo instead"[^>]*aria-describedby="([^"]+)"/);
+    const id = html.match(/aria-label="Upload a photo instead"[^>]*aria-describedby="([^"]+)"/)![1];
+    expect(html).toContain(`<span id="${id}" class="sr-only">Choose a photo instead of using the camera.</span>`);
+  });
 
-      it('has back on the left and the flow close on the right, and no X when close is off', () => {
-        expect(html).toContain('aria-label="Go back"');
-        expect(html).toContain('aria-label="Close"');
-        expect(overlay({ layout, onClose: null })).not.toContain('aria-label="Close"');
-      });
+  it('has back on the left and the flow close on the right, and no X when close is off', () => {
+    expect(html).toContain('aria-label="Go back"');
+    expect(html).toContain('aria-label="Close"');
+    expect(overlay({ onClose: null })).not.toContain('aria-label="Close"');
+  });
 
-      it('shows no pill without an instruction, and the torch only when the camera has one', () => {
-        expect(overlay({ layout, hint: null })).not.toContain('role="status"');
-        expect(html).not.toContain('Turn on the torch');
-        expect(overlay({ layout, hasTorch: true })).toContain('aria-label="Turn on the torch"');
-      });
+  it('shows no pill without an instruction, and the torch only when the camera has one', () => {
+    expect(overlay({ hint: null })).not.toContain('role="status"');
+    expect(html).not.toContain('Turn on the torch');
+    expect(overlay({ hasTorch: true })).toContain('aria-label="Turn on the torch"');
+  });
 
-      it('leaves Upload out when the caller does', () => {
-        expect(overlay({ layout, onUpload: null })).not.toContain('Upload a photo instead');
-      });
+  it('leaves Upload out when the caller does', () => {
+    expect(overlay({ onUpload: null })).not.toContain('Upload a photo instead');
+  });
+
+  it('captions Upload, as the document camera does', () => {
+    expect(html).toContain('>Upload</span>');
+  });
+
+  it('offers Switch camera, captioned, at the start of the bottom row with two cameras or more', () => {
+    expect(html).not.toContain('Switch camera');
+    const two = overlay({ cameraChoice: TWO_CAMERAS });
+    expect(two).toMatch(/<button[^>]*aria-label="Switch camera"[^>]*aria-haspopup="dialog"/);
+    expect(two).toContain('>Switch camera</span>');
+    // Before the shutter, and Upload after it (the document camera's desktop row).
+    expect(two.indexOf('aria-label="Switch camera"')).toBeLessThan(two.indexOf('aria-label="Take photo"'));
+    expect(two.indexOf('aria-label="Take photo"')).toBeLessThan(two.indexOf('aria-label="Upload a photo instead"'));
+    // The close keeps the end of the top bar.
+    expect(two).toContain('aria-label="Close"');
+    const one = overlay({ cameraChoice: { ...TWO_CAMERAS, cameras: TWO_CAMERAS.cameras.slice(0, 1) } });
+    expect(one).not.toContain('Switch camera');
+  });
+
+  it('shows the light warning in place of the instruction, in the warning tone', () => {
+    const t = (key: string) => defaultText(key);
+    expect(photoLightHint('ok', 'Fit it', t)).toEqual({ hint: 'Fit it', tone: 'neutral' });
+    expect(photoLightHint('ok', null, t)).toEqual({ hint: null, tone: 'neutral' });
+    expect(photoLightHint('bright', 'Fit it', t)).toEqual({
+      hint: defaultText('uploadDocument.camera.tooBright'),
+      tone: 'warning',
     });
-  }
+    expect(photoLightHint('dark', null, t).tone).toBe('warning');
+    const warned = overlay({ hint: defaultText('uploadDocument.camera.tooDark'), hintTone: 'warning' });
+    const pill = warned.match(/<div role="status"[\s\S]*?<\/div>/)?.[0] ?? '';
+    expect(pill).toContain('<svg');
+  });
 
   it('takes only a trimmed instruction', () => {
     expect(photoHint('  ')).toBeNull();
@@ -155,11 +194,9 @@ describe('the ways out', () => {
 });
 
 /** A canvas that records what was drawn and answers a blob of `size` bytes. */
-function fakeEnv(opts: { size?: (w: number, h: number) => number; ImageCapture?: StillEnvironment['ImageCapture'] } = {}) {
+function fakeEnv(opts: { size?: (w: number, h: number) => number } = {}) {
   const canvases: { width: number; height: number; drawn: unknown[]; type?: string; quality?: number }[] = [];
   const env: StillEnvironment = {
-    ImageCapture: opts.ImageCapture,
-    decode: async () => ({ width: 4000, height: 3000, close: noop }),
     createCanvas: (width, height) => {
       const record = { width, height, drawn: [] as unknown[], type: undefined as string | undefined, quality: undefined as number | undefined };
       canvases.push(record);
@@ -181,39 +218,35 @@ function fakeEnv(opts: { size?: (w: number, h: number) => number; ImageCapture?:
 describe('the still', () => {
   const video = { videoWidth: 1920, videoHeight: 1080 };
 
-  it('falls back to the video frame at its native resolution when ImageCapture is missing', async () => {
+  it('freezes the frame on screen at the press, at the video\'s native resolution, in the same tick', () => {
     const { env, canvases } = fakeEnv();
-    const blob = await captureStill(video, {} as MediaStreamTrack, env);
+    const frame = freezeFrame(video, env.createCanvas);
+    // Synchronous: drawn before anything is awaited, so it is over the feed at once.
+    expect(frame).not.toBeNull();
     expect(canvases).toHaveLength(1);
-    expect(canvases[0]).toMatchObject({ width: 1920, height: 1080, type: 'image/jpeg', quality: 0.9 });
+    expect(canvases[0]).toMatchObject({ width: 1920, height: 1080 });
     expect(canvases[0]!.drawn[0]).toBe(video);
+  });
+
+  it('freezes nothing while the video has no picture', () => {
+    const { env, canvases } = fakeEnv();
+    expect(freezeFrame({ videoWidth: 0, videoHeight: 0 }, env.createCanvas)).toBeNull();
+    expect(canvases).toHaveLength(0);
+  });
+
+  it('encodes the frozen frame itself as the photo, a JPEG at 0.9', async () => {
+    const { env, canvases } = fakeEnv();
+    const frame = freezeFrame(video, env.createCanvas)!;
+    const blob = await encodeStill(env, frame, frame.width, frame.height);
+    expect(canvases[1]).toMatchObject({ width: 1920, height: 1080, type: 'image/jpeg', quality: 0.9 });
+    expect(canvases[1]!.drawn[0]).toBe(frame);
     expect(blob.type).toBe('image/jpeg');
     expect(PHOTO_JPEG_QUALITY).toBe(0.9);
   });
 
-  it('uses ImageCapture.takePhoto where there is one', async () => {
-    const takePhoto = vi.fn(async () => new Blob(['x'], { type: 'image/jpeg' }));
-    const { env, canvases } = fakeEnv({
-      ImageCapture: class {
-        takePhoto = takePhoto;
-      } as unknown as StillEnvironment['ImageCapture'],
-    });
-    await captureStill(video, { readyState: 'live' } as MediaStreamTrack, env);
-    expect(takePhoto).toHaveBeenCalled();
-    expect(canvases[0]).toMatchObject({ width: 4000, height: 3000, type: 'image/jpeg', quality: 0.9 });
-  });
-
-  it('falls back to the frame when takePhoto fails', async () => {
-    const { env, canvases } = fakeEnv({
-      ImageCapture: class {
-        takePhoto = async () => {
-          throw new Error('refused');
-        };
-      } as unknown as StillEnvironment['ImageCapture'],
-    });
-    await captureStill(video, { readyState: 'live' } as MediaStreamTrack, env);
-    expect(canvases[0]).toMatchObject({ width: 1920, height: 1080 });
-    expect(canvases[0]!.drawn[0]).toBe(video);
+  it('marks the shutter with the flash, or a fade with reduced motion', () => {
+    expect(shutterMark(false)).toBe('flash');
+    expect(shutterMark(true)).toBe('fade');
   });
 
   it('only shrinks a photo the upload cap would refuse', async () => {
@@ -245,10 +278,23 @@ describe('the camera itself', () => {
     expect(camera).toContain("t('uploadDocument.camera.uploadInstead')");
   });
 
-  it('goes full screen on a phone and inline on a desktop', () => {
-    expect(camera).toContain('setImmersiveCapture(true)');
-    expect(camera).toContain("layout={desktop ? 'inline' : 'immersive'}");
-    expect(camera).toContain("aspectRatio: '16/10'");
+  it('takes the surface on a phone, and the taller window on a desktop once the camera runs', () => {
+    expect(camera).toContain('const takesSurface = desktop ? windowed : true;');
+    expect(camera).toContain('setImmersiveCapture(takesSurface)');
+    expect(camera).toContain("const windowed = p.desktop && device !== 'none' && !needsPrimer && !failed;");
+    // The document camera's desktop window floor, and its full-bleed video.
+    expect(camera).toContain("windowed && 'xl:min-h-[min(720px,86vh)]'");
+    expect(read('steps/DocumentCaptureStep.tsx')).toContain('xl:min-h-[min(720px,86vh)]');
+    expect(camera).toContain("windowed && 'absolute inset-0'");
+    // The flow's close is in the camera's top bar wherever the header is hidden.
+    expect(camera).toContain('onClose={close}');
+  });
+
+  it("opens the document camera's remembered camera and offers its chooser", () => {
+    expect(camera).toContain('rememberChoice: true');
+    expect(camera).toContain('cameraChoice={cameraChoice}');
+    expect(camera).toContain('onChoose: camera.chooseCamera');
+    expect(camera).toContain('useLightLevel(camera.videoRef');
   });
 
   it('takes focus as it opens, and the hook gives it back to the trigger', () => {
@@ -271,9 +317,12 @@ describe('the scan is unchanged', () => {
   it('passes no photo-mode options to its overlays', () => {
     for (const rel of ['components/viewfinder/ImmersiveOverlay.tsx', 'components/viewfinder/InlineOverlay.tsx']) {
       const code = read(rel);
-      expect({ rel, close: code.includes('onClose') }).toEqual({ rel, close: false });
       expect({ rel, icon: code.includes('shutterIcon') }).toEqual({ rel, icon: false });
     }
+    // Close is in the scan's top bar only in the desktop window, whose header
+    // (and its close) the camera hides; a phone's scan bar keeps the chooser.
+    expect(read('components/viewfinder/InlineOverlay.tsx')).not.toContain('onClose');
+    expect(read('components/viewfinder/ImmersiveOverlay.tsx')).toContain('onClose={desktop ? onClose : null}');
     const bar = read('components/viewfinder/ImmersiveBottomBar.tsx');
     expect(bar).toContain('icon: ShutterIcon = ScanLine');
     expect(bar).toContain("label ?? t('uploadDocument.cameraBar.capture')");

@@ -19,19 +19,21 @@ describe('supportingDocumentsIntro', () => {
     expect(supportingDocumentsIntro(opt(2))).toContain('You can skip the rest.');
   });
 
-  // The asterisk is only worth explaining where it distinguishes something.
+  // No asterisk to explain (user decision 2026-12-11): each optional
+  // document carries its own "Optional" tag.
   it('counts the required ones when the list is mixed', () => {
     expect(supportingDocumentsIntro([...req(1), ...opt(2)])).toBe(
-      'We need 1 of these 3 documents to continue, marked with *. Upload the others if you have them.',
+      'We need 1 of these 3 documents to continue. Upload the ones marked Optional if you have them.',
     );
     expect(supportingDocumentsIntro([...req(2), ...opt(1)])).toBe(
-      'We need 2 of these 3 documents to continue, marked with *. Upload the others if you have them.',
+      'We need 2 of these 3 documents to continue. Upload the ones marked Optional if you have them.',
     );
   });
 
-  it('never explains the asterisk where it marks everything or nothing', () => {
-    expect(supportingDocumentsIntro(req(2))).not.toContain('*');
-    expect(supportingDocumentsIntro(opt(2))).not.toContain('*');
+  it('never mentions an asterisk', () => {
+    for (const slots of [req(2), opt(2), [...req(1), ...opt(2)]]) {
+      expect(supportingDocumentsIntro(slots)).not.toContain('*');
+    }
   });
 
   // No "document(s)": a plural in brackets is what copy does instead of

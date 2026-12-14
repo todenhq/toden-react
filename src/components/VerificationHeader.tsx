@@ -13,6 +13,7 @@ import { useText } from '../i18n';
 import { useOptionalVerificationConfig } from '../context/VerificationConfigContext';
 import { LanguageMenu } from './LanguageMenu';
 import { HeaderControls } from './HeaderControls';
+import { TestResultControl } from './TestResultControl';
 
 // The modal's chrome: org brand, window controls, and the flow's progress
 // indicator. Extracted from VerificationModal, which owns the flow state and the step
@@ -159,6 +160,9 @@ export function VerificationHeader({
         <HeaderBrand />
 
         <HeaderControls>
+          {/* The tester's Test result control, in Sandbox and Development
+              while the picker is offered (TestResultControl). */}
+          <TestResultControl />
           {/* The language picker, when the flow lets the person choose. */}
           {languageSelector && <LanguageMenu />}
           {showThemeToggle !== false && <ThemeToggle />}

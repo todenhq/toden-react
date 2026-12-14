@@ -50,6 +50,20 @@ const MIN_HEIGHT_FRACTION = 0.18;
  */
 const BORDER_MIN_FILL = 0.55;
 
+/**
+ * Printed features inside a card can make a straighter line than the card's
+ * own edge: the back of a voter's card has a barcode band whose top edge beats
+ * the card's top, and the search framed the card from there, so the photo cut
+ * the top off and kept the fingers below (user, 2026-12-12). Given the shape
+ * the step expects, a found rectangle is grown outward to a further border
+ * when that brings its shape closer to the expected one. An outer border may
+ * be fainter than a printed line (a light card on a light desk), so it needs
+ * only this fill.
+ */
+const OUTER_BORDER_MIN_FILL = 0.4;
+/** How much closer (log of the ratio) a grown rectangle must come to count. */
+const SHAPE_GAIN_MIN = 0.03;
+
 /** A rectangle in detection-canvas pixels. */
 export interface DetectRect {
   top: number;
@@ -80,6 +94,12 @@ export function findCardBounds(
   frameAspect = w / h,
   /** True while a long document is framed upright: search for the turned shape. */
   upright = false,
+  /**
+   * The document's own width over height, landscape (lib/document-guide.ts
+   * documentGuideAspect), when the step knows it: a found rectangle is then
+   * grown to the card's outer border (OUTER_BORDER_MIN_FILL).
+   */
+  expectedAspect?: number,
 ): DetectRect | null {
   const squash = frameAspect / (w / h);
   const ratioMin = upright ? UPRIGHT_RATIO_MIN : RATIO_MIN;
@@ -168,7 +188,86 @@ export function findCardBounds(
     }
   }
 
-  return best;
+  if (!best || !expectedAspect || !(expectedAspect > 0)) return best;
+  const target = upright ? 1 / expectedAspect : expectedAspect;
+  return growToShape(best, {
+    target,
+    squash,
+    ratioMin,
+    ratioMax,
+    frameArea,
+    hPeaks,
+    vPeaks,
+    fills: {
+      row: (row, left, right) => horizontalFill(gy, row, left, right, w, h, hThresh),
+      col: (col, top, bottom) => verticalFill(gx, col, top, bottom, w, h, vThresh),
+    },
+  });
+}
+
+/**
+ * Grows a found rectangle outward, one side at a time, to a further border
+ * that brings its shape closer to `target` (see OUTER_BORDER_MIN_FILL). A
+ * printed line inside the card never matches the card's shape better than the
+ * card's own edge, so the rectangle only ever grows to the card, and a
+ * rectangle already the right shape is left as it is.
+ */
+export function growToShape(
+  start: DetectRect,
+  o: {
+    target: number;
+    squash: number;
+    ratioMin: number;
+    ratioMax: number;
+    frameArea: number;
+    hPeaks: number[];
+    vPeaks: number[];
+    fills: {
+      row: (row: number, left: number, right: number) => number;
+      col: (col: number, top: number, bottom: number) => number;
+    };
+  },
+): DetectRect {
+  const miss = (r: DetectRect) => Math.abs(Math.log(((r.right - r.left) / (r.bottom - r.top)) * o.squash / o.target));
+  const fits = (r: DetectRect, grown: keyof DetectRect) => {
+    const ratio = ((r.right - r.left) / (r.bottom - r.top)) * o.squash;
+    if (ratio < o.ratioMin || ratio > o.ratioMax) return false;
+    if (((r.right - r.left) * (r.bottom - r.top)) / o.frameArea > MAX_AREA_FRACTION) return false;
+    // The grown side may be fainter; the two sides it lengthens must still hold.
+    const need = (side: keyof DetectRect) => (side === grown ? OUTER_BORDER_MIN_FILL : BORDER_MIN_FILL);
+    return (
+      o.fills.row(r.top, r.left, r.right) >= need('top') &&
+      o.fills.row(r.bottom, r.left, r.right) >= need('bottom') &&
+      o.fills.col(r.left, r.top, r.bottom) >= need('left') &&
+      o.fills.col(r.right, r.top, r.bottom) >= need('right')
+    );
+  };
+
+  let rect = start;
+  // At most once per side: each step strictly improves the shape.
+  for (let pass = 0; pass < 4; pass++) {
+    const now = miss(rect);
+    let next: DetectRect | null = null;
+    let nextMiss = now - SHAPE_GAIN_MIN;
+    const tryRect = (r: DetectRect, grown: keyof DetectRect) => {
+      const m = miss(r);
+      if (m < nextMiss && fits(r, grown)) {
+        next = r;
+        nextMiss = m;
+      }
+    };
+    for (const row of o.hPeaks) {
+      if (row < rect.top) tryRect({ ...rect, top: row }, 'top');
+      if (row > rect.bottom) tryRect({ ...rect, bottom: row }, 'bottom');
+    }
+    for (const col of o.vPeaks) {
+      if (col < rect.left) tryRect({ ...rect, left: col }, 'left');
+      if (col > rect.right) tryRect({ ...rect, right: col }, 'right');
+    }
+    if (!next) break;
+    rect = next;
+  }
+  return rect;
 }
 
 /**

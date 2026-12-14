@@ -1,11 +1,20 @@
+import { uploadFileMetadata, type FileMetadataValues } from '../lib/file-metadata';
 import type { SavedAddress } from '../lib/address-book';
+import { sampleImageOnApi } from '../lib/sample-documents';
+import { sandboxTestIdsFrom, type SandboxTestId } from '../lib/test-ids';
+import { testContactsFrom, type TestContact, type TestContactChannel } from '../lib/test-contacts';
 import { SDK_VERSION } from '../utils/device-metadata';
-import { uploadDeviceIdHeader } from '../lib/upload-device-id';
+import { DEVICE_ID_HEADER, uploadDeviceIdHeader } from '../lib/upload-device-id';
+import { persistentDeviceId } from '../lib/fingerprint';
 import { recordNetworkFailure } from '../lib/journey';
-import { appendUploadSession } from '../lib/upload-session';
+import { appendUploadSession, uploadSessionField } from '../lib/upload-session';
+import { uploadCamera } from '../lib/capture-cameras';
+import { browserOffline, UPLOAD_TIMEOUT_MS, UploadOfflineError, UploadTimeoutError } from '../lib/upload-error';
 import { compactDrawing, type SignatureDrawing } from '../lib/signature';
 import { businessSearchQuery, type BusinessSearchParams } from '../lib/business-search';
 import { livenessFailedResult, type LivenessFailedResult } from '../lib/liveness-attempts';
+import type { BiometricConsentAgreeRequest, BiometricConsentCheckRequest } from '../lib/biometric-consent';
+import { createContactEngineApi } from './contact-engine-api';
 import { parseDirectionPlan, type DirectionPlan, type PlanRequest } from '../liveness/direction-plan';
 
 export class VerificationApiError extends Error {
@@ -81,6 +90,44 @@ export type UploadCapture = 'camera' | 'upload';
 /** Extra fields an upload can carry. */
 export interface UploadOptions {
   capture?: UploadCapture;
+  /**
+   * The readable name of the camera that took this capture, sent as `camera`.
+   * Absent, the camera last opened for this kind of capture is named
+   * (lib/capture-cameras.ts); never sent for a file, a sample or a signature.
+   */
+  camera?: string;
+  /**
+   * Sandbox only: the server's sample document picked in place of a capture
+   * (lib/sample-documents.ts). The file is then never sent: the server stores
+   * its own copy of the sample and answers its mediaId.
+   */
+  sampleId?: string;
+  /**
+   * The original file's own details, read before it was compressed
+   * (lib/file-metadata), sent as `fileMetadata`. Absent, a live capture sends
+   * its camera's and a picked file is read as it is sent; null sends none.
+   */
+  fileMetadata?: FileMetadataValues | null;
+}
+
+/** One of the server's Sandbox sample documents (`GET /api/v1/sample-documents`). */
+export interface SampleDocument {
+  id: string;
+  kind: 'id_front' | 'id_back' | 'passport' | 'proof_of_address' | 'supporting_document' | 'business_document';
+  label: string;
+  mediaTypes: MediaUploadType[];
+  /**
+   * The specific documents it is, by the keys an input asks with (a proof of
+   * address kind, a supporting document's key, a company document type).
+   * Absent from an older server,
+   * which then offers no sample for an input that names its document.
+   */
+  documents?: string[];
+  /** On an ID card front: the id of the same card's back. Absent from an older server. */
+  backId?: string;
+  imageUrl: string;
+  width: number;
+  height: number;
 }
 
 /** Response from `POST /api/v1/upload` — the stored mediaId. */
@@ -148,6 +195,8 @@ export interface DocumentCaptureCheckResponse {
 
 export interface VerifyRequest {
   country: string;
+  /** Sandbox and Development only: the result a tester picked (lib/test-result.ts). Core ignores it in Production. */
+  testOutcome?: import('../lib/test-result').TestOutcome;
   idType: string;
   idNumber?: string;
   /** Multi-ID: the committed slots, in pick order (2-3). idType/idNumber above
@@ -172,6 +221,13 @@ export interface VerifyRequest {
     registrationNumber: string;
     registrationName?: string;
     product?: string;
+    /** The registry region (ISO 3166-2) chosen, where the register is split
+     *  by state or region. Never sent with `regionNotListed`. */
+    subdivisionCode?: string;
+    /** "My state or region isn't listed": Core asks no register and treats the
+     *  company as not found, so the workflow's not-found rule decides. Sent
+     *  only when true. */
+    regionNotListed?: boolean;
     /**
      * Contact email for key-people verification — the server emails this
      * address the invite links when the workflow's `keyPeople.invite.channel`
@@ -451,7 +507,8 @@ export interface SdkConfigResponse {
    * The platform's off switch for the camera colour check: `false` when off
    * for the organisation, absent when on (lib/camera-colour-switch.ts).
    */
-  cameraColourCheck?: boolean;
+  cameraColourCheck?: boolean;  /** The tester's result card (lib/test-result.ts): `true` only in Sandbox and Development while the platform switch is on, absent otherwise. */
+  testResultPicker?: boolean;
 }
 
 /** One Places autocomplete suggestion. */
@@ -607,6 +664,8 @@ export interface WorkflowConfigPayload {
    * option, and never copied from props.
    */
   cameraColourCheck?: boolean;
+  /** The tester's result card (lib/test-result.ts): served by Core only, `true` in Sandbox and Development while the switch is on. */
+  testResultPicker?: boolean;
   /** Contact verification step configurations (email/phone OTP). */
   emailVerification?: {
     enabled?: boolean;
@@ -789,6 +848,8 @@ export interface HandoffSessionSnapshot {
    * when on (lib/camera-colour-switch.ts). Never sent by the SDK.
    */
   cameraColourCheck?: boolean;
+  /** The tester's result card (lib/test-result.ts), on a snapshot Core serves. Never sent by the SDK. */
+  testResultPicker?: boolean;
   /** Contact verification step configurations (email/phone OTP). */
   emailVerification?: {
     enabled?: boolean;
@@ -830,6 +891,19 @@ export interface HandoffSessionSnapshot {
   /** `email` and `phone` fill the contact steps on the phone too. */
   userData?: { firstName?: string; lastName?: string; dateOfBirth?: string; email?: string; phone?: string };
   assetsBasePath?: string;
+  /**
+   * "Use your phone instead" at a capture step: the steps the phone takes, and
+   * whether it then gives the flow back to the computer (lib/phone-capture.ts).
+   * Kept by the server only on a phone session bound to this attempt.
+   */
+  handBack?: PhoneCaptureHandBack;
+}
+
+/** The capture steps a phone takes for the computer, and what happens after them. */
+export interface PhoneCaptureHandBack {
+  steps: Array<'document-capture' | 'liveness' | 'proof-of-address' | 'business-documents' | 'supporting-documents'>;
+  /** `return`: the computer carries on after the steps. `finish`: the phone finishes the verification. */
+  after: 'return' | 'finish';
 }
 
 /** Response from `POST /api/v1/session`. */
@@ -878,17 +952,30 @@ export interface CreateHandoffSessionResponse {
   expiresAt: string;
 }
 
-export type HandoffSessionStatus = 'pending' | 'opened' | 'submitted' | 'expired' | 'declined';
+/** `returned`: a capture phone took the photos and gave the flow back to this device. */
+export type HandoffSessionStatus = 'pending' | 'opened' | 'submitted' | 'expired' | 'declined' | 'returned';
 
 /** Response from `GET /api/v1/session/:sessionId` (desktop poll, no PII). */
 export interface HandoffSessionStatusResponse {
   status: HandoffSessionStatus;
+  /** Where to carry on, on `returned`: the phone's progress, pruned like a resume's. */
+  progress?: {
+    step?: string;
+    mediaIds?: Record<string, string>;
+    data?: Record<string, unknown>;
+  };
   verificationId?: string;
   verificationStatus?: VerificationStatusResponse['status'];
   /** Why the session was declined (`contact_attempts_exceeded`), on `DECLINED`. */
   reasonCode?: string;
   /** The server's own sentence for a declined session, when it sends one. */
   message?: string;
+  /**
+   * True on a capture phone's own session once the computer took the
+   * verification back ("Use this computer instead"): the phone shows that it
+   * ended, and the server refuses anything it sends.
+   */
+  continuedOnComputer?: boolean;
 }
 
 /** Response from `GET /api/v1/session/by-token/:token/bootstrap` (phone side). */
@@ -1078,6 +1165,34 @@ function reach(url: string, init: RequestInit): Promise<Response> {
   });
 }
 
+/**
+ * An upload's fetch (lib/upload-error.ts): not sent at all while the browser
+ * reports no connection, so the upload error sheet says so at once rather
+ * than after a wait, and given up after UPLOAD_TIMEOUT_MS so a stalled upload
+ * never spins for ever. Both are recorded on the journey as a request that
+ * never reached the server.
+ */
+async function sendUpload(url: string, init: RequestInit): Promise<Response> {
+  if (browserOffline()) {
+    const offline = new UploadOfflineError();
+    recordNetworkFailure(offline);
+    throw offline;
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, UPLOAD_TIMEOUT_MS);
+  try {
+    return await reach(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    throw timedOut ? new UploadTimeoutError() : err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createVerificationApi(baseUrl: string, apiKey: string) {
   const base = `${baseUrl}/api/v1`;
   const headers = baseHeaders(apiKey);
@@ -1097,7 +1212,55 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
     return handleResponse<T>(res);
   }
 
+  // POST /upload/sample: Sandbox only. The server stores its own copy of the
+  // picked sample as this caller's upload and answers its mediaId, exactly as
+  // an upload would; the server refuses it outside Sandbox.
+  async function pickSampleDocument(sampleId: string, type: MediaUploadType): Promise<string> {
+    const res = await reach(`${base}/upload/sample`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json', ...uploadDeviceIdHeader() },
+      body: JSON.stringify({ sampleId, type, ...uploadSessionField() }),
+    });
+    const { mediaId } = await handleResponse<UploadResponse>(res);
+    return mediaId;
+  }
+
   return {
+    /** Where this client reaches the API (`<server>/api/v1`): the API's own images are loaded from here (lib/logo-on-api.ts). */
+    apiBase: base,
+
+    /**
+     * The server's Sandbox sample documents, offered in place of a capture.
+     * Sandbox only: the server refuses the list anywhere else.
+     */
+    async sampleDocuments(): Promise<SampleDocument[]> {
+      const { samples } = await request<{ samples: SampleDocument[] }>('/sample-documents');
+      // On the address this SDK reaches the API at, whatever the server calls itself.
+      return samples.map((s) => ({ ...s, imageUrl: sampleImageOnApi(s.imageUrl, base) }));
+    },
+
+    /**
+     * The published test IDs of one ID type, one per outcome, for the tester's
+     * "Test data" picker (lib/test-ids.ts). Sandbox and Development only: the
+     * server answers 404 anywhere else.
+     */
+    async sandboxTestIds(country: string, idType: string): Promise<SandboxTestId[]> {
+      const query = new URLSearchParams({ country, idType });
+      return sandboxTestIdsFrom(await request<unknown>(`/sandbox/test-ids?${query}`));
+    },
+
+    /**
+     * The test numbers (for the dial-code `country`) or test emails, one per
+     * delivery outcome, for the tester's "Test data" picker on the phone and
+     * email steps (lib/test-contacts.ts). Sandbox and Development only: the
+     * server answers 404 anywhere else.
+     */
+    async sandboxTestContacts(channel: TestContactChannel, country?: string | null): Promise<TestContact[]> {
+      const query = new URLSearchParams({ channel });
+      if (channel === 'phone' && country) query.set('country', country);
+      return testContactsFrom(await request<unknown>(`/sandbox/test-contacts?${query}`), channel);
+    },
+
     /**
      * Where the Toden voice clips for the spoken liveness prompts are served
      * (`{voiceAssetsUrl}/manifest.json`, then one clip per phrase). Public, no
@@ -1140,6 +1303,11 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
     /** Registry regions for a country. Empty when it has a single register. */
     async businessRegions(country: string): Promise<{ regions: { code: string; name: string }[] }> {
       return request(`/business/regions?country=${encodeURIComponent(country)}`);
+    },
+
+    /** The register country's company types, in their own names. Empty when none are known (lib/company-types.ts). */
+    async businessCompanyTypes(country: string): Promise<{ companyTypes: string[] }> {
+      return request(`/business/company-types?country=${encodeURIComponent(country)}`);
     },
 
     /**
@@ -1208,6 +1376,13 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
           registrationNumber?: string | null;
         }>;
       } | null;
+      /**
+       * Only on `found: false` in a KYB flow: the company details the
+       * applicant types in instead (company-details field keys, plus
+       * `registrationName`). The flow then continues
+       * (lib/business-register-gap.ts). Absent on an older server.
+       */
+      registerGap?: { requiredFields: string[] };
     }> {
       return request('/business/select', { method: 'POST', body: JSON.stringify(body) });
     },
@@ -1257,9 +1432,31 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
       });
     },
 
+    /**
+     * A small preview of an upload this session already holds, for a restored
+     * step to show again (lib/restored-media.ts). Saved progress carries only
+     * media ids, so after a resume or a phone's hand-back this is the only way
+     * to the picture. The server sends a JPEG of at most 640px, never the
+     * original and never a PDF, and only to the device that started the
+     * session: the device reference the session start sent rides as
+     * `X-Myaza-Device-Id`. Rejects on any refusal; the caller falls back to
+     * the ticked page.
+     */
+    async sessionMediaPreview(sessionId: string, mediaId: string): Promise<Blob> {
+      const device = persistentDeviceId();
+      const res = await reach(
+        `${base}/session/${encodeURIComponent(sessionId)}/media/${encodeURIComponent(mediaId)}`,
+        { headers: { ...headers, ...(device ? { [DEVICE_ID_HEADER]: device } : {}) } },
+      );
+      if (!res.ok) await handleResponse<never>(res);
+      return res.blob();
+    },
+
     // Single multipart upload: the file bytes are POSTed to our server, which
     // stores them in R2 and returns the mediaId referenced later by /verify.
     async upload(file: Blob, type: MediaUploadType, opts: UploadOptions = {}): Promise<string> {
+      // A Sandbox sample: nothing is sent, the server stores its own copy.
+      if (opts.sampleId) return pickSampleDocument(opts.sampleId, type);
       const form = new FormData();
       // Send a named File with a normalized mimeType (codec params stripped) so
       // the multipart part's Content-Type matches the server's allowlist.
@@ -1267,13 +1464,20 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
       form.append('type', type);
       // Camera or file, shown on the result. A server that predates it ignores it.
       if (opts.capture) form.append('capture', opts.capture);
+      // Which camera took it (lib/capture-cameras.ts), only for a live capture.
+      const camera = uploadCamera(type, opts);
+      if (camera) form.append('camera', camera);
+      // The original's own details (lib/file-metadata): best effort, bounded,
+      // never a reason to fail the upload. A server that predates it ignores it.
+      const details = await uploadFileMetadata(file, type, opts);
+      if (details) form.append('fileMetadata', JSON.stringify(details));
       // The attempt session, so the server can count a document's retries.
       appendUploadSession(form);
 
       // Don't set Content-Type — the browser adds the multipart boundary itself.
       // The per-install id rides every upload (Device Intelligence; omitted
       // when the workflow turns it off or storage holds no id).
-      const res = await reach(`${base}/upload`, {
+      const res = await sendUpload(`${base}/upload`, {
         method: 'POST',
         headers: { ...headers, ...uploadDeviceIdHeader() },
         body: form,
@@ -1287,7 +1491,7 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
      * strokes and stores it as a supporting document; returns its mediaId.
      */
     async uploadSignature(drawing: SignatureDrawing): Promise<string> {
-      const res = await reach(`${base}/upload/signature`, {
+      const res = await sendUpload(`${base}/upload/signature`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json', ...uploadDeviceIdHeader() },
         body: JSON.stringify(compactDrawing(drawing)),
@@ -1349,6 +1553,24 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
       }
     },
 
+    /**
+     * Whether this session must ask for biometric consent before its first
+     * face capture (lib/biometric-consent.ts). The raw answer: the caller reads
+     * it defensively and treats any failure as "do not ask".
+     */
+    async biometricConsentCheck(body: BiometricConsentCheckRequest, signal?: AbortSignal): Promise<unknown> {
+      return request<unknown>('/biometric-consent/check', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      });
+    },
+
+    /** Record that the person agreed to the consent text they were shown. */
+    async biometricConsentAgree(body: BiometricConsentAgreeRequest): Promise<unknown> {
+      return request<unknown>('/biometric-consent/agree', { method: 'POST', body: JSON.stringify(body) });
+    },
+
     async verify(body: VerifyRequest): Promise<VerifyResponse> {
       return request<VerifyResponse>('/verify', {
         method: 'POST',
@@ -1372,6 +1594,8 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
       maxAttempts?: number;
       /** The attempt, so the server reads these settings from its pinned workflow. */
       sessionId?: string;
+      /** The WhatsApp opt-in the person gave on the phone step (phone only). */
+      consent?: { whatsappOptIn: { noticeId: string; locale: string; shownAt: string; fallbackShown: boolean } };
     }): Promise<{ challengeId: string; expiresAt: string; deliveryChannel: string; codeLength?: number }> {
       return request('/contact/send', { method: 'POST', body: JSON.stringify(body) });
     },
@@ -1391,6 +1615,7 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
     }): Promise<{ verified: boolean; token: string }> {
       return request('/contact/check', { method: 'POST', body: JSON.stringify(body) });
     },
+    ...createContactEngineApi(base, headers, handleResponse),
 
     // ── Maximum liveness attempts (lib/liveness-attempts.ts) ───────────────
 
@@ -1607,6 +1832,18 @@ export function createVerificationApi(baseUrl: string, apiKey: string) {
     async cancelHandoffSession(sessionId: string): Promise<{ cancelled: boolean }> {
       return request<{ cancelled: boolean }>(`/session/${encodeURIComponent(sessionId)}`, {
         method: 'DELETE',
+      });
+    },
+
+    /**
+     * Phone: the capture steps the computer asked for are done; give the flow
+     * back with the progress made here. 409 `hand_back_refused` means the
+     * verification stays on this phone and finishes here.
+     */
+    async handBackSession(sessionId: string, progress: unknown): Promise<{ handedBack: boolean }> {
+      return request<{ handedBack: boolean }>(`/session/${encodeURIComponent(sessionId)}/hand-back`, {
+        method: 'POST',
+        body: JSON.stringify({ progress }),
       });
     },
 

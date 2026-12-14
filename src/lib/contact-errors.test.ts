@@ -20,9 +20,9 @@ describe('describeSendError', () => {
     expect(describeSendError(refusal({ error: 'invalid_destination', reason: 'something_else' }))).toBe(old);
   });
 
-  it('keeps the rate limit copy', () => {
+  it('words a send limit without blaming the person', () => {
     expect(describeSendError(refusal({ error: 'send_rate_limited' }))).toBe(
-      'Too many codes requested. Please wait a while and try again.',
+      "We can't send a code right now. Please wait a moment and try again.",
     );
   });
 });

@@ -94,26 +94,25 @@ export function KeyPersonSheet({
   return (
     <Drawer direction={direction} {...sheet.rootProps}>
       <DrawerContent direction={direction}>
-        <SheetHeader
-          direction={direction}
-          title={t(
-            mode === 'add'
-              ? ADD_TITLES[section]
-              : draft.isCorporate
-                ? 'keyPeople.sheet.editCompany'
-                : 'keyPeople.sheet.editPerson',
-          )}
-          onClose={sheet.close}
-        />
-
         <div
           className={cn(
-            // 24px in from the sheet's edges on every width, as the titled
-            // header above it (2026-12-02).
-            'overflow-y-auto px-6 pb-2 pt-1',
+            // 24px in from the sheet's edges on every width (2026-12-02). The
+            // title scrolls with the form, under the pinned bar (2026-12-12).
+            'overflow-y-auto overscroll-contain px-6 pb-2 pt-1',
             direction === 'right' ? 'flex-1' : 'max-h-[65vh]',
           )}
         >
+          <SheetHeader
+            direction={direction}
+            title={t(
+              mode === 'add'
+                ? ADD_TITLES[section]
+                : draft.isCorporate
+                  ? 'keyPeople.sheet.editCompany'
+                  : 'keyPeople.sheet.editPerson',
+            )}
+            onClose={sheet.close}
+          />
           <KeyPersonForm
             emailRequiredFor={emailRequiredFor}
             defaultCountry={defaultCountry}

@@ -8,6 +8,7 @@
 // Mirrors the React Native SDK's components/viewfinder/photoMode.ts.
 
 import { IMAGE_MAX_BYTES } from './upload-limits';
+import type { LightLevel } from './light-level';
 
 /**
  * Photo mode's own words, as text keys (fixed, not customisable, beside the
@@ -25,6 +26,8 @@ export const PHOTO_COPY = {
   fitEntrance: 'uploadDocument.photo.fitEntrance',
   /** Shown when the device has no camera at all. */
   noCamera: 'general.camera.notFound',
+  /** Over the frozen frame, the moment the shutter is pressed. */
+  taken: 'uploadDocument.photo.taken',
 } as const;
 
 /**
@@ -42,6 +45,26 @@ export const PHOTO_SHUTTER = {
 /** The caller's optional instruction, as the neutral pill shows it; null for none. */
 export function photoHint(instruction: string | null | undefined): string | null {
   return instruction?.trim() || null;
+}
+
+/** The document camera's light warnings, as text keys. */
+export const PHOTO_LIGHT_COPY = {
+  bright: 'uploadDocument.camera.tooBright',
+  dark: 'uploadDocument.camera.tooDark',
+} as const;
+
+/**
+ * The line under the top bar: the document camera's light warning while the
+ * light is wrong (amber, `warning`), else the caller's own instruction
+ * (neutral), else nothing. Only a warning; the shutter still takes the photo.
+ */
+export function photoLightHint(
+  level: LightLevel,
+  instruction: string | null,
+  t: (key: string) => string,
+): { hint: string | null; tone: 'neutral' | 'warning' } {
+  if (level === 'bright' || level === 'dark') return { hint: t(PHOTO_LIGHT_COPY[level]), tone: 'warning' };
+  return { hint: instruction, tone: 'neutral' };
 }
 
 /**
@@ -94,8 +117,6 @@ export function photoFileName(subject: string | null | undefined): string {
 
 /** JPEG at quality 0.9, as the system camera path used to deliver. */
 export const PHOTO_JPEG_QUALITY = 0.9;
-/** How long `ImageCapture.takePhoto` may take before the frame is used instead. */
-export const TAKE_PHOTO_TIMEOUT_MS = 4000;
 
 interface StillCanvas {
   width: number;
@@ -106,25 +127,19 @@ interface StillCanvas {
 
 /** The pieces of the browser the capture uses, injectable for tests. */
 export interface StillEnvironment {
-  /** `window.ImageCapture`, or undefined where the browser has none. */
-  ImageCapture?: new (track: MediaStreamTrack) => { takePhoto(settings?: object): Promise<Blob> };
   createCanvas: (width: number, height: number) => StillCanvas;
-  /** Decodes the camera's own photo so it can be re-encoded. */
-  decode?: (blob: Blob) => Promise<{ width: number; height: number; close?: () => void }>;
+}
+
+/** A canvas of the given size, as the page draws it. */
+export function browserCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
 }
 
 export function browserStillEnvironment(): StillEnvironment {
-  const w = typeof window === 'undefined' ? undefined : (window as unknown as Record<string, unknown>);
-  return {
-    ImageCapture: w?.ImageCapture as StillEnvironment['ImageCapture'],
-    createCanvas: (width, height) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      return canvas as unknown as StillCanvas;
-    },
-    decode: typeof createImageBitmap === 'function' ? (blob) => createImageBitmap(blob) : undefined,
-  };
+  return { createCanvas: (width, height) => browserCanvas(width, height) as unknown as StillCanvas };
 }
 
 function encode(canvas: StillCanvas, quality: number): Promise<Blob> {
@@ -162,51 +177,56 @@ export async function encodeStill(
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
+/**
+ * The frame on screen at the shutter, drawn at the video's native resolution
+ * in the same tick as the press: the camera shows it over the feed (the frozen
+ * frame) and encodes it (encodeStill) as the photo. That frame is the photo,
+ * not a still taken after it (`ImageCapture.takePhoto` refocused and took up to
+ * 4 s on some phones, after the person had been told to put the document
+ * down; user, 2026-12-12: "it waits a little for 1–3 seconds"). The feed is
+ * the document camera's own size (lib/capture-settings documentCaptureSize),
+ * the one the scan's photos are taken at. Null while the video has no picture.
+ */
+export function freezeFrame<C extends StillCanvas>(
+  video: { videoWidth: number; videoHeight: number },
+  createCanvas: (width: number, height: number) => C,
+): C | null {
+  const { videoWidth: width, videoHeight: height } = video;
+  if (!width || !height) return null;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, width, height);
+  return canvas;
 }
 
 /**
- * The full-resolution still. `ImageCapture.takePhoto` where the browser has
- * it (the sensor's own resolution, not the preview's); otherwise, or if it
- * fails, the current frame of the video at the video's native resolution.
- * Either way a JPEG at quality 0.9.
+ * The shutter, in order: the frame is frozen and `frozen` hears it in the same
+ * tick as the press (the camera draws it over the feed with the flash and
+ * "Got it"), and only then is it encoded; `photo` hears the encoded still,
+ * `failed` a frame that could not be encoded (the live feed comes back). False
+ * when there was no picture to freeze, so nothing happened.
  */
-export async function captureStill(
-  video: { videoWidth: number; videoHeight: number },
-  track: MediaStreamTrack | null,
-  env: StillEnvironment = browserStillEnvironment(),
-): Promise<Blob> {
-  if (env.ImageCapture && env.decode && track && track.readyState !== 'ended') {
-    try {
-      const photo = await withTimeout(new env.ImageCapture(track).takePhoto(), TAKE_PHOTO_TIMEOUT_MS);
-      const bitmap = await env.decode(photo);
-      try {
-        if (bitmap.width > 0 && bitmap.height > 0) {
-          return await encodeStill(env, bitmap, bitmap.width, bitmap.height);
-        }
-      } finally {
-        bitmap.close?.();
-      }
-    } catch {
-      // Fall through to the frame: takePhoto is refused on some cameras.
-    }
-  }
-  const { videoWidth: width, videoHeight: height } = video;
-  if (!width || !height) throw new Error('The camera has no picture yet.');
-  return encodeStill(env, video, width, height);
+export function takeFrozenPhoto<C extends StillCanvas>(p: {
+  video: { videoWidth: number; videoHeight: number };
+  createCanvas: (width: number, height: number) => C;
+  encode: (frame: C) => Promise<Blob>;
+  frozen: (frame: C) => void;
+  photo: (blob: Blob) => void;
+  failed: () => void;
+}): false | Promise<void> {
+  const frame = freezeFrame(p.video, p.createCanvas);
+  if (!frame) return false;
+  p.frozen(frame);
+  return p.encode(frame).then(p.photo, p.failed);
+}
+
+/**
+ * What marks the shutter over the frozen frame: the white flash, or with
+ * reduced motion a dim veil fading in instead (no flash).
+ */
+export function shutterMark(reduceMotion: boolean): 'flash' | 'fade' {
+  return reduceMotion ? 'fade' : 'flash';
 }
 
 /** The still as the File the step's file input would have handed over. */

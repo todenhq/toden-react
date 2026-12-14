@@ -9,6 +9,8 @@ import { FlowLanguageRoot } from '../i18n/FlowLanguageRoot';
 import { overlayApplicantWorkflow } from '../lib/workflow-merge';
 import { documentCaptureNeedsCamera } from '../lib/document-capture-methods';
 import { HostedFlowInner } from './HostedFlowInner';
+import { PhoneCaptureRunContext } from '../lib/phone-capture-context';
+import { phoneOpeningRestore } from '../lib/phone-capture';
 import { HANDOFF_TOKEN_PREFIX } from './token';
 import type { HandoffBootstrapResponse, VerificationApi } from '../services/api';
 import type { VerificationError, VerificationSubmission, VerificationResult } from '../types/verification';
@@ -32,6 +34,7 @@ import type { SubjectType, WorkflowBusinessConfig } from '../types/business';
 import { handoffCaptureNeeded } from '../lib/handoff-capture';
 import { applyAppCountry, hostedCountry, type AppCountryConfig } from '../lib/app-country';
 import { servedCameraColourCheck } from '../lib/camera-colour-switch';
+import { servedTestResultPicker } from '../lib/test-result';
 // The hosted flow itself: providers seeded from the session's config snapshot,
 // wrapping the same steps an embedded <Verification/> runs. Split out of
 // HostedVerification.tsx, which is now just the entry point and its three terminal
@@ -89,7 +92,9 @@ export function HostedFlow({
     ...snap,
     subjectType: isBusiness ? 'business' : snap.subjectType,
   });
-  const cameraNeeded = snap.deviceHandoff !== false && captureNeeded;
+  // A capture phone's own flow (lib/phone-capture.ts) never hands off again.
+  const handBack = snap.handBack ?? null;
+  const cameraNeeded = snap.deviceHandoff !== false && captureNeeded && !handBack;
   // The country named for this person: the link's own (`?country=`) first,
   // else the one the session carries from the app that minted it. Applied onto
   // the countries the flow offers, exactly as the embedded SDK applies its
@@ -99,6 +104,15 @@ export function HostedFlow({
   const placed = applyAppCountry<AppCountryConfig>(
     { country: leg.country, countries: leg.countries as Array<{ country: string }> | undefined, lockCountry: locked },
     named,
+  );
+  // A returning capture phone restores the computer's progress before its
+  // first paint and opens on the step it was scanned for, never an earlier
+  // one (lib/phone-capture.ts). Every other flow restores in HostedSessionSync.
+  const phoneRestore = phoneOpeningRestore(
+    handBack,
+    bootstrap.progress,
+    { countries: placed.countries as Array<{ country: string }> | undefined },
+    { bankAccount: snap.bankAccount as WorkflowBankAccountConfig | undefined, business: isBusiness },
   );
   // What a phone continuing this session must carry too.
   const carried = placed.appCountry ? { ...snap, appCountry: placed.appCountry, lockCountry: locked } : snap;
@@ -114,10 +128,13 @@ export function HostedFlow({
     addressBook: bootstrap.addressBook,
     // The platform's switch, from the snapshot Core served (lib/camera-colour-switch.ts).
     cameraColourCheck: servedCameraColourCheck(snap.cameraColourCheck),
+    // The tester's result card, from the same snapshot (lib/test-result.ts).
+    testResultPicker: servedTestResultPicker(snap.testResultPicker),
   };
 
   return (
-    <VerificationProvider>
+    <PhoneCaptureRunContext.Provider value={handBack}>
+    <VerificationProvider initialRestore={phoneRestore ?? undefined}>
       <HostedLifecycle onStart={onStart} onStepChange={onStepChange} />
       <VerificationConfigProvider
         apiKey={`${HANDOFF_TOKEN_PREFIX}${token}`}
@@ -200,7 +217,7 @@ export function HostedFlow({
             config provider: outside it, every hosted link crashed on load
             (incident 2026-11-23, @toden/react 4.4.0). */}
         <FlowLanguageRoot>
-        <HostedSessionSync sessionId={bootstrap.sessionId} progress={bootstrap.progress} bootstrap={bootstrap} api={api} />
+        <HostedSessionSync sessionId={bootstrap.sessionId} progress={phoneRestore ? undefined : bootstrap.progress} bootstrap={bootstrap} api={api} />
         <HostedFlowInner
           snapshot={carried}
           cameraNeeded={cameraNeeded}
@@ -222,6 +239,7 @@ export function HostedFlow({
         </FlowLanguageRoot>
       </VerificationConfigProvider>
     </VerificationProvider>
+    </PhoneCaptureRunContext.Provider>
   );
 }
 

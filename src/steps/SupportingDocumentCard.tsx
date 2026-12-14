@@ -1,13 +1,18 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { BadgeCheck, Camera, Check, FileText, Loader2, PenLine, Upload, X } from '../components/icons';
+import { BadgeCheck, Check, FileText, PenLine, X } from '../components/icons';
 import { SheetTile, TileBadge } from '../components/SheetParts';
-import { SignaturePreview } from '../components/SignaturePreview';
-import { UploadedFileThumb, UploadedImageTile, isImageFile } from '../components/UploadedFilePreview';
+import { RestoredSignaturePreview, SignaturePreview } from '../components/SignaturePreview';
+import { UploadedDocumentCard } from '../components/UploadedDocumentCard';
+import { PendingPhotoCard } from '../components/PendingPhotoCard';
+import type { PendingPhoto } from '../lib/photo-save';
 import { useText } from '../i18n';
+import { OptionalTag } from '../components/ui/field';
 import { BUSINESS_DOC_ACCEPTED_MIMES } from './BusinessDocumentSlot';
 import { SupportingDocumentSignature } from './SupportingDocumentSignature';
+import { PoaUploadActions } from './PoaUploadActions';
+import { supportingTileCapture } from './supporting-document-tiles';
 import type { SignatureDrawing } from '../lib/signature';
 
 interface SupportingDocumentCardProps {
@@ -23,6 +28,8 @@ interface SupportingDocumentCardProps {
   fileName: string | null;
   /** The in-memory File for a thumbnail (null after a remount lost it). */
   file: File | null;
+  /** The upload's id: a restored one (no File, no strokes) is fetched back to be shown. */
+  mediaId?: string | null;
   uploading: boolean;
   error: string | null;
   onPick: (file: File) => void;
@@ -37,6 +44,12 @@ interface SupportingDocumentCardProps {
   onSign: (drawing: SignatureDrawing) => void;
   /** A camera document: open the SDK's own camera (components/PhotoCamera). */
   onTakePhoto: () => void;
+  /** "Use a sample document", in Sandbox (components/SampleDocumentAction). */
+  sampleAction?: React.ReactNode;
+  /** A camera photo of this document, shown while it saves or after its save failed. */
+  pendingPhoto?: PendingPhoto | null;
+  /** Try again: the same photo. */
+  onRetryPhoto?: () => void;
 }
 
 /**
@@ -58,6 +71,7 @@ export function SupportingDocumentCard({
   reads,
   fileName,
   file,
+  mediaId,
   uploading,
   error,
   onPick,
@@ -66,6 +80,9 @@ export function SupportingDocumentCard({
   drawn,
   onSign,
   onTakePhoto,
+  sampleAction,
+  pendingPhoto = null,
+  onRetryPhoto,
 }: SupportingDocumentCardProps) {
   const t = useText();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +98,12 @@ export function SupportingDocumentCard({
   // What was signed, kept so it can be shown once saved and reopened by Edit.
   // It lives only as long as this screen: a resumed session shows the pen mark.
   const [signed, setSigned] = useState<SignatureDrawing | null>(null);
+  // The pen mark, where no signature can be drawn.
+  const penMark = (
+    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
+      <PenLine className="h-4 w-4" />
+    </span>
+  );
 
   return (
     <section
@@ -114,13 +137,14 @@ export function SupportingDocumentCard({
             <p className="text-base font-semibold leading-snug text-foreground">{label}</p>
             {description && <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{description}</p>}
           </div>
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              required ? 'bg-destructive/10 text-destructive' : 'bg-background text-muted-foreground'
-            }`}
-          >
-            {t(required ? 'supportingDocuments.card.required' : 'supportingDocuments.card.optional')}
-          </span>
+          {/* One convention on every input (user decision 2026-12-11): a
+              required document is unmarked, an optional one carries the
+              "Optional" tag. */}
+          {required ? null : (
+            <span className="shrink-0">
+              <OptionalTag>{t('supportingDocuments.card.optional')}</OptionalTag>
+            </span>
+          )}
         </div>
 
         {reads.length > 0 && (
@@ -143,45 +167,76 @@ export function SupportingDocumentCard({
       </div>
 
       <div className="border-t border-border p-3">
-        {uploaded ? (
+        {pendingPhoto ? (
+          // A camera photo, shown the moment the camera closes while it
+          // saves; Retake opens the camera again, Try again resends it.
+          <PendingPhotoCard
+            pending={pendingPhoto}
+            label={label}
+            onRetry={() => onRetryPhoto?.()}
+            onRetake={onTakePhoto}
+            className="bg-background"
+            ringClassName="border-background"
+          />
+        ) : uploaded ? (
           <div className="space-y-3">
-            {/* A picture is shown as the review's document card, which opens the viewer. */}
-            {!drawn && <UploadedImageTile file={file} label={label} className="px-1 pt-1" />}
-            {/* The page colour inside the card's soft surface, as the slot. */}
-            <div className="flex items-center gap-3 rounded-2xl bg-background p-3">
-              {drawn && signed ? (
-                <SignaturePreview drawing={signed} label={t('supportingDocuments.signature.preview')} />
-              ) : drawn ? (
-                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
-                  <PenLine className="h-4 w-4" />
-                </span>
-              ) : isImageFile(file) ? null : (
-                <UploadedFileThumb file={file} label={label} />
-              )}
-              <p className="min-w-0 flex-1 truncate text-sm font-medium">
-                {drawn ? t('supportingDocuments.signature.saved') : fileName}
-              </p>
-              <button
-                type="button"
-                className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
-                // Edit reopens the pad with the signature in it; replacing a file opens the picker.
-                onClick={() => (drawn ? onRemove() : choose())}
-              >
-                {drawn && <PenLine className="h-3.5 w-3.5" aria-hidden="true" />}
-                {t(drawn ? 'supportingDocuments.signature.redo' : 'supportingDocuments.card.replace')}
-              </button>
-              <button
-                type="button"
-                aria-label={t('supportingDocuments.card.removeLabel', { document: label })}
-                onClick={() => {
+            {drawn ? (
+              // Signed on screen: the signature (or its pen mark, once the
+              // screen has been left) beside "Signature saved", as before.
+              <div className="flex items-center gap-3 rounded-2xl bg-background p-3">
+                {signed ? (
+                  <SignaturePreview drawing={signed} label={t('supportingDocuments.signature.preview')} />
+                ) : mediaId ? (
+                  // Kept before this screen: its saved picture, fetched back.
+                  <RestoredSignaturePreview mediaId={mediaId} label={t('supportingDocuments.signature.preview')} fallback={penMark} />
+                ) : (
+                  penMark
+                )}
+                <p className="min-w-0 flex-1 truncate text-sm font-medium">{t('supportingDocuments.signature.saved')}</p>
+                <button
+                  type="button"
+                  className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                  // Edit reopens the pad with the signature in it.
+                  onClick={onRemove}
+                >
+                  <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('supportingDocuments.signature.redo')}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('supportingDocuments.card.removeLabel', { document: label })}
+                  onClick={() => {
+                    setSigned(null);
+                    onRemove();
+                  }}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-soft hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              // Proof of address's own uploaded card (components/
+              // UploadedDocumentCard; user, 2026-12-12: "the preview should
+              // look like the preview from POA"): the ticked page, the file's
+              // name, the document under it, Replace and Remove as its foot.
+              // Replace opens the picker (or the camera). On the card's soft
+              // surface it takes the page colour.
+              <UploadedDocumentCard
+                file={file}
+                mediaId={mediaId}
+                fileName={fileName}
+                label={label}
+                detail={<span className="truncate">{label}</span>}
+                removeLabel={t('supportingDocuments.card.removeLabel', { document: label })}
+                onReplace={choose}
+                onRemove={() => {
                   setSigned(null);
                   onRemove();
                 }}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-soft hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+                className="bg-background"
+                ringClassName="border-background"
+              />
+            )}
           </div>
         ) : signing ? (
           <SupportingDocumentSignature
@@ -195,38 +250,35 @@ export function SupportingDocumentCard({
             onUploadInstead={capture === 'draw_or_upload' ? () => setUploadInstead(true) : undefined}
           />
         ) : (
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={choose}
-            aria-describedby={error ? errorId : undefined}
-            // No dashed outline (2026-12-02): the page colour inside the
-            // card, the glyph in the chip intro's round tinted tile.
-            className="flex min-h-11 w-full items-center gap-4 rounded-2xl bg-background p-4 text-start transition-colors hover:bg-primary/[0.05] active:bg-primary/[0.08] disabled:opacity-60"
-          >
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/[0.14] text-primary">
-              {uploading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : camera ? (
-                <Camera className="h-5 w-5" />
-              ) : (
-                <Upload className="h-5 w-5" />
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-semibold text-foreground">
-                {uploading
-                  ? t('supportingDocuments.card.uploading')
-                  : t(camera ? 'supportingDocuments.card.capture' : 'supportingDocuments.card.upload', {
-                      document: label.toLowerCase(),
-                    })}
-              </span>
-              <span className="mt-0.5 block text-sm text-muted-foreground">
-                {t(camera ? 'supportingDocuments.card.captureHint' : 'supportingDocuments.card.uploadHint')}
-              </span>
-            </span>
-          </button>
+          // Two ways in, side by side, as proof of address has them (user,
+          // 2026-12-12: "one side should say take a photo, the other one
+          // should say upload"): the SDK's own camera, with its viewer and
+          // cropper, and the file picker, which also takes a dropped file. A
+          // camera-only document shows the camera alone, a file-only one the
+          // upload alone, full width (supportingTileCapture).
+          <div className="space-y-2">
+            <PoaUploadActions
+              capture={supportingTileCapture(capture)}
+              uploading={uploading}
+              uploadingLabel={t('supportingDocuments.card.uploading')}
+              onCamera={onTakePhoto}
+              onFile={() => inputRef.current?.click()}
+              onDropFile={onPick}
+            />
+            {/* What the upload takes, under both. */}
+            {!uploading && capture !== 'camera' && (
+              <p className="px-1 text-xs text-muted-foreground">{t('supportingDocuments.card.uploadHint')}</p>
+            )}
+          </div>
         )}
+
+        {/* Sandbox only: a sample in place of a file (renders nothing elsewhere).
+            Mounted while the card asks for a file, a signature included
+            (drawn only, or drawn or uploaded, pad open or not): the sample
+            signature fills it, and Core records it as the card takes it
+            (user, 2026-12-12). The step pins it above "Protected by"
+            (step-footer-slot.tsx). */}
+        {!uploaded && !pendingPhoto && sampleAction}
 
         {!uploaded && capture === 'draw_or_upload' && uploadInstead && (
           <button

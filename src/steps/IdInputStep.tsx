@@ -1,11 +1,11 @@
 'use client';
 
 import { backFromCheckAction } from '../lib/capture-back';
-import React from 'react';
+import React, { useRef } from 'react';
 import { StepHeader } from '../components/StepHeader';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { FieldLabel } from '../components/ui/field';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { stepAfterCapture } from '../lib/post-capture';
@@ -17,6 +17,9 @@ import { documentName } from '../lib/document-names';
 import type { AnyCountry } from '../types/config';
 import { useText } from '../i18n';
 import { useReopenEmptyCheck } from '../hooks/useReopenEmptyCheck';
+import { useTestIds } from '../hooks/useTestIds';
+import { testIdsControlShown } from '../lib/test-ids';
+import { TestIdsControl } from '../components/TestIdsPicker';
 
 interface IdInputStepProps {
   country?: AnyCountry;
@@ -41,6 +44,18 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
   // What the field asks for — e.g. Tax ID is looked up by the person's NIN.
   const idName = idTypeDef?.inputLabel ?? idTypeDef?.label;
   const idLabel = idName ? documentName(idName, t) : t('selectDocument.idInput.defaultLabel');
+
+  // The tester's Test data beside the label (lib/test-ids.ts): a number-only ID
+  // (no document capture), in Sandbox and Development, when the server lists any.
+  const field = useRef<HTMLInputElement>(null);
+  const numberOnly = Boolean(idTypeDef && !idTypeDef.requiresDocumentCapture);
+  const testIds = useTestIds(resolvedCountry, state.selectedIdType, numberOnly);
+  const showTestIds = testIdsControlShown({
+    environment: config.serverConfig.environment,
+    previewMode: config.previewMode,
+    numberOnly,
+    testIds,
+  });
 
   // ---------------------------------------------------------------------------
   // Derived state
@@ -106,7 +121,10 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
   if (emptyCheck) return null;
 
   return (
-    <div className="space-y-5 animate-slide-up">
+    // With Test data offered, the window on a computer stands a little taller
+    // (xl, where it is a window), so the Test IDs sheet that rises inside it
+    // shows several rows rather than two (user, 2026-12-12).
+    <div className={showTestIds ? 'space-y-5 animate-slide-up xl:min-h-[20rem]' : 'space-y-5 animate-slide-up'}>
       <StepHeader
         title={t('selectDocument.idInput.title', { idLabel })}
         description={t('selectDocument.idInput.description')}
@@ -116,10 +134,22 @@ export function IdInputStep({ country }: IdInputStepProps = {}) {
 
       <div className="space-y-4">
         {/* ID Number */}
-        <div className="space-y-2">
-          <Label htmlFor="idNumber">{idLabel}</Label>
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor="idNumber">{idLabel}</FieldLabel>
+            {showTestIds ? (
+              <TestIdsControl
+                testIds={testIds}
+                field={field}
+                value={state.idNumber}
+                onFill={(value) => dispatch({ type: 'SET_ID_NUMBER', payload: value })}
+              />
+            ) : null}
+          </div>
           <Input
+            ref={field}
             id="idNumber"
+            aria-required
             placeholder={
               idTypeDef?.digits
                 ? t('selectDocument.idInput.placeholderDigits', { digits: idTypeDef.digits, idLabel })

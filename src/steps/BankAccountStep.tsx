@@ -7,7 +7,7 @@ import { BankLogo } from '../components/BankLogo';
 import { UiSelect } from '../components/UiSelect';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { FieldLabel } from '../components/ui/field';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useText } from '../i18n';
@@ -79,16 +79,18 @@ function useBankList(country: string | null, holder: BankAccountHolder, preview:
   return { list, failed, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** One served field: a text box for digits and text, the SDK's select for a choice. */
+/** One served field: a text box for digits and text, the SDK's select for a choice.
+ *  Every one is required: a plain label and aria-required, no asterisk. */
 function BankField({ field, value, error, onChange }: { field: BankAccountField; value: string; error?: string; onChange: (v: string) => void }) {
   const t = useText();
   const id = `bank-account-${field.key}`;
   return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{field.label}</Label>
+    <div className="space-y-2.5">
+      <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
       {field.kind === 'select' ? (
         <UiSelect
           id={id}
+          aria-required
           value={value || undefined}
           placeholder={bankAccountChoosePlaceholder(field, t)}
           title={field.label}
@@ -98,6 +100,7 @@ function BankField({ field, value, error, onChange }: { field: BankAccountField;
       ) : (
         <Input
           id={id}
+          aria-required
           inputMode={field.kind === 'digits' ? 'numeric' : 'text'}
           autoComplete="off"
           // Room for the spaces and dashes people type, which are removed before sending.
@@ -217,10 +220,11 @@ export function BankAccountStep() {
           </div>
         )}
 
-        <div className="space-y-2">
-          <Label htmlFor="bank-account-bank">{t('bankAccount.bankLabel')}</Label>
+        <div className="space-y-2.5">
+          <FieldLabel htmlFor="bank-account-bank">{t('bankAccount.bankLabel')}</FieldLabel>
           <UiSelect
             id="bank-account-bank"
+            aria-required
             value={bankCode || undefined}
             placeholder={t(list === null ? 'bankAccount.bank.loading' : 'bankAccount.bank.placeholder')}
             title={t('bankAccount.bankSheetTitle')}

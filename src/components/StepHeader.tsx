@@ -14,14 +14,22 @@ import type { AnyCountry } from '../types/config';
 interface StepHeaderProps {
   title: string;
   description?: string;
+  /** A link after the description, on its line (the code screen's Change). */
+  descriptionAction?: React.ReactNode;
   onBack?: () => void;
   /** When set, a country flag is shown beside the title (any ISO-2 code —
    *  CountryFlag falls back to the emoji flag for unbundled SVGs). */
   country?: AnyCountry;
   className?: string;
+  /**
+   * Opt-in: the title can take focus from code (`tabIndex={-1}`, never in the
+   * Tab order), for a step that must put focus somewhere when the control
+   * holding it goes away and nothing else can take it.
+   */
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
-export function StepHeader({ title, description, onBack, country, className }: StepHeaderProps) {
+export function StepHeader({ title, description, descriptionAction, onBack, country, className, headingRef }: StepHeaderProps) {
   // Inside the modal this renders in the header block (matching RN + Flutter);
   // outside it (standalone biometric re-auth) it renders inline as before. See
   // step-header-slot for why `null` renders nothing rather than falling back.
@@ -50,13 +58,24 @@ export function StepHeader({ title, description, onBack, country, className }: S
             intro) still gets the back arrow. */}
         {title || country ? (
           <div className="flex items-center gap-2">
-            {title ? <h2 className="text-lg font-semibold leading-tight font-heading">{title}</h2> : null}
+            {title ? (
+              <h2
+                ref={headingRef}
+                tabIndex={headingRef ? -1 : undefined}
+                className="text-lg font-semibold leading-tight font-heading"
+              >
+                {title}
+              </h2>
+            ) : null}
             {/* Ringed in the flag's own colour, as the country lists draw it (2026-12-01). */}
             {country && <FlagMark code={country} size="title" title={country} />}
           </div>
         ) : null}
         {description && (
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {description}
+            {descriptionAction ? <> {descriptionAction}</> : null}
+          </p>
         )}
       </div>
     </div>

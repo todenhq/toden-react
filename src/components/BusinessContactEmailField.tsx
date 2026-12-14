@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Input } from './ui/input';
-import { Label } from './ui/label';
+import { Field, useErrorAfterBlur } from './ui/field';
 import { useText } from '../i18n';
 
 interface BusinessContactEmailFieldProps {
@@ -20,25 +20,27 @@ interface BusinessContactEmailFieldProps {
  */
 export function BusinessContactEmailField({ value, valid, onChange }: BusinessContactEmailFieldProps) {
   const t = useText();
+  const check = useErrorAfterBlur(value !== '');
   return (
-    <div className="space-y-2">
-      <Label htmlFor="contactEmail">
-        {t('business.contactEmail.label')}
-        <span className="text-muted-foreground"> {t('business.optional')}</span>
-      </Label>
-      <Input
-        id="contactEmail"
-        type="email"
-        placeholder={t('business.contactEmail.placeholder')}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={value && !valid ? 'border-destructive' : ''}
-      />
-      {value !== '' && !valid ? (
-        <p className="text-sm text-destructive">{t('business.error.invalidEmail')}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('business.contactEmail.hint')}</p>
+    <Field
+      id="contactEmail"
+      label={t('business.contactEmail.label')}
+      optional={t('business.optional')}
+      hint={t('business.contactEmail.hint')}
+      error={check.shown && value !== '' && !valid ? t('business.error.invalidEmail') : null}
+    >
+      {(control) => (
+        <Input
+          {...control}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          placeholder={t('business.contactEmail.placeholder')}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={check.onBlur}
+        />
       )}
-    </div>
+    </Field>
   );
 }

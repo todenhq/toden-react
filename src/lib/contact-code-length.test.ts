@@ -22,10 +22,13 @@ describe('sentCodeLength', () => {
 });
 
 describe('the contact step', () => {
-  const step = readFileSync(new URL('../steps/ContactVerificationStep.tsx', import.meta.url).pathname, 'utf8');
+  // The send and the challenge it opened moved out of the step (M5): the
+  // response's length is kept by the code engine's state (legacy answers too)
+  // and read back from its view. The body itself is lib/contact-request-bodies.ts.
+  const step = readFileSync(decodeURIComponent(new URL('../steps/useContactChallenge.ts', import.meta.url).pathname), 'utf8');
 
   it('names the session on the send and sizes the field from the response', () => {
-    expect(step).toContain('...(state.sessionId ? { sessionId: state.sessionId } : {})');
-    expect(step).toContain('setSentLength(sentCodeLength(res.codeLength, configuredLength))');
+    expect(step).toMatch(/contactSendBody\(\{[^}]*sessionId: state\.sessionId/);
+    expect(step).toContain('sentCodeLength(view.codeLength ?? undefined, configuredLength)');
   });
 });

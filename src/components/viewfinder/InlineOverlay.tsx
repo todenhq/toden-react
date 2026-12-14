@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DocumentScanOverlay } from './DocumentScanOverlay';
 import { DocumentGhost, type DocumentSpecimenSubject } from './DocumentGhost';
 import { DocumentPill } from './ImmersiveControls';
+import { CameraChooser, type CameraChoice } from './CameraChooser';
 import { HintPill, Shutter, SideButton, torchCaptionKey, torchLabelKey } from './ImmersiveBottomBar';
 import { useText } from '../../i18n';
 import type { HintTone } from './immersive-glass';
@@ -14,7 +15,8 @@ import { inlineGuideBand, inlineHintTop, inlineLayout } from '../../lib/inline-l
 // The desktop / inline viewfinder: the full-screen camera's glass controls,
 // arranged inside the 16:10 box in the modal rather than over a phone screen.
 //
-//   top row      document pill with its side (centred)
+//   top row      document pill with its side (centred), the camera chooser
+//                at its end when there are two cameras or more
 //   instruction  under the top row
 //   guide        in the band left between them (lib/inline-layout.ts)
 //   bottom row   the shutter (centred), the torch beside it if there is one
@@ -60,6 +62,7 @@ export function InlineOverlay({
   guideAspect,
   framing,
   progress,
+  steady,
   hint,
   hintTone,
   busy,
@@ -69,6 +72,7 @@ export function InlineOverlay({
   torch = false,
   onToggleTorch,
   primaryColor,
+  cameraChoice = null,
 }: {
   side: 'front' | 'back';
   /** Only a document with a back has its side named in the top row. */
@@ -85,6 +89,8 @@ export function InlineOverlay({
   guideAspect: number;
   framing: DocumentFraming;
   progress: number;
+  /** The detector's steadiness that takes the photo (DocumentScanOverlay `steady`). */
+  steady?: { since: number | null; ms: number };
   hint: string;
   /** The colour of the instruction's icon (immersiveHintTone). */
   hintTone: HintTone;
@@ -97,6 +103,8 @@ export function InlineOverlay({
   torch?: boolean;
   onToggleTorch?: () => void;
   primaryColor: string;
+  /** The cameras to choose between, at the end of the top row (CameraChooser). */
+  cameraChoice?: CameraChoice | null;
 }) {
   const t = useText();
   const probeRef = useRef<HTMLDivElement | null>(null);
@@ -137,7 +145,7 @@ export function InlineOverlay({
       )}
 
       {band && (
-        <DocumentScanOverlay framing={framing} progress={progress} aspect={guideAspect} band={band} captured={captured} />
+        <DocumentScanOverlay framing={framing} progress={progress} aspect={guideAspect} band={band} captured={captured} steady={steady} />
       )}
 
       {/* Top row: the document and its side, centred. */}
@@ -156,6 +164,12 @@ export function InlineOverlay({
             side={twoSided === false ? undefined : side}
           />
         </div>
+        <CameraChooser
+          choice={cameraChoice}
+          size={layout.topRowHeight}
+          className="absolute top-0"
+          style={{ insetInlineEnd: layout.edge }}
+        />
       </div>
 
       {/* The instruction, under the top row and above the guide's band. */}

@@ -105,6 +105,8 @@ export const UPLOAD_DOCUMENT_CAPTURE_ENTRIES: TextEntry[] = [
   { key: 'uploadDocument.camera.openingPicker', label: 'Camera: opening the photo picker', default: 'Opening photo picker…' },
   { key: 'uploadDocument.camera.backToCamera', label: 'Camera: back to camera button', default: 'Back to camera' },
   { key: 'uploadDocument.handover.title', label: 'Checking a scan: title', default: 'Checking your {document}', placeholders: ['document'] },
+  { key: 'uploadDocument.handover.passedTitle', label: 'Checking a scan: title once it passed', default: 'Your {document} looks good', placeholders: ['document'] },
+  { key: 'uploadDocument.handover.passedDescription', label: 'Checking a scan: description once it passed', default: 'Your photos are uploaded and checked.' },
   { key: 'uploadDocument.handover.description', label: 'Checking a scan: description', default: 'This only takes a moment.' },
   { key: 'uploadDocument.compressing', label: 'Compressing the image', default: 'Compressing image…' },
 ];

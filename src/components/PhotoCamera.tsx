@@ -7,12 +7,15 @@ import { Upload } from './icons';
 import { Button } from './ui/button';
 import { CameraPermissionPrimer } from './CameraPermissionPrimer';
 import { PhotoOverlay } from './viewfinder/PhotoOverlay';
+import type { CameraChoice } from './viewfinder/CameraChooser';
 import { BackButton, TopBar } from './viewfinder/ImmersiveControls';
 import { useImmersiveClose, useSetImmersiveCapture } from './immersive-capture';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useCamera } from '../hooks/useCamera';
 import { useCameraPrimer } from '../hooks/useCameraPrimer';
 import { useTorch } from '../hooks/useTorch';
+import { useLightLevel } from '../hooks/useLightLevel';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useText } from '../i18n';
 import { documentCaptureSize, isFrontFacingStream } from '../lib/capture-settings';
 import { hasNoWebcam, isDesktopDevice } from '../lib/device';
@@ -21,11 +24,16 @@ import { useModalSurface } from '../lib/modal-surface';
 import { inlineLayout } from '../lib/inline-layout';
 import {
   PHOTO_COPY,
-  captureStill,
+  browserCanvas,
+  browserStillEnvironment,
+  encodeStill,
   handlePhotoCameraKey,
   photoCameraExits,
   photoHint,
+  photoLightHint,
+  shutterMark,
   stillFile,
+  takeFrozenPhoto,
 } from '../lib/photo-mode';
 import { cn } from '../lib/utils';
 import { fromAlertDialog } from '../lib/leave-confirm';
@@ -39,9 +47,14 @@ import { VerificationError } from '../types/verification';
 // `capture`, which opens a camera on a phone only: on a desktop it was a file
 // chooser.
 //
-// On a phone it takes the whole window, as the scan does (setImmersiveCapture
-// hides the modal's header, and the camera covers the window). On a desktop
-// it sits in the modal body in the scan's 16:10 box, under the step header.
+// It takes the whole surface, as the scan does (setImmersiveCapture hides the
+// modal's header): on a phone the camera covers the screen; on a desktop it
+// fills the SDK window, made taller for it, with the document camera's desktop
+// layout (user, 2026-12-11: every camera works like the document camera). The
+// controls are the document camera's own (PhotoOverlay), the camera chooser
+// included, and the camera picked there is the one the scan remembers for the
+// session (lib/camera-choice.ts). The desktop keeps its header for the primer
+// and a camera that cannot run.
 //
 // The caller renders it while open and hides its own content underneath (see
 // hooks/usePhotoCamera.ts). The photo comes back as the File the step's file
@@ -72,6 +85,8 @@ export function PhotoCamera(p: PhotoCameraProps) {
   const surface = useModalSurface();
   const flowClose = useImmersiveClose();
   const rootRef = useRef<HTMLElement | null>(null);
+  // Desktop: whether the camera has the window (not while priming or failed).
+  const [windowed, setWindowed] = useState(false);
 
   const { back, close } = photoCameraExits({ dismiss: p.onDismiss, flowClose });
   const leaveThen = (then: (() => void) | null | undefined) =>
@@ -84,12 +99,13 @@ export function PhotoCamera(p: PhotoCameraProps) {
   const upload = leaveThen(p.onUpload);
   const uploadInstead = leaveThen(p.onUploadInstead === undefined ? p.onUpload : p.onUploadInstead);
 
-  // A phone: the camera takes the window, so the header goes, as for the scan.
+  // The camera takes the surface, so the header goes, as for the scan: always
+  // on a phone, and on a desktop once the camera runs.
+  const takesSurface = desktop ? windowed : true;
   useEffect(() => {
-    if (desktop) return undefined;
-    setImmersiveCapture(true);
+    setImmersiveCapture(takesSurface);
     return () => setImmersiveCapture(false);
-  }, [desktop, setImmersiveCapture]);
+  }, [takesSurface, setImmersiveCapture]);
 
   // Esc is back, and must not reach the dialog, whose Esc closes the flow:
   // listened for on the window's capture phase, ahead of the dialog's.
@@ -112,7 +128,8 @@ export function PhotoCamera(p: PhotoCameraProps) {
 
   const body = (
     <PhotoCameraBody
-      layout={desktop ? 'inline' : 'immersive'}
+      desktop={desktop}
+      onWindowed={setWindowed}
       title={p.title}
       hint={photoHint(p.instruction)}
       fileName={p.fileName}
@@ -121,8 +138,7 @@ export function PhotoCamera(p: PhotoCameraProps) {
         p.onPhoto(file);
       }}
       onBack={back}
-      // The desktop modal keeps its header, whose X sits just above.
-      onClose={desktop ? null : close}
+      onClose={close}
       onUpload={upload}
       onUploadInstead={uploadInstead}
     />
@@ -130,7 +146,12 @@ export function PhotoCamera(p: PhotoCameraProps) {
 
   if (desktop) {
     return (
-      <section ref={rootRef} tabIndex={-1} aria-label={p.title} className="space-y-3 outline-none">
+      <section
+        ref={rootRef}
+        tabIndex={-1}
+        aria-label={p.title}
+        className={cn('outline-none', windowed ? 'flex min-h-0 flex-1 flex-col' : 'space-y-3')}
+      >
         {body}
       </section>
     );
@@ -149,7 +170,9 @@ export function PhotoCamera(p: PhotoCameraProps) {
 }
 
 interface BodyProps {
-  layout: 'immersive' | 'inline';
+  desktop: boolean;
+  /** Desktop: told whether the camera fills the window (PhotoCamera hides the header for it). */
+  onWindowed: (windowed: boolean) => void;
   title: string;
   hint: string | null;
   fileName: string;
@@ -165,7 +188,6 @@ function PhotoCameraBody(p: BodyProps) {
   const config = useVerificationConfig();
   const t = useText();
   const primaryColor = config.appearance?.primaryColor ?? '#5645F5';
-  const immersive = p.layout === 'immersive';
 
   // No camera at all (a desktop without a webcam, or no camera API): say so
   // rather than prime a prompt that can only fail.
@@ -196,8 +218,20 @@ function PhotoCameraBody(p: BodyProps) {
     facingMode: 'environment',
     enabled: allowed,
     resolution: documentCaptureSize(),
+    // The document camera's "Select camera" pick, kept for the session and
+    // shared with it (lib/camera-choice.ts).
+    rememberChoice: true,
   });
+  const cameraChoice: CameraChoice = {
+    cameras: camera.cameras,
+    currentId: camera.currentCameraId,
+    onChoose: camera.chooseCamera,
+  };
   const torch = useTorch(camera.stream);
+  // The document camera's light warning, in place of the instruction while
+  // the light is wrong. It only warns: the shutter still takes the photo.
+  const { level: lightLevel } = useLightLevel(camera.videoRef, allowed && camera.isReady);
+  const lit = photoLightHint(lightLevel, p.hint, t);
   // A webcam's preview is mirrored, as the scan's is; the photo is not.
   const mirror = isFrontFacingStream(camera.stream);
 
@@ -220,24 +254,66 @@ function PhotoCameraBody(p: BodyProps) {
   // The shutter is never disabled; this drops a second tap while the first
   // still is being taken, so two captures never contend for the camera.
   const capturingRef = useRef(false);
-  const [flash, setFlash] = useState(0);
+  // The frame at the press, drawn over the feed in the same tick (user,
+  // 2026-12-12: "I was left stuck thinking ... if I should take the document
+  // away or keep holding it"). It is the photo; encoding it is all that is
+  // left, behind it, then the step shows it while it uploads.
+  const [frozen, setFrozen] = useState<HTMLCanvasElement | null>(null);
+  const [mark, setMark] = useState(0);
+  const reduceMotion = usePrefersReducedMotion();
+  // A photo finished after the camera was left (back, close) is dropped.
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
   const capture = async () => {
     const video = camera.videoRef.current;
     if (!video || !camera.isReady || capturingRef.current) return;
-    capturingRef.current = true;
-    setFlash((n) => n + 1);
+    const taking = takeFrozenPhoto({
+      video,
+      createCanvas: browserCanvas,
+      encode: (frame) => encodeStill(browserStillEnvironment(), frame, frame.width, frame.height),
+      frozen: (frame) => {
+        capturingRef.current = true;
+        setFrozen(frame);
+        setMark((n) => n + 1);
+        // The success tap, where the browser has one (as the liveness step's).
+        navigator.vibrate?.(20);
+      },
+      photo: (blob) => {
+        if (liveRef.current) p.onPhoto(stillFile(blob, p.fileName));
+      },
+      // A failed shutter gives the live feed back: the person can tap again.
+      failed: () => {
+        if (liveRef.current) setFrozen(null);
+      },
+    });
+    if (!taking) return;
     try {
-      const blob = await captureStill(video, camera.stream?.getVideoTracks()[0] ?? null);
-      p.onPhoto(stillFile(blob, p.fileName));
-    } catch {
-      /* a failed shutter is a no-op: the person can tap again */
+      await taking;
     } finally {
       capturingRef.current = false;
     }
   };
 
+  // Once the frame is frozen the line says the photo is taken, so nobody
+  // wonders whether to keep holding the document.
+  const shown = frozen ? { hint: t(PHOTO_COPY.taken), tone: 'ready' as const } : lit;
+
   const unavailable = device === 'none' || (!!camera.error && !camera.permissionDenied);
   const failed = unavailable || camera.permissionDenied;
+  // A desktop's camera takes the window as it opens, as the document
+  // camera's does (its spinner shows in the window the feed is about to
+  // fill); the primer and a camera that cannot run keep the header.
+  const windowed = p.desktop && device !== 'none' && !needsPrimer && !failed;
+  const immersive = !p.desktop || windowed;
+  const { onWindowed } = p;
+  useEffect(() => {
+    onWindowed(windowed);
+  }, [windowed, onWindowed]);
 
   // Before the camera runs: the scan's primer, with the camera's way back.
   if (needsPrimer && !failed) {
@@ -263,7 +339,13 @@ function PhotoCameraBody(p: BodyProps) {
 
   return (
     <div
-      className={cn('relative bg-black', immersive ? 'min-h-0 flex-1 overflow-hidden' : 'overflow-hidden rounded-xl')}
+      className={cn(
+        'relative bg-black',
+        immersive ? 'min-h-0 flex-1 overflow-hidden' : 'overflow-hidden rounded-xl',
+        // The document camera's desktop window: a floor on its height, since
+        // everything over the camera is positioned (DocumentCaptureStep).
+        windowed && 'xl:min-h-[min(720px,86vh)]',
+      )}
       style={immersive ? undefined : { aspectRatio: '16/10' }}
     >
       {allowed && (
@@ -272,19 +354,29 @@ function PhotoCameraBody(p: BodyProps) {
           autoPlay
           playsInline
           muted
-          className={cn('h-full w-full object-cover', mirror && 'transform-[scaleX(-1)]')}
+          className={cn(
+            'h-full w-full object-cover',
+            // The window's height is only a floor, which a percentage height cannot resolve against.
+            windowed && 'absolute inset-0',
+            mirror && 'transform-[scaleX(-1)]',
+          )}
         />
+      )}
+
+      {frozen && (
+        <FrozenFrame canvas={frozen} mirror={mirror} />
       )}
 
       {camera.isReady && !failed && (
         <PhotoOverlay
-          layout={p.layout}
           title={p.title}
-          hint={p.hint}
+          hint={shown.hint}
+          hintTone={shown.tone}
           onCapture={() => void capture()}
           onBack={p.onBack}
           onClose={p.onClose}
           onUpload={p.onUpload}
+          cameraChoice={cameraChoice}
           hasTorch={torch.hasTorch}
           torch={torch.torch}
           onToggleTorch={torch.toggleTorch}
@@ -292,9 +384,7 @@ function PhotoCameraBody(p: BodyProps) {
         />
       )}
 
-      {flash > 0 && (
-        <div key={flash} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 bg-white animate-capture-flash" />
-      )}
+      {mark > 0 && frozen && <ShutterMark key={mark} kind={shutterMark(reduceMotion)} />}
 
       {!camera.isReady && !failed && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70">
@@ -351,5 +441,46 @@ function PhotoCameraBody(p: BodyProps) {
           />
         ))}
     </div>
+  );
+}
+
+/** The frame taken at the shutter, laid over the feed as the feed is drawn (cover, mirrored alike). */
+function FrozenFrame({ canvas, mirror }: { canvas: HTMLCanvasElement; mirror: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    canvas.className = cn('h-full w-full object-cover', mirror && 'transform-[scaleX(-1)]');
+    canvas.setAttribute('aria-hidden', 'true');
+    el.replaceChildren(canvas);
+    return () => {
+      if (canvas.parentNode === el) el.removeChild(canvas);
+    };
+  }, [canvas, mirror]);
+  return <div ref={box} data-photo-frozen className="pointer-events-none absolute inset-0 bg-black" />;
+}
+
+/**
+ * The shutter over the frozen frame: the white flash, or with reduced motion
+ * no flash but a dim veil fading in (lib/photo-mode shutterMark).
+ */
+function ShutterMark({ kind }: { kind: 'flash' | 'fade' }) {
+  const veil = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = veil.current;
+    if (kind !== 'fade' || !el) return;
+    if (typeof el.animate === 'function') el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+    else el.style.opacity = '1';
+  }, [kind]);
+  return kind === 'flash' ? (
+    <div aria-hidden="true" data-shutter-mark="flash" className="pointer-events-none absolute inset-0 z-10 bg-white animate-capture-flash" />
+  ) : (
+    <div
+      ref={veil}
+      aria-hidden="true"
+      data-shutter-mark="fade"
+      className="pointer-events-none absolute inset-0 z-10"
+      style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', opacity: 0 }}
+    />
   );
 }

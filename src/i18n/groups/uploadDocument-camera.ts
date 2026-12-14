@@ -48,6 +48,12 @@ export const UPLOAD_DOCUMENT_CAMERA_ENTRIES: TextEntry[] = [
     default: 'Fit the door and the house number in the frame',
   },
   {
+    key: 'uploadDocument.photo.taken',
+    label: 'Photo camera: shown over the photo just taken',
+    default: 'Got it. You can put the document down.',
+  },
+  { key: 'uploadDocument.photo.saving', label: 'Photo: Continue while the photo uploads', default: 'Saving…' },
+  {
     key: 'uploadDocument.cropper.title',
     label: 'Crop: title with the document',
     default: 'Fit your {document} in the frame',

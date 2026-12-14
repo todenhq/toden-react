@@ -3,6 +3,7 @@ import { CountryFlag } from '../CountryFlag';
 import { cn } from '../../lib/utils';
 import { useText } from '../../i18n';
 import { GLASS_CLASSES, IMMERSIVE_GLASS } from './immersive-glass';
+import { CameraChooser, type CameraChoice } from './CameraChooser';
 import { SIDE_MARGIN, TOP_BAR_GAP, TOP_BAR_HEIGHT, safeTop, topBarTop } from '../../lib/immersive-layout';
 
 // ─── The full-screen camera's top bar ───────────────────────────────────────
@@ -161,8 +162,9 @@ function sentenceCase(word: string): string {
  * may use the width left between the two 44 controls, and truncates its label
  * past that.
  *
- * In photo mode (no `side`, an `onClose`) the right-hand item is the close
- * button, as in the React Native SDK.
+ * With an `onClose` the right-hand item is the close button: photo mode (no
+ * `side`), as in the React Native SDK, and the desktop scan, whose camera
+ * chooser sits in the bottom row instead (ImmersiveOverlay `desktop`).
  */
 export function TopBar({
   onBack,
@@ -170,6 +172,7 @@ export function TopBar({
   documentLabel,
   side,
   onClose = null,
+  cameraChoice = null,
 }: {
   onBack: (() => void) | null;
   country?: string | null;
@@ -178,8 +181,11 @@ export function TopBar({
   side?: 'front' | 'back';
   /** No longer drawn: the side badge's dot was its only use (2026-12-02). */
   primaryColor?: string;
-  /** Photo mode: close the whole flow. */
+  /** Photo mode and the desktop scan: close the whole flow. */
   onClose?: (() => void) | null;
+  /** The cameras to choose between (CameraChooser), at the end of the bar.
+   *  Not drawn beside the close control: photo mode has no room for it. */
+  cameraChoice?: CameraChoice | null;
 }) {
   // One pill says the document and its side, so both sides of the bar are one
   // 44 control wide.
@@ -193,11 +199,13 @@ export function TopBar({
     >
       {onBack && <BackButton onClick={onBack} className="absolute top-0" style={{ insetInlineStart: SIDE_MARGIN }} />}
       <div className="absolute inset-x-0 top-0 flex justify-center">
-        <DocumentPill label={documentLabel} country={country} maxWidth={pillMax} side={onClose ? undefined : side} />
+        <DocumentPill label={documentLabel} country={country} maxWidth={pillMax} side={side} />
       </div>
       {onClose ? (
         <CloseButton onClick={onClose} className="absolute top-0" style={{ insetInlineEnd: SIDE_MARGIN }} />
-      ) : null}
+      ) : (
+        <CameraChooser choice={cameraChoice} className="absolute top-0" style={{ insetInlineEnd: SIDE_MARGIN }} />
+      )}
     </div>
   );
 }

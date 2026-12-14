@@ -105,6 +105,8 @@ export const PRESENCE_OUTCOME_ENTRIES: TextEntry[] = [
   { key: 'presence.check.checking', label: 'Selfie check: checking', default: 'Checking your selfie…' },
   { key: 'presence.check.handoverTitle', label: 'Checking a selfie (no review): title', default: 'Checking your selfie' },
   { key: 'presence.check.handoverDescription', label: 'Checking a selfie (no review): description', default: 'This only takes a moment.' },
+  { key: 'presence.check.passedTitle', label: 'Checking a selfie: title once it passed', default: 'Your selfie looks good' },
+  { key: 'presence.check.passedDescription', label: 'Checking a selfie: description once it passed', default: 'Your selfie is uploaded and checked.' },
   { key: 'presence.review.captured', label: 'Full-screen review: selfie captured', default: 'Selfie captured' },
   { key: 'presence.review.saving', label: 'Full-screen review: saving', default: 'Saving your selfie…' },
   { key: 'presence.review.retryUpload', label: 'Review: retry upload button', default: 'Retry Upload' },

@@ -3,6 +3,7 @@ import type { ApiStatus, VerificationError } from '../types/verification';
 import type { SelfieScene } from '../lib/selfie-review';
 import type { AddressBookReuse, AddressBookSaveChoice } from '../lib/address-book';
 import type { ApplicantRole, BusinessDocumentKey, KeyPersonRole } from '../types/business';
+import type { RegisterGapField } from '../lib/business-register-gap';
 
 // ---------------------------------------------------------------------------
 // State
@@ -36,6 +37,9 @@ export interface BusinessDetails {
   natureOfBusiness: string;
   /** Registry region (ISO 3166-2) for the countries whose register is split. */
   subdivisionCode?: string;
+  /** "My state or region isn't listed" was chosen: the company is typed in
+   *  and the submission says so instead of a region (lib/business-region.ts). */
+  regionNotListed?: boolean;
   /** Non-production only: the canned outcome to return instead of a lookup. */
   sandboxOutcome?: 'verified' | 'not_found';
 }
@@ -46,9 +50,23 @@ export interface BusinessDetails {
  * `skipped` is a normal outcome, not a failure: the organisation could not be
  * charged, so the flow carries on and the check happens at submission instead.
  * The applicant is never shown a dead end over an account they cannot top up.
+ *
+ * `register_gap` is a "not found" the server lets continue: the applicant types
+ * the company's details in instead (lib/business-register-gap.ts). `manual`
+ * is the applicant's own choice to type the company in: nothing is asked of
+ * the register until submission. Mirrors the RN SDK's BusinessCheckState.
  */
 export interface BusinessCheckState {
-  status: 'idle' | 'checking' | 'found' | 'not_found' | 'skipped' | 'unavailable' | 'limit_reached';
+  status:
+    | 'idle'
+    | 'checking'
+    | 'found'
+    | 'not_found'
+    | 'register_gap'
+    | 'manual'
+    | 'skipped'
+    | 'unavailable'
+    | 'limit_reached';
   /** What the register holds, when it answered. */
   company: {
     name: string | null;
@@ -85,6 +103,12 @@ export interface BusinessCheckState {
    * blocked the new register's real values from ever landing.
    */
   prefilled: (keyof BusinessDetails)[];
+  /**
+   * The company details the server asked the applicant to type in when the
+   * register could not find the company (`register_gap`). While set, the
+   * details screen shows and requires each of them. Absent means none.
+   */
+  registerGapRequiredFields?: RegisterGapField[] | null;
 }
 
 /** One officer as the register names them - the key-people prefill's input. */
@@ -232,6 +256,12 @@ export interface VerificationState {
    * saver so a consent-less flow is not written as "started" on mount.
    */
   openingStep: VerificationStep;
+  /**
+   * A returning capture phone's lock (lib/phone-capture.ts): the step it was
+   * scanned for and the steps after it, the only ones it moves on to. Published by
+   * VerificationModal from the built step order. Absent everywhere else.
+   */
+  phoneStepLock?: import('../lib/phone-capture').PhoneStepLock | null;
   status: ApiStatus;
   isOpen: boolean;
 
@@ -504,6 +534,14 @@ export interface VerificationState {
     | 'address_collected'
     | 'address_mismatch'
     | null;
+  /** Sandbox and Development only: the result a tester picked on the opening
+   *  step (lib/test-result.ts). Null = Real result. Saved with the progress
+   *  and sent as `testOutcome` at submit; Core never honours it in Production. */
+  testOutcome: import('../lib/test-result').TestOutcome | null;
+  /** The tester has answered the Test result sheet this session (Real result
+   *  included), so Continue on the opening step no longer asks. Saved with
+   *  the progress, so a resumed session with a pick is not asked again. */
+  testOutcomeChosen: boolean;
 
   // Step 5 – Submission result
   verificationId: string | null;
@@ -541,7 +579,13 @@ export type VerificationAction =
        * bank account step, so none is restored.
        */
       flow?: { bankAccount?: import('../lib/bank-account').WorkflowBankAccountConfig; business?: boolean };
+      /**
+       * The step to open on whatever the progress says: a capture phone's step
+       * (lib/phone-capture.ts), which no missing earlier evidence may move.
+       */
+      openOn?: VerificationStep;
     }
+  | { type: 'SET_PHONE_STEP_LOCK'; payload: import('../lib/phone-capture').PhoneStepLock | null }
   | { type: 'CLOSE_MODAL' }
   | { type: 'SET_STEP'; payload: VerificationStep; back?: boolean }
   | { type: 'SET_OPENING_STEP'; payload: VerificationStep }
@@ -584,6 +628,9 @@ export type VerificationAction =
   // Document capture
   | { type: 'SET_DOCUMENT_FRONT'; payload: string }
   | { type: 'SET_DOCUMENT_BACK'; payload: string }
+  // A restored side's photo, fetched back by its upload id (hooks/useRestoredDocumentSides.ts):
+  // kept only while that side still holds this upload and has no photo.
+  | { type: 'RESTORE_DOCUMENT_PREVIEW'; payload: { mediaId: string; image: string } }
   | { type: 'CLEAR_DOCUMENT_FRONT' }
   | { type: 'CLEAR_DOCUMENT_BACK' }
   | { type: 'CLEAR_DOCUMENT_ALL' }
@@ -618,6 +665,7 @@ export type VerificationAction =
   | { type: 'SET_ADDRESS_PHOTO_PREVIEW'; payload: string | null }
   | { type: 'SET_ADDRESS_INTRO_SEEN' }
   | { type: 'SET_ADDRESS_SANDBOX_OUTCOME'; payload: VerificationState['addressSandboxOutcome'] }
+  | { type: 'SET_TEST_OUTCOME'; payload: VerificationState['testOutcome'] }
   | { type: 'SET_ADDRESS_BOOK_SAVE'; payload: AddressBookSaveChoice }
   | { type: 'SET_ADDRESS_BOOK_REUSE'; payload: AddressBookReuse | null }
   | { type: 'ADDRESS_BOOK_REUSE_REFUSED' }

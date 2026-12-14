@@ -12,7 +12,7 @@ export const ADDRESS_DETAILS_ENTRIES: TextEntry[] = [
   {
     key: 'address.details.hint.required',
     label: 'Details: hint (some fields required)',
-    default: 'Correct anything the map got wrong. Fields marked * are required.',
+    default: 'Correct anything the map got wrong. Fields marked Optional can be left empty.',
     multiline: true,
   },
   { key: 'address.details.streetSection', label: 'Details: street section', default: 'Street and building' },

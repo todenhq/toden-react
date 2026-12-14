@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { FieldLabel } from '../components/ui/field';
 import { cn } from '../lib/utils';
 import type { KeyPersonEntry } from '../context/types';
 import type { KeyPersonRole } from '../types/business';
@@ -46,15 +46,12 @@ export function KeyPersonOwnershipField({
   const sliderValue = pct !== '' && Number.isFinite(pctNum) ? Math.min(100, Math.max(0, pctNum)) : 0;
 
   return (
-    <div className="space-y-2">
-      <Label htmlFor="kp-sheet-pct">
-        {t('keyPeople.form.ownership.label')}{' '}
-        {required ? (
-          <span aria-hidden className="text-destructive">*</span>
-        ) : (
-          <span className="text-muted-foreground">{t('keyPeople.form.optional')}</span>
-        )}
-      </Label>
+    <div className="space-y-2.5">
+      {/* Required: a plain label and aria-required; optional: the "Optional"
+          tag. No asterisk (user decision 2026-12-11). */}
+      <FieldLabel htmlFor="kp-sheet-pct" optional={required ? null : t('business.optional')}>
+        {t('keyPeople.form.ownership.label')}
+      </FieldLabel>
       <div className="relative">
         {/* Native spinners hidden: the % suffix takes their corner, and a
             known-exact value is typed, not stepped. */}
@@ -67,6 +64,7 @@ export function KeyPersonOwnershipField({
           placeholder="0"
           value={entry.ownershipPct}
           required={required}
+          aria-required={required || undefined}
           aria-describedby={required && pct === '' ? 'kp-sheet-pct-required' : undefined}
           onChange={(e) => onChange({ ownershipPct: e.target.value })}
           className={cn(

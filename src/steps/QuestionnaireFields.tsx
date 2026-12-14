@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, Check } from '../components/icons';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { FieldLabel } from '../components/ui/field';
 import { Checkbox } from '../components/ui/checkbox';
 import { DateField } from '../components/DateField';
 import { CountryFlag, currencyFlagCode } from '../components/CountryFlag';
@@ -43,11 +43,13 @@ function AmountInput({
   value,
   placeholder,
   maxDecimals,
+  required,
   onChange,
 }: {
   inputId: string;
   value: number | undefined;
   placeholder?: string;
+  required?: boolean;
   /** null = unlimited (plain numbers); 2 = money subunits. */
   maxDecimals: number | null;
   onChange: (value: number | undefined) => void;
@@ -64,6 +66,7 @@ function AmountInput({
   return (
     <Input
       id={inputId}
+      aria-required={required || undefined}
       inputMode="decimal"
       value={display}
       placeholder={placeholder}
@@ -112,20 +115,25 @@ export function QuestionField({
     (o) => o.requiresDetail && (Array.isArray(value) ? value.includes(o.value) : value === o.value),
   );
 
+  // One label convention on every field (user decision 2026-12-11): a
+  // required question has a plain label and its control is aria-required, an
+  // optional one carries the "Optional" tag. No asterisks.
+  const required = field.required === true;
+  const ariaRequired = required || undefined;
+
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={inputId}>
+    <div className="space-y-2.5">
+      <FieldLabel htmlFor={inputId} optional={required ? null : t('business.optional')}>
         {field.label}
-        {field.required && <span className="text-destructive"> *</span>}
-      </Label>
+      </FieldLabel>
 
       {field.type === 'text' && (
-        <Input id={inputId} value={(value as string) ?? ''} placeholder={field.placeholder}
+        <Input id={inputId} aria-required={ariaRequired} value={(value as string) ?? ''} placeholder={field.placeholder}
           onChange={(e) => onChange(e.target.value || undefined)} />
       )}
       {field.type === 'number' && (
         <AmountInput inputId={inputId} value={value as number | undefined}
-          placeholder={field.placeholder} maxDecimals={null} onChange={onChange} />
+          placeholder={field.placeholder} maxDecimals={null} required={required} onChange={onChange} />
       )}
       {field.type === 'money' && (
         // Top-aligned so the amount's error line grows under the amount alone.
@@ -152,7 +160,7 @@ export function QuestionField({
           <div className="flex-1 space-y-2">
             <AmountInput inputId={inputId} value={value as number | undefined}
               placeholder={field.placeholder ?? t('questionnaire.amountPlaceholder')}
-              maxDecimals={2} onChange={onChange} />
+              maxDecimals={2} required={required} onChange={onChange} />
             {/* On the amount, the part that is missing: under the whole row
                 it sat beneath the currency and read as the currency's error. */}
             {error && <p className="text-xs text-destructive">{error}</p>}
@@ -165,6 +173,7 @@ export function QuestionField({
       {field.type === 'select' && (
         <UiSelect
           id={inputId}
+          aria-required={ariaRequired}
           title={field.label}
           value={(value as string) || undefined}
           placeholder={field.placeholder ?? t('questionnaire.selectPlaceholder')}
@@ -202,13 +211,13 @@ export function QuestionField({
           is picked: an unexplained "Other" is the answer a compliance reviewer
           most needs spelled out. */}
       {detailOption && (
-        <div className="space-y-1.5 pt-2">
-          <Label htmlFor={`${inputId}-other`}>
+        <div className="space-y-2.5 pt-2">
+          <FieldLabel htmlFor={`${inputId}-other`}>
             {detailOption.detailLabel || t('questionnaire.detailLabel')}
-            <span className="text-destructive"> *</span>
-          </Label>
+          </FieldLabel>
           <Input
             id={`${inputId}-other`}
+            aria-required
             value={detailValue ?? ''}
             maxLength={200}
             placeholder={
@@ -221,7 +230,7 @@ export function QuestionField({
       )}
 
       {field.type === 'boolean' && (
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={field.label}>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={field.label} aria-required={ariaRequired}>
           {[{ label: t('questionnaire.yes'), v: true }, { label: t('questionnaire.no'), v: false }].map((opt) => {
             const active = value === opt.v;
             return (

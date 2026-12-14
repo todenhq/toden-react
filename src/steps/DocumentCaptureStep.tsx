@@ -7,7 +7,6 @@ import {
 	RotateCcw,
 	Check,
 	Loader2,
-	Camera,
 	TriangleAlert,
 	ImageUp,
 	SwitchCamera,
@@ -15,12 +14,14 @@ import {
 import { StepHeader } from "../components/StepHeader";
 import { useReopenEmptyCheck } from "../hooks/useReopenEmptyCheck";
 import { ReadyPrimer } from "../components/ReadyPrimer";
+import { StepFooter } from "../components/step-footer-slot";
 import { documentReady } from "../components/ready-primer-content";
 import { ImageCropper } from "../components/ImageCropper";
 import { DocumentFrontPreview, DocumentReview } from "./DocumentReview";
 import { Button } from "../components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { CameraPermissionPrimer } from "../components/CameraPermissionPrimer";
+import { PhoneCaptureOffer } from "../components/PhoneCaptureOffer";
 import { useVerificationContext } from "../context/VerificationContext";
 import { useVerificationConfig } from "../context/VerificationConfigContext";
 import { stepAfterCapture } from "../lib/post-capture";
@@ -32,19 +33,22 @@ import { DOCUMENT_FRAME_DELAY_MS } from "../lib/silent-capture";
 import { useCameraPrimer } from "../hooks/useCameraPrimer";
 import {
 	useDocumentDetection,
+	STABILITY_DURATION_MS,
 	type CardBounds,
 } from "../hooks/useDocumentDetection";
 import { useFaceWatch } from "../hooks/useFaceWatch";
 import { useImageCompress } from "../hooks/useImageCompress";
 import { useTorch } from "../hooks/useTorch";
 import { useViewAspect } from "../hooks/useViewAspect";
+import { useCheckPassedHold } from "../hooks/useCheckPassedHold";
 import { ImmersiveOverlay } from "../components/viewfinder/ImmersiveOverlay";
-import { BackButton } from "../components/viewfinder/ImmersiveControls";
+import { BackButton, CloseButton } from "../components/viewfinder/ImmersiveControls";
 import { documentHintIsAction, immersiveHintTone } from "../components/viewfinder/immersive-glass";
 import { SIDE_MARGIN, safeTop, topBarTop } from "../lib/immersive-layout";
-import { InlineOverlay } from "../components/viewfinder/InlineOverlay";
+import { DesktopCaptureNote } from "../components/viewfinder/DesktopCaptureNote";
+import type { CameraChoice } from "../components/viewfinder/CameraChooser";
 import { CAPTURED_TICK_MS } from "../components/viewfinder/CapturedTick";
-import { useSetImmersiveCapture } from "../components/immersive-capture";
+import { useImmersiveClose, useSetImmersiveCapture } from "../components/immersive-capture";
 import { isDesktopDevice } from "../lib/device";
 import {
 	documentCropRect,
@@ -52,7 +56,6 @@ import {
 	type GuideBand,
 } from "../lib/document-guide";
 import { documentCropGuide, onScreenGuideAspect, turnsDocument } from "../lib/document-turn";
-import { inlineGuideBand } from "../lib/inline-layout";
 import { bleedCropRect, coverVisibleRegion } from "../lib/document-corners";
 import { CORNER_HINTS, withCornerGuidance } from "../lib/document-hints";
 import { cropVideoFrame } from "../lib/video-crop";
@@ -79,6 +82,8 @@ import {
 import { useDocumentMicrophone } from "../hooks/useDocumentMicrophone";
 import { DocumentHandover } from "./DocumentHandover";
 import { DocumentUploadPanel } from "./DocumentUploadPanel";
+import { SampleDocumentAction, type PickedSample } from "../components/SampleDocumentAction";
+import { isPassportIdType } from "../lib/sample-documents";
 import { DocumentCaptureWarning } from "./DocumentCaptureWarning";
 import { useDocumentCaptureCheck } from "./use-document-capture-check";
 import {
@@ -91,6 +96,7 @@ import { applicantCountryOptions } from "../lib/business-application";
 import {
 	DocumentFramingGate,
 	documentBoxFrom,
+	documentBoxInView,
 	documentHintText,
 	type DocumentGuidance,
 } from "../lib/document-framing-gate";
@@ -113,10 +119,13 @@ import { verifiedIdsFromState } from '../lib/supporting-documents';
 import { useText } from "../i18n";
 import { captureRejectedDetail, journeyUpload } from "../lib/journey";
 import { captureUploadOptions, rememberCaptureSource } from "../lib/document-capture-source";
+import { liveCaptureMetadata, readFileMetadata, type FileMetadataValues } from "../lib/file-metadata";
 import { recordCountryChoice, recordJourneyEvent } from "../lib/step-log";
 import { isBusinessFlow } from "../lib/business";
 import { countryOnIdStep } from "../lib/id-selection-layout";
 import type { AnyCountry, VerificationStep } from "../types/config";
+import { useRestoredDocumentSides } from "../hooks/useRestoredDocumentSides";
+import { useUploadErrorSheet } from "../components/UploadErrorSheet";
 
 // Scan phases:
 //   front         — camera open for front side
@@ -171,6 +180,9 @@ function grabFrameSnapshot(
 /** After a tap the person knows what is next. With the review screen off nothing
  *  was tapped, so this is their time to read it and turn the document over:
  *  shorter, and the camera shoots the same side twice. */
+/** The error codes of a failed send, which open the upload error sheet. */
+const UPLOAD_SHEET_CODES: ReadonlySet<string> = new Set(["upload_failed", "network_error"]);
+
 const FLIP_TAPPED_MS = 1500;
 const FLIP_UNTAPPED_MS = 5000;
 
@@ -227,6 +239,21 @@ function DocumentCapture() {
 	const [backPreview, setBackPreview] = useState<string | null>(
 		state.documentBackImage,
 	);
+	// Opened with upload ids and no photos (a resume, or an earlier multi-ID
+	// check stepped back into): the sides are fetched back and the step opens
+	// on its review with them, the camera held back meanwhile
+	// (hooks/useRestoredDocumentSides.ts). A side that cannot be had leaves the camera.
+	const [openedWithoutPhoto] = useState(() => !state.documentFrontImage);
+	const { restoring } = useRestoredDocumentSides(openedWithoutPhoto, isTwoSided);
+	const restoreSeenRef = useRef(false);
+	if (restoring) restoreSeenRef.current = true;
+	useEffect(() => {
+		if (!restoreSeenRef.current || restoring || frontPreview || phase !== "front" || !state.documentFrontImage) return;
+		restoreSeenRef.current = false;
+		setFrontPreview(state.documentFrontImage);
+		setBackPreview(state.documentBackImage);
+		setPhase(isTwoSided && !state.documentBackImage ? "front-preview" : "review");
+	}, [restoring, frontPreview, phase, isTwoSided, state.documentFrontImage, state.documentBackImage]);
 	const [showFlipBanner, setShowFlipBanner] = useState(false);
 	const flipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(
@@ -244,6 +271,11 @@ function DocumentCapture() {
 		check: checkCapture,
 	} = useDocumentCaptureCheck();
 	const [uploadError, setUploadError] = useState<string | null>(null);
+	// A failed send of the sides opens the upload error sheet; the inline
+	// error stays under the review (components/UploadErrorSheet.tsx).
+	const uploadErrorSheet = useUploadErrorSheet();
+	// The latest handleContinue, so the sheet's Try again sends the sides as they are now.
+	const continueRef = useRef<() => Promise<void>>(async () => undefined);
 	// How each side's photo arrived. A restored photo has no source, so coming
 	// back to this step always shows the review.
 	const sourcesRef = useRef<{ front: DocumentSideSource; back: DocumentSideSource }>({
@@ -254,6 +286,7 @@ function DocumentCapture() {
 	// comes back the moment there is something to do: see `showHandover`.
 	const [handingOver, setHandingOver] = useState(false);
 	const handoverStartedRef = useRef(false);
+	const checkPassed = useCheckPassedHold();
 	// "Upload failed. Retrying (n/total)…" surfaced while a transient upload retries.
 	const [retryInfo, setRetryInfo] = useState<{
 		attempt: number;
@@ -270,6 +303,10 @@ function DocumentCapture() {
 	// Used to detect a cancelled picker (window refocuses with no file) so we can
 	// restore the camera instead of leaving a collapsed, empty screen.
 	const uploadPendingRef = useRef(false);
+	// The camera's last frame, held still behind the OS picker while it is open,
+	// so "Upload instead" goes straight to the picker with no screen of its own
+	// (user, 2026-12-11). Null when there was no frame to hold.
+	const [pickerFrame, setPickerFrame] = useState<string | null>(null);
 
 	// Video recording refs — one recorder per camera session.
 	// The "side" of each recording is captured at start time so the onstop
@@ -292,7 +329,7 @@ function DocumentCapture() {
 	// meter, immersive mode, recording) gates on this, so upload-only keeps them
 	// all switched off by never letting it become true.
 	const cameraActive =
-		allowScan && (phase === "front" || phase === "back") && !pauseForCrop;
+		allowScan && (phase === "front" || phase === "back") && !pauseForCrop && !restoring;
 
 	// Show an "Allow camera access" primer before the OS prompt (Stripe-style),
 	// unless the camera is already granted. The camera only starts — and thus the
@@ -342,11 +379,21 @@ function DocumentCapture() {
 		facingMode: "environment",
 		enabled: cameraAllowed && (!wantsAudio || microphone.settled),
 		resolution: documentCaptureSize(),
+		// The camera picked from "Select camera" opens first next time (lib/camera-choice.ts).
+		rememberChoice: true,
 	});
+	const cameraChoice: CameraChoice = {
+		cameras: camera.cameras,
+		currentId: camera.currentCameraId,
+		onChoose: camera.chooseCamera,
+	};
 	// The element the video renders into with `object-fit: cover`. Measured at
 	// capture time so the shutter can crop to the guide the user framed against
 	// (see documentCropRect) instead of storing the whole sensor frame.
 	const viewportRef = useRef<HTMLDivElement | null>(null);
+	// The desktop layout of the camera (ImmersiveOverlay `desktop`). Decided
+	// once: a window resized mid-capture keeps the layout it opened with.
+	const desktopCamera = useMemo(() => isDesktopDevice(), []);
 	// A card, a squarer passport page or a longer NIN slip (lib/document-guide.ts),
 	// as the document itself is: landscape.
 	const documentAspect = documentGuideAspect(state.selectedIdType);
@@ -354,7 +401,9 @@ function DocumentCapture() {
 	// clockwise, so it fills the screen's height (lib/document-turn.ts). A laptop
 	// webcam's landscape box keeps the landscape frame. The photo is turned back
 	// before it is stored, so everything after the camera sees a landscape slip.
-	const viewAspect = useViewAspect(viewportRef, viewfinderVisible);
+	// A desktop's camera fills the window, which is taller than wide, but the
+	// webcam's frame is landscape: a document there is never turned.
+	const viewAspect = useViewAspect(viewportRef, viewfinderVisible && !desktopCamera);
 	const turned = viewAspect !== null && turnsDocument(documentAspect, viewAspect);
 	// A picked photo's crop box takes the guide's shape on this device: a NIN
 	// slip stands upright on a phone, and its crop is turned back to landscape
@@ -363,7 +412,7 @@ function DocumentCapture() {
 	const cropGuide = useMemo(
 		() =>
 			documentCropGuide(documentAspect, {
-				desktop: isDesktopDevice(),
+				desktop: desktopCamera,
 				screenAspect: typeof window === "undefined" ? 1 : window.innerWidth / window.innerHeight,
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -405,6 +454,7 @@ function DocumentCapture() {
 		holdCapture: !recordedEnough || leaveQuestionOpen || colourHeld,
 		faceRef,
 		uprightDocument: turned,
+		documentAspect,
 		getVisibleRegion: (frame) => {
 			const viewport = viewportRef.current;
 			return coverVisibleRegion(
@@ -420,14 +470,16 @@ function DocumentCapture() {
 	);
 	const isBright = lightLevel === "bright";
 
-	// ── Immersive capture (mobile) ──────────────────────────────────────────
+	// ── Immersive capture ───────────────────────────────────────────────────
 	//
-	// On a phone the live camera takes the whole surface, matching the React
-	// Native and Flutter screens: the framing guide has to be big enough to
-	// align a card against, and the modal's banner, header, padding and footer
-	// eat roughly a third of the viewport. Desktop keeps the inline framing —
-	// there the modal is a window on a large screen, and a full-bleed camera
-	// would be a webcam filling a monitor.
+	// The live camera takes the whole surface, matching the React Native and
+	// Flutter screens: the framing guide has to be big enough to align a card
+	// against, and the modal's banner, header, padding and footer eat roughly
+	// a third of the viewport. On a phone that is the screen; on a desktop it
+	// is the modal window, made taller for it (user, 2026-12-11: "make it look
+	// like the mobile"), with the desktop layout of the same overlay
+	// (ImmersiveOverlay `desktop`). It used to keep an inline 16:10 box under
+	// the header there.
 	//
 	// Gated on the preview actually being live, so the chrome stays put through
 	// the primer and the permission prompt — going immersive
@@ -443,17 +495,21 @@ function DocumentCapture() {
 	//
 	// An error DOES drop back: the error panel carries Try Again / Upload and
 	// needs the step's header for context and a way out.
+	//
+	// A picked photo's crop screen on a desktop is an ordinary modal screen
+	// with its header, so the camera gives the surface back while it shows.
 	const immersive =
-		!isDesktopDevice() &&
 		cameraSurface &&
 		!camera.error &&
 		!showReadyPrimer &&
-		!needsPrimer;
+		!needsPrimer &&
+		!(desktopCamera && cropperSrc);
+	const flowClose = useImmersiveClose();
 
 	// A picked photo's crop screen takes the surface on a phone too, as the
 	// React Native cropper does: it opens from the full-screen camera and is
 	// its own full-screen editor (components/ImageCropper.tsx, `immersive`).
-	const cropFullScreen = !!cropperSrc && !isDesktopDevice();
+	const cropFullScreen = !!cropperSrc && !desktopCamera;
 
 	useEffect(() => {
 		setImmersiveCapture(immersive || cropFullScreen);
@@ -499,9 +555,21 @@ function DocumentCapture() {
 	useEffect(() => {
 		const gate = gateRef.current;
 		if (!gate || !cameraActive || !camera.isReady) return;
+		// On a desktop the box is judged against the part of the webcam's frame
+		// on screen (documentBoxInView): the window shows half its width.
+		const viewport = viewportRef.current;
 		const box =
 			detection.cardBounds && detection.frameSize
-				? documentBoxFrom(detection.cardBounds, detection.frameSize)
+				? desktopCamera && viewport
+					? documentBoxInView(
+							detection.cardBounds,
+							detection.frameSize,
+							coverVisibleRegion(detection.frameSize, {
+								width: viewport.clientWidth,
+								height: viewport.clientHeight,
+							}),
+						)
+					: documentBoxFrom(detection.cardBounds, detection.frameSize)
 				: null;
 		// useLightLevel reports a band, not a luma; map it onto the gate's scale
 		// so a dark frame still produces the "move somewhere brighter" hint.
@@ -794,12 +862,14 @@ function DocumentCapture() {
 	// Store a captured image for the current phase
 	// ---------------------------------------------------------------------------
 
-	function storeCapture(base64: string, source: "camera" | "upload") {
+	function storeCapture(base64: string, source: "camera" | "upload", original: FileMetadataValues | null = null) {
 		if (phase !== "front" && phase !== "back") return;
 		sourcesRef.current[phase] = source;
 		// Kept with the photo, so its upload says camera or file however it
-		// comes back to this step (lib/document-capture-source.ts).
-		rememberCaptureSource(base64, source);
+		// comes back to this step (lib/document-capture-source.ts), with the
+		// original's own details: a picked file's, read before it was cropped
+		// and compressed, or the camera's at this moment (lib/file-metadata).
+		rememberCaptureSource(base64, source, source === "camera" ? liveCaptureMetadata("document") : original);
 		// A photo from the device has no recording: drop any the side still had,
 		// and any upload of one still in flight.
 		if (source === "upload") {
@@ -829,6 +899,47 @@ function DocumentCapture() {
 		setHandingOver(next === "hand-over");
 	}
 
+	// A Sandbox sample stands in for this side, or, picked for an ID card's
+	// front, for both sides at once. It is shown and continued with like a
+	// photo, and named by its id at upload (lib/sample-documents.ts).
+	function takeSamples(picked: PickedSample[]) {
+		if (phase !== "front" && phase !== "back") return;
+		stopDocRecorder(false);
+		setUploadError(null);
+		const [first, back] = picked;
+		if (!first) return;
+		if (phase === "back" || !back || !isTwoSided) {
+			storeCapture(first.image, "upload");
+			return;
+		}
+		sourcesRef.current = { front: "upload", back: "upload" };
+		for (const side of ["front", "back"] as const) {
+			renewCapture(recordingTokenRef.current, side);
+			dispatch({ type: "CLEAR_DOCUMENT_VIDEO", payload: side });
+		}
+		setFrontPreview(first.image);
+		dispatch({ type: "SET_DOCUMENT_FRONT", payload: first.image });
+		setBackPreview(back.image);
+		dispatch({ type: "SET_DOCUMENT_BACK", payload: back.image });
+		setPhase("review");
+	}
+
+	// The sample offer for the side on screen (Sandbox only; renders nothing elsewhere).
+	// Never at the end of the scrolling body: pinned above "Protected by"
+	// (step-footer-slot.tsx), so a tester sees it without scrolling (user,
+	// 2026-12-12). Only the sample: the screen's own buttons stay in its content.
+	const sampleOffer = () =>
+		phase === "front" || phase === "back" ? (
+			<SampleDocumentAction
+				input={{ type: phase === "back" ? "document_back" : "document_front", passport: isPassportIdType(state.selectedIdType) }}
+				withBack={phase === "front" && isTwoSided}
+				onPick={takeSamples}
+				disabled={isBusy}
+				className='pt-2'
+			/>
+		) : null;
+	const pinnedSampleOffer = () => <StepFooter>{sampleOffer()}</StepFooter>;
+
 	function finishFlip() {
 		if (flipTimerRef.current) clearTimeout(flipTimerRef.current);
 		flipTimerRef.current = null;
@@ -856,11 +967,16 @@ function DocumentCapture() {
 	// File upload / drop
 	// ---------------------------------------------------------------------------
 
+	/** The picked file's own details, being read while the person crops it (lib/file-metadata). */
+	const pickedDetailsRef = useRef<Promise<FileMetadataValues | null> | null>(null);
+
 	const handleFileChange = useCallback(
 		(e: React.ChangeEvent<HTMLInputElement>) => {
 			const file = e.target.files?.[0];
 			if (!file) return;
 			uploadPendingRef.current = false; // a file was chosen — not a cancel
+			// Its own details, read now: cropping and compressing strip them.
+			pickedDetailsRef.current = readFileMetadata(file);
 			const reader = new FileReader();
 			reader.onload = () => {
 				setUploadError(null);
@@ -877,6 +993,7 @@ function DocumentCapture() {
 		e.preventDefault();
 		const file = e.dataTransfer.files?.[0];
 		if (!file || !file.type.startsWith("image/")) return;
+		pickedDetailsRef.current = readFileMetadata(file);
 		const reader = new FileReader();
 		reader.onload = () => {
 			setUploadError(null);
@@ -892,8 +1009,11 @@ function DocumentCapture() {
 			const compressed = await compressDocument(cropped);
 			logCaptureSize("document still (cropped upload)", compressed);
 			setPauseForCrop(false);
+			setPickerFrame(null);
 			setCropperSrc(null);
-			storeCapture(compressed, "upload");
+			const original = (await pickedDetailsRef.current) ?? null;
+			pickedDetailsRef.current = null;
+			storeCapture(compressed, "upload", original);
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[compressDocument, phase, isTwoSided],
@@ -904,11 +1024,27 @@ function DocumentCapture() {
 	// empty/collapsed screen.
 	const cancelUpload = useCallback(() => {
 		uploadPendingRef.current = false;
+		setPickerFrame(null);
 		setPauseForCrop(false); // cameraActive flips back on → useCamera restarts
 	}, []);
 
+	// A picker closed with no file says so (the input's `cancel` event, Safari
+	// 16.4+, Chrome 113+, Firefox 91+): the camera comes straight back. The
+	// focus check in openUpload covers older browsers.
+	useEffect(() => {
+		const input = fileInputRef.current;
+		if (!input) return;
+		const onCancel = () => {
+			if (uploadPendingRef.current) cancelUpload();
+		};
+		input.addEventListener("cancel", onCancel);
+		return () => input.removeEventListener("cancel", onCancel);
+	}, [cancelUpload]);
+
 	const openUpload = useCallback(() => {
 		stopDocRecorder(false);
+		const video = camera.videoRef.current;
+		setPickerFrame(video && video.videoWidth > 0 ? grabFrameSnapshot(video)?.url ?? null : null);
 		camera.stop();
 		setPauseForCrop(true);
 		uploadPendingRef.current = true;
@@ -972,9 +1108,8 @@ function DocumentCapture() {
 			// not the whole frame. The preview is `object-cover`, so the user only
 			// saw a slice of the sensor frame; keeping all of it hands back a
 			// wider, zoomed-out photo than the one they framed.
-			// The band is the one the overlay drew the guide in: the full-screen
-			// overlay reports its own; the inline box's follows from its size
-			// (lib/inline-layout.ts), exactly as InlineOverlay computes it.
+			// The band is the one the overlay drew the guide in, which it reports
+			// (a phone's or the desktop window's, lib/immersive-layout.ts).
 			const viewport = viewportRef.current;
 			const view = viewport
 				? { width: viewport.clientWidth, height: viewport.clientHeight }
@@ -984,7 +1119,7 @@ function DocumentCapture() {
 						frame,
 						view,
 						aspect: guideAspect,
-						band: immersive ? guideBandRef.current : inlineGuideBand(view),
+						band: guideBandRef.current,
 					})
 				: null;
 		}
@@ -1103,7 +1238,10 @@ function DocumentCapture() {
 				setCaptureProblems(problems);
 				return;
 			}
-			advance();
+			// "Checking your {document}" turns into a tick before the step moves
+			// on (hooks/useCheckPassedHold.ts); the review's Continue goes at once.
+			if (handingOver) checkPassed.pass(advance);
+			else advance();
 		} catch (err) {
 			// Retries exhausted — show the inline error AND report a typed error once.
 			setRetryInfo(null);
@@ -1111,6 +1249,11 @@ function DocumentCapture() {
 			const verificationError = mapToVerificationError(err, "upload", t);
 			setUploadError(verificationError.message);
 			safeReportError(config.onError, verificationError);
+			// The sheet for a send that failed; a refusal of the session itself
+			// (cancelled, declined, credits, the key) is not an upload problem.
+			if (UPLOAD_SHEET_CODES.has(verificationError.code)) {
+				uploadErrorSheet.show(err, { retry: () => void continueRef.current() });
+			}
 		}
 	}, [
 		frontPreview,
@@ -1124,8 +1267,12 @@ function DocumentCapture() {
 		checkCapture,
 		setCaptureProblems,
 		advance,
+		handingOver,
+		checkPassed.pass,
 		t,
+		uploadErrorSheet.show,
 	]);
+	continueRef.current = handleContinue;
 
 	// The scan that just landed uploads with no Continue to press. Once per
 	// capture: the review's own buttons take over if this one needs them.
@@ -1334,7 +1481,33 @@ function DocumentCapture() {
 	// Render
 	// ---------------------------------------------------------------------------
 
-	if (showHandover) return <DocumentHandover retryInfo={retryInfo} documentName={documentName} />;
+	// A restored side on its way: the review's card, pulsing, where the photo will be.
+	if (restoring)
+		return (
+			<div className='space-y-5 animate-slide-up'>
+				<StepHeader
+					title={t("uploadDocument.title.review", doc)}
+					description={t(isTwoSided ? "uploadDocument.description.reviewBoth" : "uploadDocument.description.review", doc)}
+					onBack={handleBack}
+				/>
+				<div
+					data-document-restoring
+					role='img'
+					aria-busy='true'
+					aria-label={documentName}
+					className='w-full rounded-2xl bg-primary/10 animate-pulse motion-reduce:animate-none motion-reduce:opacity-70'
+					style={{ aspectRatio: documentAspect }}
+				/>
+			</div>
+		);
+
+	if (showHandover)
+		return (
+			<>
+				<DocumentHandover retryInfo={retryInfo} documentName={documentName} passed={checkPassed.passed} />
+				{uploadErrorSheet.sheet}
+			</>
+		);
 
 	if (cropperSrc) {
 		const cancelCrop = () => {
@@ -1404,6 +1577,7 @@ function DocumentCapture() {
 			{!immersive && (
 				<StepHeader title={title} description={description} onBack={handleBack} />
 			)}
+			{uploadErrorSheet.sheet}
 
 			{/* The document turning over, where there is no camera box to play it in.
 			    On the camera path it plays inside the box (below). */}
@@ -1533,8 +1707,14 @@ function DocumentCapture() {
 						accent: config.appearance?.primaryColor ?? "#5645F5",
 					})}
 					onReady={() => setReady(true)}
+					// Desktop only: take these photos on a phone instead
+					// (lib/phone-capture.ts). Under the button (user, 2026-12-11),
+					// inside the sheet, so it is never cut off.
+					belowAction={phase === "front" ? <PhoneCaptureOffer step='document-capture' /> : undefined}
 				/>
 			)}
+			{/* Sandbox: a sample in place of the camera, before it ever opens. */}
+			{showReadyPrimer && !showFlipBanner && pinnedSampleOffer()}
 
 			{needsPrimer && !showFlipBanner && (
 				<CameraPermissionPrimer
@@ -1551,6 +1731,12 @@ function DocumentCapture() {
 					onChoose={chooseFile}
 					onDrop={handleDrop}
 				/>
+			)}
+			{uploadOnly && pinnedSampleOffer()}
+
+			{/* Desktop only: take these photos on a phone instead (lib/phone-capture.ts). */}
+			{phase === "front" && !showFlipBanner && !showReadyPrimer && (needsPrimer || uploadOnly) && (
+				<PhoneCaptureOffer step='document-capture' className='mt-2' />
 			)}
 
 			{/* ------------------------------------------------------------------ */}
@@ -1570,6 +1756,13 @@ function DocumentCapture() {
 							immersive
 								? "min-h-0 flex-1 overflow-hidden"
 								: "overflow-hidden rounded-xl",
+							// A floor on the height for the desktop window, which is as
+							// tall as its content: everything over the camera is
+							// positioned, so without one it would have no height. Taller
+							// than the inline box was (user, 2026-12-11: "make the modal
+							// a bit longer"); a phone's window fills the screen and never
+							// reaches it.
+							immersive && desktopCamera && "xl:min-h-[min(720px,86vh)]",
 						)}
 						// Held to the window's height as well as the column's width, so a
 						// wide full-screen column never pushes the camera off a short
@@ -1584,6 +1777,9 @@ function DocumentCapture() {
 							muted
 							className={cn(
 								"h-full w-full object-cover",
+								// The desktop window's height is only a floor (min-height),
+								// which a percentage height cannot resolve against.
+								immersive && desktopCamera && "absolute inset-0",
 								mirrorPreview && "transform-[scaleX(-1)]",
 							)}
 						/>
@@ -1592,39 +1788,6 @@ function DocumentCapture() {
 							className='absolute hidden'
 							aria-hidden='true'
 						/>
-
-						{(camera.isReady || turningOver) && !camera.error && !immersive && (
-							<InlineOverlay
-								side={phase === "back" || turningOver ? "back" : "front"}
-								twoSided={isTwoSided}
-								captured={!!captured}
-								documentLabel={shortDocumentLabel(state.selectedIdType, idTypeLabel, t)}
-								specimen={specimen}
-								// The side's sample in the frame, the back's included: the turn-over
-								// shows the card turning, the frame shows where the back goes
-								// (user, 2026-11-18; it was hidden after the turn-over).
-								showSpecimen
-								turning={turningOver}
-								country={state.selectedCountry ?? config.country ?? null}
-								guideAspect={guideAspect}
-								framing={guidance.framing}
-								progress={dwell}
-								hint={turningOver ? t("uploadDocument.flipBanner") : shownHint}
-								hintTone={turningOver ? "neutral" : immersiveHintTone({
-									hint: guidance.hint,
-									framing: guidance.framing,
-									hintIsAction: shutterBlocked || documentHintIsAction(guidance.hint),
-									blocked: shutterBlocked,
-								})}
-								busy={isCompressing || holdingShutter || !!captured}
-								onCapture={handleManualCapture}
-								shutterBlockedReason={turningOver ? t("uploadDocument.flipBanner") : shutterBlockedReason}
-								hasTorch={torch.hasTorch}
-								torch={torch.torch}
-								onToggleTorch={torch.toggleTorch}
-								primaryColor={config.appearance?.primaryColor ?? "#5645F5"}
-							/>
-						)}
 
 						{(camera.isReady || turningOver) && !camera.error && immersive && (
 							<ImmersiveOverlay
@@ -1642,6 +1805,10 @@ function DocumentCapture() {
 								guideAspect={guideAspect}
 								framing={guidance.framing}
 								progress={dwell}
+								// The detector takes the photo once the card has been still
+								// STABILITY_DURATION_MS: the line follows that clock, so it closes
+								// as the shot is taken (user, 2026-12-11).
+								steady={detection.detectorAvailable ? { since: detection.steadySince, ms: STABILITY_DURATION_MS } : undefined}
 								hint={turningOver ? t("uploadDocument.flipBanner") : shownHint}
 								hintTone={turningOver ? "neutral" : immersiveHintTone({
 									hint: guidance.hint,
@@ -1663,6 +1830,16 @@ function DocumentCapture() {
 								// The canvas cannot read a CSS variable, so the resolved brand
 								// colour is passed in. Falls back to the SDK default.
 								primaryColor={config.appearance?.primaryColor ?? "#5645F5"}
+								cameraChoice={cameraChoice}
+								desktop={desktopCamera}
+								onClose={flowClose}
+								note={
+									<DesktopCaptureNote
+										hidden={turningOver}
+										onSwitchCamera={noColour && camera.canSwitch ? camera.switchCamera : null}
+										tooBright={isBright}
+									/>
+								}
 							/>
 						)}
 
@@ -1684,6 +1861,14 @@ function DocumentCapture() {
 										onClick={handleBack}
 										className='absolute'
 										style={{ top: safeTop(topBarTop(0)), insetInlineStart: SIDE_MARGIN }}
+									/>
+								)}
+								{/* The desktop window's header (and its close) is hidden too. */}
+								{immersive && desktopCamera && flowClose && (
+									<CloseButton
+										onClick={flowClose}
+										className='absolute'
+										style={{ top: safeTop(topBarTop(0)), insetInlineEnd: SIDE_MARGIN }}
 									/>
 								)}
 							</div>
@@ -1795,31 +1980,26 @@ function DocumentCapture() {
 							</button>
 						</div>
 					)}
+					{!immersive && !turningOver && pinnedSampleOffer()}
 				</div>
 			)}
 
-			{/* Upload-in-progress placeholder — keeps the step from collapsing to an
-          empty shell while the OS file picker is open (and gives a way back if
-          the user cancels it). */}
-			{!uploadOnly && pauseForCrop && (phase === "front" || phase === "back") && (
-				<div className='space-y-3'>
-					<div
-						className='flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-muted/30 text-center'
-						style={{ aspectRatio: "16/10" }}>
-						<Loader2 className='h-6 w-6 animate-spin text-primary' />
-						<p className='text-sm text-muted-foreground'>
-							{t("uploadDocument.camera.openingPicker")}
-						</p>
-						<Button
-							variant='outline'
-							size='sm'
-							onClick={cancelUpload}
-							className='gap-1.5'>
-							<Camera className='h-3.5 w-3.5' />
-							{t("uploadDocument.camera.backToCamera")}
-						</Button>
-					</div>
-				</div>
+			{/* While the OS file picker is open: the camera's box with its last
+          frame held still and dimmed, so the picker opens over the camera with
+          no screen of its own (user, 2026-12-11). A tap on it goes back to the
+          camera, for a browser that never says the picker was cancelled. */}
+			{!uploadOnly && pauseForCrop && !cropperSrc && (phase === "front" || phase === "back") && (
+				<button
+					type='button'
+					onClick={cancelUpload}
+					aria-label={t("uploadDocument.camera.backToCamera")}
+					data-picker-frame=''
+					className='relative block w-full overflow-hidden rounded-xl border border-border bg-black focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+					style={{ aspectRatio: "16/10", maxWidth: "calc((100dvh - 21rem) * 1.6)", marginInline: "auto" }}>
+					{pickerFrame ? (
+						<img src={pickerFrame} alt='' aria-hidden className='h-full w-full object-cover opacity-50' />
+					) : null}
+				</button>
 			)}
 
 			{isCompressing && (

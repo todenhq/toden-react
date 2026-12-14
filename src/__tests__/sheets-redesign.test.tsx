@@ -27,15 +27,19 @@ describe('the titled sheet header', () => {
   it('gives a titled sheet the larger heading and its line at body size in the softer text', () => {
     expect(header).toContain('font-heading text-2xl font-semibold');
     expect(header).toMatch(/<DrawerDescription className="mt-1 text-base">/);
-    // 24px in from the edge, as the sheets' bodies.
-    expect(header).toContain('pb-4 ps-6 pe-3');
+    // Inside the sheet's body, which pads it 24px in from the edge; the close
+    // is drawn in the pinned bar.
+    expect(header).toContain('flex shrink-0 items-start gap-3 pb-4 pt-1');
+    expect(header).toContain('<SheetCloseButton onClick={onClose} label={closeLabel} />');
   });
 
   it('keeps the old header for the selects and the country picker', () => {
     expect(header).toContain('if (classic)');
-    expect(header).toContain('font-heading text-base font-semibold leading-6');
+    expect(header).toContain('truncate font-heading text-base font-semibold leading-6');
+    // Drawn in the pinned bar, beside the close.
+    expect(header).toContain('createPortal(heading, bar.title)');
     expect(read('components/PickerSurface.tsx')).toContain('classicHeader = true');
-    expect(read('components/PickerSurface.tsx')).toContain('classic={classicHeader}');
+    expect(read('components/PickerSurface.tsx')).toContain('<SheetHeader title={title} onClose={onClose} classic />');
     expect(read('components/CountrySummarySelect.tsx')).toMatch(/<SheetHeader title=\{label\} onClose=\{close\} classic \/>/);
     // The date picker is a titled sheet, not a select.
     expect(read('components/DateField.tsx')).toContain('classicHeader={false}');
@@ -66,8 +70,8 @@ describe('the sheets', () => {
   });
 
   it('pads the form sheets 24px and labels their sections in sentence case', () => {
-    expect(read('steps/KeyPersonSheet.tsx')).toContain("'overflow-y-auto px-6 pb-2 pt-1'");
-    expect(read('steps/address/DetailsSheet.tsx')).toContain("'space-y-5 overflow-y-auto px-6 pb-2 pt-1'");
+    expect(read('steps/KeyPersonSheet.tsx')).toContain("'overflow-y-auto overscroll-contain px-6 pb-2 pt-1'");
+    expect(read('steps/address/DetailsSheet.tsx')).toContain("'space-y-5 overflow-y-auto overscroll-contain px-6 pb-2 pt-1'");
     const heading = fn(read('steps/address/DetailsSheetFields.tsx'), 'SectionHeading');
     expect(heading).not.toContain('uppercase');
     expect(heading).toContain('text-[13px] font-semibold');

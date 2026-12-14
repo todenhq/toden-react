@@ -45,7 +45,6 @@ import {
   type Size,
   type ViewState,
 } from '../lib/document-viewer';
-import { useModalSurface } from '../lib/modal-surface';
 import { usePortalHost } from '../lib/sdk-frame-context';
 import { useThemeVars } from '../lib/theme-context';
 import { cn } from '../lib/utils';
@@ -70,8 +69,11 @@ import { cn } from '../lib/utils';
 // shown turns away and the other comes round.
 //
 // A modal dialog (Radix): focus is trapped inside and returns to the tile on
-// close, Escape closes it, and it covers the SDK window (the modal surface),
-// or the page on a hosted page, as the SDK's other dialogs are placed.
+// close, Escape closes it, and it covers the whole screen, over the SDK window
+// (2026-12-12), its close at the screen's top right.
+//
+// Fitted, the picture fills the whole stage, the room between the title bar
+// and the hint, contained and never cropped (user, 2026-12-11).
 //
 // Geometry: lib/document-viewer.ts.
 
@@ -104,16 +106,16 @@ export interface DocumentViewerProps {
 }
 
 export function DocumentViewer({ pages, index, onIndexChange, onClose, switchLabel }: DocumentViewerProps) {
-  const surface = useModalSurface();
   const portalHost = usePortalHost();
   const themeVars = useThemeVars();
   const open = index !== null && index >= 0 && index < pages.length;
-  // Inside the modal the window is the containing block; on a hosted page the
-  // page is the window, so the viewer is fixed to the viewport instead.
-  const place = surface ? 'absolute inset-0' : 'fixed inset-0 h-dvh';
+  // Always the whole screen, over the SDK window too, its close at the screen's
+  // top right (user, 2026-12-12): a document is looked at closely, and inside
+  // the window it was drawn small.
+  const place = 'fixed inset-0 h-dvh';
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogPrimitive.Portal container={surface ?? portalHost ?? undefined}>
+      <DialogPrimitive.Portal container={portalHost ?? undefined}>
         <DialogPrimitive.Content
           aria-describedby={undefined}
           style={themeVars}
@@ -466,7 +468,8 @@ export function ViewerBody({
         data-viewer-stage
         {...(twoOrMore ? { id: stageId, role: 'tabpanel', 'aria-labelledby': `${tabsId}-${page.key}` } : {})}
         className={cn(
-          'relative min-h-0 flex-1 touch-none select-none overflow-hidden',
+          // With the hint put away on a short window, the stage keeps a gap above the controls.
+          'relative min-h-0 flex-1 touch-none select-none overflow-hidden [@media(max-height:480px)]:mb-4',
           ready && (zoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'),
         )}
         // The depth the sides turn in: the capture guide's (lib/card-flip).
@@ -526,8 +529,10 @@ export function ViewerBody({
         })}
       </div>
 
+      {/* On a short window (a phone on its side) the hint gives its room to
+          the picture and is kept for a screen reader: the buttons are captioned. */}
       <p
-        className="shrink-0 text-center text-[14px] leading-5"
+        className="shrink-0 text-center text-[14px] leading-5 [@media(max-height:480px)]:sr-only"
         style={{
           ...chromeFade,
           color: HELP,

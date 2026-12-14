@@ -34,7 +34,7 @@ describe('the viewer', () => {
     expect(html.indexOf('<h2')).toBeLessThan(html.indexOf('aria-label="Close"'));
     expect(html).toMatch(/<button[^>]*aria-label="Close"[^>]*style="width:44px;height:44px/);
     expect(html).toContain('bg-[rgba(12,14,22,0.62)]');
-    expect(html).toContain('margin-top:calc(env(safe-area-inset-top) + 8px)');
+    expect(html).toContain('margin-top:calc(env(safe-area-inset-top) + 16px)');
   });
 
   it('switches between the sides in the review’s tabs, on the glass', () => {
@@ -122,9 +122,10 @@ describe('the viewer source', () => {
     expect(viewer).toContain('if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;');
   });
 
-  it('is a Radix dialog placed as the SDK’s other dialogs: the SDK window, else the portal host', () => {
-    expect(viewer).toContain('<DialogPrimitive.Portal container={surface ?? portalHost ?? undefined}>');
-    expect(viewer).toContain("const place = surface ? 'absolute inset-0' : 'fixed inset-0 h-dvh';");
+  it('is a Radix dialog over the whole screen, never inside the SDK window (2026-12-12)', () => {
+    expect(viewer).toContain('<DialogPrimitive.Portal container={portalHost ?? undefined}>');
+    expect(viewer).toContain("const place = 'fixed inset-0 h-dvh';");
+    expect(viewer).not.toContain('useModalSurface');
     // Every portal surface sets its own colours (CLAUDE.md, shadow-DOM isolation).
     expect(viewer).toMatch(/'verification-root z-\[60\] flex flex-col text-white/);
     expect(viewer).toContain('style={themeVars}');
@@ -142,5 +143,19 @@ describe('the viewer source', () => {
   it('closes on a swipe down only for a finger on a fitted picture', () => {
     expect(viewer).toContain("} else if (e.pointerType !== 'mouse') {");
     expect(viewer).toContain('swipeCloses(dy, g.velocity, stage.h)');
+  });
+
+  // User, 2026-12-11: the page sat small in a big black window. Fitted, the
+  // picture fills the stage (lib/document-viewer: no inset), and the stage is
+  // the flexible room between the title bar and the hint, re-measured on resize.
+  it('fits the picture to the whole stage, which takes the room between the bar and the controls', () => {
+    expect(viewer).toContain("'relative min-h-0 flex-1 touch-none select-none overflow-hidden");
+    expect(viewer).toContain('fittedSize(natural, stage)');
+    expect(viewer).toContain('const ro = new ResizeObserver(measure);');
+  });
+
+  it('gives a short window’s hint room to the picture, keeping it for a screen reader', () => {
+    expect(viewer).toContain('[@media(max-height:480px)]:sr-only');
+    expect(viewer).toContain('[@media(max-height:480px)]:mb-4');
   });
 });

@@ -36,6 +36,7 @@ import { PresenceExpectations } from "./presence-expectations";
 import { showsPresencePromise } from "../lib/presence-promise";
 import { SubmittingScreen, SubmitErrorScreen, SubmitSuccessScreen } from "./SubmittedScreens";
 import { addressSubmission } from './address-submission';
+import { testOutcomeField } from '../lib/test-result';
 import { describeWaiting } from '../lib/result-copy';
 import { biometricCopyFor } from '../lib/biometric-copy';
 import { showsDoneButton, showsSelfieReview, waitsForResult } from '../lib/biometric-options';
@@ -247,6 +248,8 @@ export function SubmittedStep({ stepOrder = [] }: { stepOrder?: readonly Verific
 				api.verify({
 					country: config.country,
 					idType: primaryIdType,
+					// The tester's result pick, Sandbox and Development only (lib/test-result.ts).
+					...testOutcomeField(config.serverConfig, state.testOutcome),
 					...(idNumber ? { idNumber } : {}),
 					// Multi-ID: the committed slots, in pick order — ONE submission.
 					...(multiSlots ? { idChecks: multiIdWireSlots(multiSlots) } : {}),

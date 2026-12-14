@@ -150,7 +150,7 @@ describe('the captured tick', () => {
 
   it('holds auto-capture and the shutter while it shows, and drops the photo if the side is left', () => {
     expect(step).toMatch(/enabled: cameraActive && camera\.isReady && !captureZoom && !captured,/);
-    expect(step.match(/busy=\{isCompressing \|\| holdingShutter \|\| !!captured\}/g)).toHaveLength(2);
+    expect(step.match(/busy=\{isCompressing \|\| holdingShutter \|\| !!captured\}/g)).toHaveLength(1);
     expect(step).toMatch(/window\.clearTimeout\(capturedTimerRef\.current\)[\s\S]*?\[phase\],/);
   });
 });

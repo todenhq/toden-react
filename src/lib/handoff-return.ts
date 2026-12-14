@@ -12,7 +12,7 @@ import type { DeviceHandoffPhase } from '../hooks/useDeviceHandoff';
 // older server answers 409 for every opened phone, which reads the same.
 
 /** Phases with nothing the server could hand back, or whose answer already stands. */
-const NOTHING_TO_ASK: readonly DeviceHandoffPhase[] = ['creating', 'error', 'submitted', 'declined'];
+const NOTHING_TO_ASK: readonly DeviceHandoffPhase[] = ['creating', 'error', 'submitted', 'declined', 'returned'];
 
 /** True when this device may ask the server to return the handoff session. */
 export function mayAskToReturnHandoff(sessionId: string | null, phase: DeviceHandoffPhase): sessionId is string {

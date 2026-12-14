@@ -28,11 +28,19 @@ export interface UseDocumentDetectionOptions {
    * landscape before it is handed over.
    */
   uprightDocument?: boolean;
+  /**
+   * The document's own width over height, landscape (lib/document-guide.ts):
+   * the search grows a rectangle that stopped at a printed line (a barcode
+   * band) to the card's outer edge.
+   */
+  documentAspect?: number;
 }
 
 export interface UseDocumentDetectionReturn {
   isCardDetected: boolean;
   isStable: boolean;
+  /** When the card went still (performance.now), or null: the photo follows STABILITY_DURATION_MS later. */
+  steadySince: number | null;
   /** The detected document's bounding box, in video pixels. */
   cardBounds: CardBounds | null;
   /** The video frame the bounds are measured in. */

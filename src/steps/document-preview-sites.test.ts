@@ -51,20 +51,70 @@ describe('document previews', () => {
     expect(step).toMatch(/<DocumentReview[\s\S]*?aspect=\{documentAspect\}/);
   });
 
-  it('proof of address, supporting and company documents show a picture as the card', () => {
-    for (const rel of [
-      'steps/PoaUploadedCard.tsx',
-      'steps/SupportingDocumentCard.tsx',
-      'steps/BusinessDocumentSlot.tsx',
-      'steps/business-documents/DocumentDropZone.tsx',
-    ]) {
-      expect({ rel, tile: read(rel).includes('<UploadedImageTile') }).toEqual({ rel, tile: true });
+  // User, 2026-12-11: "let it look like the one from POA, even the file input
+  // preview should look like that"; 2026-12-12: "the preview should look like
+  // the preview from POA". One card, components/UploadedDocumentCard, round
+  // one page, components/UploadedDocumentPage.
+  const CARD_SITES = ['steps/PoaUploadedCard.tsx', 'steps/SupportingDocumentCard.tsx', 'steps/business-documents/DocumentDropZone.tsx'];
+
+  it('every uploaded document is proof of address’s card, the one page inside it', () => {
+    const card = read('components/UploadedDocumentCard.tsx');
+    expect(card.match(/<UploadedDocumentPage/g)).toHaveLength(1);
+    expect(card).toContain('<UploadedDocumentPage file={file} mediaId={mediaId} label={label} ringClassName={ringClassName} />');
+    for (const rel of CARD_SITES) {
+      const source = read(rel);
+      expect(source.match(/<UploadedDocumentCard/g), rel).toHaveLength(1);
+      // No page, thumbnail or tile of its own left behind.
+      for (const old of ['<UploadedDocumentPage', 'UploadedFileThumb', 'UploadedImageTile', 'function UploadedPage', 'h-12 w-12 shrink-0 overflow-hidden']) {
+        expect({ rel, old, found: source.includes(old) }).toEqual({ rel, old, found: false });
+      }
     }
+    // The business slot keeps its own page until it is used again.
+    expect(read('steps/BusinessDocumentSlot.tsx')).toContain('<UploadedDocumentPage file={file} label={label} />');
+  });
+
+  it('the page is 88 by 114, white with a soft shadow, the green tick on its bottom-end corner', () => {
+    const page = read('components/UploadedDocumentPage.tsx');
+    expect(page).toContain('export const UPLOADED_PAGE_WIDTH = 88;');
+    expect(page).toContain('export const UPLOADED_PAGE_HEIGHT = 114;');
+    expect(page).toContain("'relative h-[114px] w-[88px] shrink-0 rounded-lg bg-white shadow-md shadow-black/10'");
+    expect(page).toContain('absolute -bottom-2 -end-2');
+    expect(page).toContain('bg-[var(--verification-success,#0DA211)]');
+  });
+
+  it('a photo stands straight and opens the viewer; a PDF or a lost file is the tilted page', () => {
+    const page = read('components/UploadedDocumentPage.tsx');
+    expect(page).toContain("(pdf || !file || !url) && '-rotate-2'");
+    expect(page).toContain("aria-label={t('general.filePreview.open', { document: label })}");
+    expect(page).toContain('<DocumentViewer');
+    expect(page).toContain('open && <FileViewerOverlay url={url} pdf label={label}');
+  });
+
+  it('each card keeps its own words under the name, Replace and Remove as its foot', () => {
+    const card = read('components/UploadedDocumentCard.tsx');
+    expect(card).toContain("t('proofOfAddress.uploaded')");
+    expect(card).toContain("label={t('proofOfAddress.replace')}");
+    expect(card).toContain("label={t('proofOfAddress.remove')}");
+    expect(card).toContain('flex divide-x divide-border border-t border-border');
+    const supporting = read('steps/SupportingDocumentCard.tsx');
+    expect(supporting).toContain("removeLabel={t('supportingDocuments.card.removeLabel', { document: label })}");
+    expect(supporting).toContain('onReplace={choose}');
+    const drop = read('steps/business-documents/DocumentDropZone.tsx');
+    expect(drop).toContain("replaceLabel={t('business.documents.replaceNamed', { document: title })}");
+    expect(drop).toContain("removeLabel={t('business.documents.removeNamed', { document: title })}");
+    expect(drop).toContain('onReplace={() => fileRef.current?.click()}');
+  });
+
+  it('a signed supporting document keeps its signature row', () => {
+    const supporting = read('steps/SupportingDocumentCard.tsx');
+    expect(supporting).toContain("<SignaturePreview drawing={signed} label={t('supportingDocuments.signature.preview')} />");
+    expect(supporting).toContain("t('supportingDocuments.signature.saved')");
+    expect(supporting).toContain("t('supportingDocuments.signature.redo')");
+    expect(supporting.indexOf('{drawn ? (')).toBeLessThan(supporting.indexOf('<UploadedDocumentCard'));
   });
 
   it('a PDF keeps its own preview', () => {
     const preview = read('components/UploadedFilePreview.tsx');
-    expect(preview).toContain('const image = isImageFile(file) ? file : null;');
     expect(preview).toContain('<iframe src={url} title={label}');
   });
 
@@ -77,5 +127,13 @@ describe('document previews', () => {
 
   it('the selfie review keeps its own window', () => {
     expect(read('steps/liveness/ReviewView.tsx')).not.toContain('DocumentTile');
+  });
+});
+
+describe('opening an uploaded photo', () => {
+  it('opens the document viewer, with its zoom and turn; a PDF keeps the file view (2026-12-11)', () => {
+    const source = read('components/UploadedDocumentPage.tsx');
+    expect(source).toContain('<DocumentViewer');
+    expect(source).toContain('open && <FileViewerOverlay url={url} pdf label={label}');
   });
 });

@@ -19,6 +19,9 @@ import {
   silentFrameSize,
 } from '../lib/silent-capture';
 import { reserveSilentFrame, silentFrames, uploadSilentFrame } from '../lib/silent-capture-store';
+import { useVerificationContext } from '../context/VerificationContext';
+import { hasAgreedInFlow } from '../lib/biometric-consent-flow';
+import { consentAllowsSilentCapture } from '../lib/silent-capture-consent';
 
 export interface UseSilentCaptureOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -65,22 +68,36 @@ export function useSilentCapture({ videoRef, active, delayMs }: UseSilentCapture
   const applies = silentCaptureApplies(config);
   const apiRef = useRef(config.api);
   apiRef.current = config.api;
+  const { state, dispatch } = useVerificationContext();
+  const { sessionId } = state;
 
-  // One frame per camera session (each document side opens its own).
+  // One frame per camera session (each document side opens its own), and
+  // only once biometric consent allows a face capture (lib/silent-capture-consent.ts).
   useEffect(() => {
     if (!active || !applies) return undefined;
-    const timer = setTimeout(() => {
-      whenIdle(() => {
-        if (!canTakeSilentFrame(silentFrames())) return;
-        void grabFrame(videoRef.current).then((blob) => {
-          if (!blob) return;
-          const frame = reserveSilentFrame('document');
-          if (!frame) return;
-          const api = apiRef.current;
-          uploadSilentFrame(frame, () => withRetry(() => api.upload(blob, 'silent_capture'), { retries: 2 }));
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void consentAllowsSilentCapture(
+      { ...(sessionId ? { sessionId } : {}), step: 'selfie' },
+      { check: (body, signal) => apiRef.current.biometricConsentCheck(body, signal), agreedInFlow: hasAgreedInFlow(dispatch, sessionId) },
+    ).then((allowed) => {
+      if (!live || !allowed) return;
+      timer = setTimeout(() => {
+        whenIdle(() => {
+          if (!canTakeSilentFrame(silentFrames())) return;
+          void grabFrame(videoRef.current).then((blob) => {
+            if (!blob) return;
+            const frame = reserveSilentFrame('document');
+            if (!frame) return;
+            const api = apiRef.current;
+            uploadSilentFrame(frame, () => withRetry(() => api.upload(blob, 'silent_capture'), { retries: 2 }));
+          });
         });
-      });
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [active, applies, delayMs, videoRef]);
+      }, delayMs);
+    });
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [active, applies, delayMs, videoRef, sessionId, dispatch]);
 }

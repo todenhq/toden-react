@@ -54,6 +54,7 @@ import { resumedApplicationFrom } from './lib/resumed-application';
 import { applyAppCountry, resumableProgress } from './lib/app-country';
 import { isBusinessFlow } from './lib/business';
 import { servedCameraColourCheck } from './lib/camera-colour-switch';
+import { servedTestResultPicker } from './lib/test-result';
 
 // Lazy-loaded so the QR/handoff code (and qrcode.react) is code-split out of the
 // initial bundle — it only loads when a desktop user actually reaches the gate.
@@ -434,6 +435,8 @@ function VerificationInner({
   // session's snapshot (lib/camera-colour-switch.ts): the provider folds it
   // into the served config. Only ever from the server.
   const [sessionColourCheck, setSessionColourCheck] = useState<boolean | undefined>(undefined);
+  // The tester's result card switch, the same way (lib/test-result.ts).
+  const [sessionTestPicker, setSessionTestPicker] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     if (!pendingRestore) return;
     dispatch({ type: 'RESTORE_PROGRESS', payload: pendingRestore, flow: restoreFlowRef.current });
@@ -511,6 +514,7 @@ function VerificationInner({
         dispatch({ type: 'SET_SESSION_ID', payload: started.sessionId });
         setUploadSessionId(started.sessionId);
         setSessionColourCheck(servedCameraColourCheck(started.configSnapshot?.cameraColourCheck));
+        setSessionTestPicker(servedTestResultPicker(started.configSnapshot?.testResultPicker));
         // A resumed session pinned to another published version runs that
         // version: /verify judges it by its own config (lib/pinned-flow.ts).
         const flowMoved = onSessionStartedRef.current?.(started) === true;
@@ -682,6 +686,7 @@ function VerificationInner({
       applicantWorkflowId={applicantWorkflowId}
       serverConfigOverride={serverConfigOverride}
       sessionCameraColourCheck={sessionColourCheck}
+      sessionTestResultPicker={sessionTestPicker}
       subjectType={subjectType}
       scope={scope}
       business={business}
@@ -947,6 +952,8 @@ function WorkflowGate(props: VerificationInnerProps) {
         mapsFrameUrl: state.flow.mapsFrameUrl,
         // The platform's switch rides the served flow config only (never a prop).
         cameraColourCheck: servedCameraColourCheck(state.flow.config.cameraColourCheck),
+        // So does the tester's result card (lib/test-result.ts).
+        testResultPicker: servedTestResultPicker(state.flow.config.testResultPicker),
       }}
     />
   );

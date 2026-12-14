@@ -22,6 +22,9 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** How long the line takes to draw back from closed when the card moves. */
+const DRAW_BACK_MS = 220;
+
 /** The dwell's easing: linear while it runs on, eased in as it draws back. */
 const easeInQuad = (t: number) => t * t;
 
@@ -38,6 +41,7 @@ export function DocumentScanOverlay({
   aspect,
   band = null,
   captured = false,
+  steady,
 }: {
   framing: DocumentFraming;
   /** 0..1 through the stability dwell. */
@@ -48,6 +52,13 @@ export function DocumentScanOverlay({
   band?: GuideBand | null;
   /** The side was just taken: the tick shows in the frame (CapturedTick). */
   captured?: boolean;
+  /**
+   * The detector's own steadiness, when it is what takes the photo: the card
+   * went still at `since` (performance.now) and the shot follows `ms` later.
+   * The white line runs from then and closes as the photo is taken, as on the
+   * mobile SDKs (user, 2026-12-11); `progress` is then not used for the line.
+   */
+  steady?: { since: number | null; ms: number };
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // The box, for placing the tick on the guide; the canvas measures its own.
@@ -59,8 +70,8 @@ export function DocumentScanOverlay({
   // Animation state lives in refs: this repaints every frame, and routing it
   // through React state would re-render the whole capture step 60 times a
   // second for a canvas that draws itself.
-  const latest = useRef({ framing, aspect, band });
-  latest.current = { framing, aspect, band };
+  const latest = useRef({ framing, aspect, band, steady });
+  latest.current = { framing, aspect, band, steady };
   const drawnRef = useRef(0);
   const glideRef = useRef<Glide | null>(null);
   const lastReport = useRef<DwellReport | null>(null);
@@ -101,11 +112,22 @@ export function DocumentScanOverlay({
     const observer = new ResizeObserver(resize);
     if (canvas.parentElement) observer.observe(canvas.parentElement);
 
+    let lastFrame = performance.now();
     const frame = (now: number) => {
       const s = latest.current;
-      const isLocked = s.framing === 'holding' || s.framing === 'ready';
+      const steadyNow = s.steady?.since ?? null;
+      const isLocked = s.framing === 'holding' || s.framing === 'ready' || steadyNow !== null;
       const glide = glideRef.current;
-      if (glide) {
+      const dt = now - lastFrame;
+      lastFrame = now;
+      if (s.steady) {
+        // Driven by the detector's clock: from the moment the card went still
+        // to the shot; drawn back quickly when it moves.
+        glideRef.current = null;
+        drawnRef.current = steadyNow !== null
+          ? Math.min(1, Math.max(0, (now - steadyNow) / Math.max(1, s.steady.ms)))
+          : Math.max(0, drawnRef.current - dt / DRAW_BACK_MS);
+      } else if (glide) {
         const t = glide.duration > 0 ? Math.min(1, (now - glide.start) / glide.duration) : 1;
         const eased = glide.to === 0 ? easeInQuad(t) : t;
         drawnRef.current = glide.from + (glide.to - glide.from) * eased;

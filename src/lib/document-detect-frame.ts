@@ -21,6 +21,8 @@ export function detectQuadInFrame(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   upright = false,
+  /** The document's landscape width over height, when known (findCardBounds). */
+  expectedAspect?: number,
 ): DocumentQuad | null {
   if (canvas.width !== DETECT_W || canvas.height !== DETECT_H) {
     canvas.width = DETECT_W;
@@ -33,7 +35,7 @@ export function detectQuadInFrame(
   const gray = toGrayscale(data, DETECT_W, DETECT_H);
   const { gx, gy } = directionalSobel(gray, DETECT_W, DETECT_H);
   const frameAspect = video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : DETECT_W / DETECT_H;
-  const rect = findCardBounds(gx, gy, DETECT_W, DETECT_H, frameAspect, upright);
+  const rect = findCardBounds(gx, gy, DETECT_W, DETECT_H, frameAspect, upright, expectedAspect);
   return rect ? quadFromDetectRect(rect, { width: DETECT_W, height: DETECT_H }) : null;
 }
 

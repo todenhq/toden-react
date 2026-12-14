@@ -155,8 +155,8 @@ export function MobileHandoffSheet() {
         if (nextOpen) setOpen(true);
         else void stayHere();
       }}>
-        <DrawerContent>
-          <div className="flex flex-col items-center gap-5 px-6 pb-8 pt-4">
+        <DrawerContent className="max-h-[92%]">
+          <div className="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto overscroll-contain px-6 pb-8 pt-1">
             <div className="flex flex-col items-center gap-1.5 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10">
                 <Smartphone className="h-5 w-5 text-primary" />

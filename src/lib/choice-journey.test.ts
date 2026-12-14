@@ -7,6 +7,7 @@ import {
   recordCountryChoice,
   recordIdTypeChoice,
   recordJourneyEvent,
+  recordLanguageChange,
   recordStep,
   resetStepLog,
 } from './step-log';
@@ -159,5 +160,22 @@ describe('what is not the applicant choosing', () => {
     expect(step).toMatch(
       /recordCountryChoice\(state\.selectedCountry \?\? config\.country, documentIssuer\);\s*dispatch\(\{ type: "SWITCH_DOCUMENT_COUNTRY"/,
     );
+  });
+});
+
+describe('the language choice', () => {
+  it('is recorded from the language shown to the one picked, and not for the same one', () => {
+    recordStep('welcome');
+    recordLanguageChange('en', 'fr', at(0));
+    recordLanguageChange('fr', 'fr', at(1));
+    recordLanguageChange('fr', 'pt-BR', at(2));
+    expect(events()).toEqual([
+      ['language_changed', 'en>fr'],
+      ['language_changed', 'fr>pt-BR'],
+    ]);
+  });
+
+  it('is recorded where the language is picked, the flow language root', () => {
+    expect(read('i18n/FlowLanguageRoot.tsx')).toContain('recordLanguageChange(shown.current, resolveLanguage(code, browserLocales()));');
   });
 });

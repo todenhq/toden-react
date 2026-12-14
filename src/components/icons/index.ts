@@ -74,7 +74,7 @@ import {
   Stamp as HugeStamp,
   SparklesIcon as HugeSparklesIcon,
   SunIcon as HugeSunIcon,
-  SwitchCamera as HugeSwitchCamera,
+  Refresh04Icon as HugeRefresh04,
   TimerIcon as HugeTimerIcon,
   UploadIcon as HugeUploadIcon,
   UserAdd01Icon as HugeUserAdd01Icon,
@@ -82,6 +82,7 @@ import {
   UserIcon as HugeUserIcon,
   UserRound as HugeUserRound,
   VideoIcon as HugeVideoIcon,
+  WifiOff01Icon as HugeWifiOff01Icon,
   X as HugeX,
   XCircle as HugeXCircle,
   ZapIcon as HugeZapIcon,
@@ -201,7 +202,10 @@ export const Sun = createAppIcon(HugeSunIcon, 'Sun');
 // Two arrows passing each other: one thing traded for another, as between
 // the two countries in the wrong-country sheet's comparison.
 export const SwapHorizontal = createAppIcon(HugeArrowDataTransferHorizontalIcon, 'SwapHorizontal');
-export const SwitchCamera = createAppIcon(HugeSwitchCamera, 'SwitchCamera');
+// Switching camera: just the switch, two half-circle arrows (Hugeicons
+// Refresh04), no camera in it (user, 2026-12-11). The same glyph in React Native
+// ('switch-camera') and Flutter (UiIcons.switchCamera).
+export const SwitchCamera = createAppIcon(HugeRefresh04, 'SwitchCamera');
 export const Timer = createAppIcon(HugeTimerIcon, 'Timer');
 export const Upload = createAppIcon(HugeUploadIcon, 'Upload');
 export const User = createAppIcon(HugeUserIcon, 'User');
@@ -209,6 +213,9 @@ export const UserRound = createAppIcon(HugeUserRound, 'UserRound');
 export const UserRoundPlus = createAppIcon(HugeUserAdd01Icon, 'UserRoundPlus');
 export const UsersRound = createAppIcon(HugeUserGroupIcon, 'UsersRound');
 export const Video = createAppIcon(HugeVideoIcon, 'Video');
+// No connection: the upload error sheet's offline hero. The same glyph in
+// React Native ('wifi-off') and Flutter (UiIcons.wifiOff).
+export const WifiOff = createAppIcon(HugeWifiOff01Icon, 'WifiOff');
 export const X = createAppIcon(HugeX, 'X');
 export const CircleX = createAppIcon(HugeXCircle, 'CircleX');
 export const Zap = createAppIcon(HugeZapIcon, 'Zap');

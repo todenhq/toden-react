@@ -12,7 +12,6 @@ import {
   tileCornerRadius,
   tileRing,
 } from './document-card';
-import { SEGMENT_GAP } from './window-segments';
 import { RING_GAP } from '../steps/liveness/WindowRing';
 
 // The review's document card: a real ID card's corner, never rounder than the
@@ -42,9 +41,9 @@ describe('the card corner', () => {
 });
 
 describe('the ring', () => {
-  it("uses the liveness window's gap and parts gap, with a finer line", () => {
+  it("uses the liveness window's gap, React Native's parts gap of 10, and a finer line", () => {
     expect(TILE_RING.gap).toBe(RING_GAP);
-    expect(TILE_RING.partGap).toBe(SEGMENT_GAP);
+    expect(TILE_RING.partGap).toBe(10);
     expect(TILE_RING.parts).toBe(4);
     expect(TILE_RING.line).toBeLessThan(6);
     expect(TILE_RING_REACH).toBe(TILE_RING.gap + TILE_RING.line);

@@ -32,7 +32,7 @@ const base: SpecimenInput = {
   mono: 'monospace',
 };
 
-const KINDS = ['passport', 'national_id', 'nin_slip', 'drivers_license', 'drivers_license_ng', 'voter_card', 'pvc', 'residence_permit', 'generic'] as const;
+const KINDS = ['passport', 'national_id', 'nin_slip', 'drivers_license', 'drivers_license_ng', 'voter_card', 'pvc', 'residence_permit', 'ghana_card', 'generic'] as const;
 
 describe('specimenKind', () => {
   it.each([
@@ -40,7 +40,9 @@ describe('specimenKind', () => {
     ['drivers-license', 'drivers_license'],
     ['nin', 'national_id'],
     ['nin-slip', 'nin_slip'],
-    ['ghana-card', 'national_id'],
+    ['ghana-card', 'ghana_card'],
+    ['national-id', 'national_id'],
+    ['cni', 'national_id'],
     ['pvc', 'pvc'],
     ['voters', 'voter_card'],
     ['residence-card', 'residence_permit'],
@@ -182,6 +184,78 @@ describe('documentSpecimen', () => {
     const xml = documentSpecimen({ ...base, kind: 'passport', title: 'Passport', aspect: 1.42 });
     expect(xml).toMatch(/<rect x="468" y="46" width="84" height="56"/);
     expect(xml).toMatch(/<circle cx="510" cy="74" r="14"/);
+  });
+});
+
+describe("Ghana's card", () => {
+  const ghana = { ...base, kind: 'ghana_card' as const, title: 'Ghana Card' };
+  const height = Math.round(1000 / base.aspect);
+  /** The photo boxes, from the drawn person's panel: [x, width]. */
+  const photos = (xml: string) =>
+    [...xml.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" rx="18" fill="#E4E6EE"\/>/g)]
+      .map((m) => ({ x: Number(m[1]), width: Number(m[2]) }));
+
+  it('is chosen for the Ghana Card, and for a national ID from Ghana only', () => {
+    expect(specimenKind('ghana-card')).toBe('ghana_card');
+    expect(specimenKind('ghana-card', 'GH')).toBe('ghana_card');
+    expect(specimenKind('ghana_card')).toBe('ghana_card');
+    expect(specimenKind('national-id', 'GH')).toBe('ghana_card');
+    expect(specimenKind('national-id', 'gh')).toBe('ghana_card');
+    expect(specimenKind('national-id', 'KE')).toBe('national_id');
+    expect(specimenKind('national-id')).toBe('national_id');
+    expect(specimenKind('voters', 'GH')).toBe('voter_card');
+    expect(specimenKind('drivers-license', 'GH')).toBe('drivers_license');
+    expect(specimenKind('passport', 'GH')).toBe('passport');
+  });
+
+  it('says what the real card says across its top, not the generic band', () => {
+    const xml = documentSpecimen(ghana);
+    expect(xml).toContain('ECOWAS IDENTITY CARD');
+    expect(xml).toContain('REPUBLIC OF GHANA');
+    expect(xml).not.toContain('GHANA CARD');
+    // The flag's three bands.
+    for (const colour of ['#CE1126', '#FCD116', '#006B3F']) expect(xml).toContain(colour);
+  });
+
+  it('puts the photo on the right and the chip on the left, as the card has them', () => {
+    const xml = documentSpecimen(ghana);
+    const [ghost, main] = photos(xml);
+    expect(main!.x).toBeGreaterThan(600);
+    expect(main!.x + main!.width).toBeLessThanOrEqual(956);
+    // The faint second photo is small and down the left.
+    expect(ghost!.x).toBeLessThan(200);
+    expect(ghost!.width).toBeLessThan(main!.width / 2);
+    const chipX = Number(xml.match(/<rect x="([\d.]+)" y="[\d.]+" width="104" height="80" rx="14" fill="#E9C46A"/)![1]);
+    expect(chipX).toBeLessThan(200);
+  });
+
+  it('prints no value: no digits on the front, only the SPECIMEN machine lines on the back', () => {
+    const texts = (xml: string) => [...xml.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+    expect(texts(documentSpecimen(ghana)).join('')).not.toMatch(/\d/);
+    const back = documentSpecimen({ ...ghana, side: 'back' });
+    expect(texts(back).join('')).toMatch(/^I0+SPECIMENSAMPLE$/);
+  });
+
+  it('keeps its back inside the card: three machine lines on a light band at the foot', () => {
+    const back = documentSpecimen({ ...ghana, side: 'back' });
+    const cells = [...back.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="middle"[^>]*>[A-Z0-9]<\/text>/g)];
+    const rows = new Set(cells.map((cell) => Number(cell[2])));
+    expect(rows.size).toBe(3);
+    for (const cell of cells) {
+      expect(Number(cell[1])).toBeGreaterThan(44);
+      expect(Number(cell[1])).toBeLessThan(956);
+      expect(Number(cell[2])).toBeGreaterThan(height / 2);
+      expect(Number(cell[2])).toBeLessThan(height - 6);
+    }
+    expectWellFormed(back);
+  });
+
+  it('leaves every other card as it was', () => {
+    const card = documentSpecimen({ ...base, kind: 'national_id' });
+    expect(card).toContain('NATIONAL ID');
+    expect(card).not.toContain('ECOWAS');
+    // The generic card keeps its photo on the left.
+    expect(photos(card)[0]!.x).toBe(44);
   });
 });
 

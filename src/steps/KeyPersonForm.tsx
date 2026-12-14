@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { ChevronRight, Info } from '../components/icons';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { FieldLabel, OptionalTag } from '../components/ui/field';
 import { isValidContactEmail } from '../lib/business';
 import { rowNeedsEmail } from '../lib/business-application';
 import {
@@ -109,10 +109,14 @@ export function KeyPersonForm({
         />
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor="kp-sheet-name">{t(`keyPeople.form.name.label${kind}`)}</Label>
+      {/* One label convention on every field (user decision 2026-12-11): a
+          required field has a plain label and aria-required, an optional
+          one the "Optional" tag. No asterisks. */}
+      <div className="space-y-2.5">
+        <FieldLabel htmlFor="kp-sheet-name">{t(`keyPeople.form.name.label${kind}`)}</FieldLabel>
         <Input
           id="kp-sheet-name"
+          aria-required
           placeholder={t(`keyPeople.form.name.placeholder${kind}`)}
           value={entry.name}
           onChange={(e) => onChange({ name: e.target.value })}
@@ -128,11 +132,10 @@ export function KeyPersonForm({
       )}
 
       {!corp && (
-        <div className="space-y-2">
-          <Label htmlFor="kp-sheet-title">
-            {t('keyPeople.form.title.label')}{' '}
-            <span className="text-muted-foreground">{t('keyPeople.form.optional')}</span>
-          </Label>
+        <div className="space-y-2.5">
+          <FieldLabel htmlFor="kp-sheet-title" optional={t('business.optional')}>
+            {t('keyPeople.form.title.label')}
+          </FieldLabel>
           <Input
             id="kp-sheet-title"
             placeholder={t('keyPeople.form.title.placeholder')}
@@ -155,11 +158,10 @@ export function KeyPersonForm({
       )}
 
       {corp && (
-        <div className="space-y-2">
-          <Label htmlFor="kp-sheet-rc">
-            {t('keyPeople.form.registrationNumber.label')}{' '}
-            <span className="text-muted-foreground">{t('keyPeople.form.optional')}</span>
-          </Label>
+        <div className="space-y-2.5">
+          <FieldLabel htmlFor="kp-sheet-rc" optional={t('business.optional')}>
+            {t('keyPeople.form.registrationNumber.label')}
+          </FieldLabel>
           <Input
             id="kp-sheet-rc"
             placeholder={t('keyPeople.form.registrationNumber.placeholder')}
@@ -180,7 +182,7 @@ export function KeyPersonForm({
         >
           <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
           {t('keyPeople.form.owners.toggle')}
-          <span className="font-normal">{t('keyPeople.form.optional')}</span>
+          <OptionalTag>{t('business.optional')}</OptionalTag>
         </button>
       )}
       {corp && showOwners && (
@@ -191,13 +193,13 @@ export function KeyPersonForm({
         />
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor="kp-sheet-country">
-          {t('keyPeople.form.country.label')}{' '}
-          <span className="text-muted-foreground">
+      <div className="space-y-2.5">
+        <FieldLabel htmlFor="kp-sheet-country" optional={t('business.optional')}>
+          {t('keyPeople.form.country.label')}
+          <span className="ms-1 text-muted-foreground">
             {t(corp ? 'keyPeople.form.country.hintCompany' : 'keyPeople.form.country.hintPerson')}
           </span>
-        </Label>
+        </FieldLabel>
         <BusinessCountrySelect
           id="kp-sheet-country"
           countries={ALL_REGION_CODES}

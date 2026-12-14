@@ -82,20 +82,20 @@ export function DetailsSheet({
     // button, Done, a drag and an outside tap all slide it away.
     <Drawer open={open} direction={direction} onOpenChange={(o) => !o && onClose()}>
       <DrawerContent direction={direction}>
-        <SheetHeader
-          direction={direction}
-          title={t('address.details.title')}
-          description={t(anyRequired ? 'address.details.hint.required' : 'address.details.hint')}
-          onClose={onClose}
-        />
-
         <div
           className={cn(
-            // 24px in from the sheet's edges, as its header (2026-12-02).
-            'space-y-5 overflow-y-auto px-6 pb-2 pt-1',
+            // 24px in from the sheet's edges (2026-12-02). The title scrolls
+            // with the fields, under the pinned bar (2026-12-12).
+            'space-y-5 overflow-y-auto overscroll-contain px-6 pb-2 pt-1',
             direction === 'right' ? 'flex-1' : 'max-h-[70vh]',
           )}
         >
+          <SheetHeader
+            direction={direction}
+            title={t('address.details.title')}
+            description={t(anyRequired ? 'address.details.hint.required' : 'address.details.hint')}
+            onClose={onClose}
+          />
           <div className="space-y-3">
             <SectionHeading>{t('address.details.streetSection')}</SectionHeading>
             <div className="grid grid-cols-2 gap-3">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DocumentFramingGate,
   documentBoxFrom,
+  documentBoxInView,
   type DocumentBox,
 } from './document-framing-gate';
 
@@ -141,5 +142,44 @@ describe('documentBoxFrom', () => {
     expect(
       documentBoxFrom({ x: 0, y: 0, width: 0, height: 0 }, { width: 100, height: 100 }),
     ).toBeNull();
+  });
+});
+
+describe('documentBoxInView (the desktop camera)', () => {
+  // A 1920 x 1080 webcam frame shown object-cover in a 576 x 720 window:
+  // the middle 48% of its width is on screen (coverVisibleRegion).
+  const frame = { width: 1920, height: 1080 };
+  const f = 720 / 1080;
+  const shownWidth = 576 / f / frame.width;
+  const visible = { left: (1 - shownWidth) / 2, top: 0, right: 1 - (1 - shownWidth) / 2, bottom: 1 };
+  // A card filling the window's guide: 88% of the window's width, centred.
+  const cardWidth = (0.88 * 576) / f;
+  const card = {
+    x: (frame.width - cardWidth) / 2,
+    y: (frame.height - cardWidth / CARD) / 2,
+    width: cardWidth,
+    height: cardWidth / CARD,
+  };
+
+  it('judges a card that fills the guide as well framed, where the whole frame would call it far away', () => {
+    const gate = new DocumentFramingGate({ expectedAspect: CARD });
+    expect(gate.update(documentBoxFrom(card, frame)!).hint).toBe('moveCloser');
+    const inView = documentBoxInView(card, frame, visible)!;
+    expect(inView.area).toBeGreaterThan(0.22);
+    expect(inView.edgeMargin).toBeCloseTo(0.06, 2);
+    expect(inView.offCentre).toBeCloseTo(0, 6);
+    expect(new DocumentFramingGate({ expectedAspect: CARD }).update(inView).framing).not.toBe('adjust');
+  });
+
+  it('asks for a step back when the card runs off the screen, though it is still in the frame', () => {
+    const wide = { ...card, x: card.x - 300 };
+    const box = documentBoxInView(wide, frame, visible)!;
+    expect(box.edgeMargin).toBeLessThan(0);
+    expect(new DocumentFramingGate({ expectedAspect: CARD }).update(box).hint).toBe('moveBack');
+  });
+
+  it('is documentBoxFrom when the whole frame is on screen', () => {
+    const all = { left: 0, top: 0, right: 1, bottom: 1 };
+    expect(documentBoxInView(card, frame, all)).toEqual(documentBoxFrom(card, frame));
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useReducer, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyledQRCode } from './StyledQRCode';
 import { MYAZA_QR_LOGO } from '../lib/qr-logo';
 import {
@@ -8,23 +8,19 @@ import {
   Copy,
   Loader2,
   Monitor,
-  Moon,
   RefreshCcw,
   Smartphone,
-  Sun,
   X,
 } from './icons';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, focusDialogItself } from './ui/dialog';
 import { Button } from './ui/button';
 import { PoweredBy } from './PoweredBy';
-import { BrandLogoChip } from './BrandLogoChip';
 import { VisuallyHidden } from './VisuallyHidden';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { useVerificationContext } from '../context/VerificationContext';
 import { SessionDeclinedScreen } from './SessionDeclinedScreen';
 import type { SessionDeclined } from '../lib/session-declined';
-import { useBranding } from '../hooks/useBranding';
-import { themeRootOrDocument, useThemeRoot } from '../lib/sdk-frame-context';
+import { useThemeRoot } from '../lib/sdk-frame-context';
 import { useDeviceHandoff } from '../hooks/useDeviceHandoff';
 import { HANDOFF_TOKEN_PREFIX } from '../hosted/token';
 import { hasNoWebcam } from '../lib/device';
@@ -40,6 +36,7 @@ import { LanguageMenu } from './LanguageMenu';
 import { handoffLeaveErrorMessage } from '../lib/handoff-leave-error';
 import type { HandoffSessionSnapshot } from '../services/api';
 import { HeaderControls } from './HeaderControls';
+import { HandoffBrand, HandoffThemeToggle } from './HandoffChrome';
 
 interface DeviceHandoffGateProps {
   /** PII-free config snapshot sent to the server to mint the session. */
@@ -66,51 +63,6 @@ interface DeviceHandoffGateProps {
 
 // Minimal theme toggle, mirroring VerificationModal's (kept local — the modal's isn't
 // exported and the gate renders outside it).
-function ThemeToggle() {
-  const t = useText();
-  const [, rerender] = useReducer((x: number) => x + 1, 0);
-  // The SDK's theme root: SdkFrame's shadow frame when isolated (so the
-  // toggle never rewrites the host page's <html> class), else documentElement.
-  const root = themeRootOrDocument(useThemeRoot());
-  const dark = root?.classList.contains('dark') ?? false;
-  const toggle = () => {
-    if (!root) return;
-    const next = !root.classList.contains('dark');
-    root.classList.toggle('dark', next);
-    try { localStorage.setItem('myaza-kyc-theme', next ? 'dark' : 'light'); } catch { /* ignore */ }
-    rerender();
-  };
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      className="flex h-8 w-8 items-center justify-center relative rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
-      aria-label={t(dark ? 'general.header.lightMode' : 'general.header.darkMode')}
-    >
-      {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-    </button>
-  );
-}
-
-function HeaderBrand() {
-  const t = useText();
-  const { logo, companyName } = useBranding();
-  const [failed, setFailed] = useState(false);
-  const showLogo = Boolean(logo) && !failed;
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      {showLogo && (
-        <BrandLogoChip
-          src={logo!}
-          alt={companyName ? t('general.header.logoNamed', { company: companyName }) : t('general.header.logo')}
-          onError={() => setFailed(true)}
-        />
-      )}
-      {showLogo && companyName && <span className="truncate text-sm font-semibold text-foreground">{companyName}</span>}
-    </div>
-  );
-}
-
 export default function DeviceHandoffGate({
   snapshot,
   parentSessionId,
@@ -273,10 +225,10 @@ export default function DeviceHandoffGate({
               (VerificationHeader row 1, plus its bottom room), so the logo and
               the controls do not jump when the gate gives way to the flow. */}
           <div className="relative flex shrink-0 items-center justify-between gap-2 px-6 pb-3 pt-[calc(env(safe-area-inset-top)+0.625rem)] sm:pb-4 sm:pt-[calc(env(safe-area-inset-top)+1rem)]">
-            <HeaderBrand />
+            <HandoffBrand />
             <HeaderControls surface="background">
               {config.languageSelector === true && <LanguageMenu />}
-              {showThemeToggle !== false && <ThemeToggle />}
+              {showThemeToggle !== false && <HandoffThemeToggle />}
               {!dismissBlocked && (
                 <button
                   type="button"

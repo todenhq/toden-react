@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { documentCaptureSize, isFrontFacingStream, selfieCaptureSize } from './capture-settings';
+import { documentCaptureSize, isFrontFacingStream, selfieCaptureSize, belowRequestedSize, sizeFirstConstraints, CAPTURE_FRAMERATE
+} from './capture-settings';
 
 /** Minimal stand-in for a MediaStream carrying one video track. */
 function streamWith(track: {
@@ -25,6 +26,16 @@ describe('isFrontFacingStream', () => {
     expect(isFrontFacingStream(streamWith({ facingMode: 'environment' }))).toBe(
       false,
     );
+  });
+
+  it("never mirrors an iPhone used as a computer's camera: it is the phone's back camera, pointed at the document", () => {
+    expect(isFrontFacingStream(streamWith({ facingMode: 'environment', label: "Alex's iPhone Camera" }))).toBe(false);
+    // Named, it is the back camera even when the browser reports no facing.
+    expect(isFrontFacingStream(streamWith({ label: "Alex's iPhone Camera" }))).toBe(false);
+    expect(isFrontFacingStream(streamWith({ label: 'iPad Camera' }))).toBe(false);
+    expect(isFrontFacingStream(streamWith({ facingMode: 'environment', label: "Alex's iPhone Desk View Camera" }))).toBe(false);
+    // A phone's own rear camera keeps its unmirrored preview.
+    expect(isFrontFacingStream(streamWith({ facingMode: 'environment', label: 'Back Triple Camera' }))).toBe(false);
   });
 
   it('mirrors a desktop webcam, which reports no facingMode at all', () => {
@@ -93,5 +104,30 @@ describe('selfieCaptureSize (2026-12-01)', () => {
     expect(selfieCaptureSize({ hardwareConcurrency: 8, deviceMemory: 8 }, 390)).toEqual({ width: 640, height: 480 });
     expect(selfieCaptureSize({ hardwareConcurrency: 4, deviceMemory: 8 }, 1440)).toEqual({ width: 640, height: 480 });
     expect(selfieCaptureSize({ hardwareConcurrency: 8, deviceMemory: 2 }, 1440)).toEqual({ width: 640, height: 480 });
+  });
+});
+
+describe('a camera that gave a smaller picture than asked', () => {
+  const wide = { width: 1280, height: 720 };
+
+  it('is caught when its long side falls short, the way a frame-rate ceiling makes it', () => {
+    expect(belowRequestedSize({ width: 640, height: 480 }, wide)).toBe(true);
+    expect(belowRequestedSize({ width: 1280, height: 720 }, wide)).toBe(false);
+    // Upright on a phone: width and height arrive swapped.
+    expect(belowRequestedSize({ width: 720, height: 1280 }, wide)).toBe(false);
+    // Near enough (a camera's own 1200-wide mode) is left alone.
+    expect(belowRequestedSize({ width: 1200, height: 676 }, wide)).toBe(false);
+  });
+
+  it('is left alone when the browser does not say what it gave', () => {
+    expect(belowRequestedSize({}, wide)).toBe(false);
+  });
+
+  it('is asked again for the size without the frame-rate ceiling', () => {
+    expect(sizeFirstConstraints(wide)).toEqual({
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: CAPTURE_FRAMERATE },
+    });
   });
 });

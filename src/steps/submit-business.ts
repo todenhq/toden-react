@@ -26,6 +26,8 @@ import {
 } from './submit-helpers';
 import { addressSubmission } from './address-submission';
 import { settleLivenessVideo } from '../lib/integrity-signals';
+import { regionSubmission } from '../lib/business-region';
+import { testOutcomeField } from '../lib/test-result';
 import type { VerificationConfigValue } from '../context/VerificationConfigContext';
 import type { VerificationState } from '../context/types';
 import type { VerifyRequest } from '../services/api';
@@ -98,6 +100,9 @@ export async function submitBusinessApplication({
     () =>
       config.api.verify({
         country,
+        // The tester's result pick, Sandbox and Development only (lib/test-result.ts):
+        // the company record and its key people end the same way.
+        ...testOutcomeField(config.serverConfig, state.testOutcome),
         // Resumable session this application belongs to (dropped if not ours).
         ...(state.sessionId ? { sessionId: state.sessionId } : {}),
         // The product key rides on idType for transport symmetry.
@@ -105,6 +110,9 @@ export async function submitBusinessApplication({
         business: {
           registrationNumber,
           ...(registrationName ? { registrationName } : {}),
+          // The state or region it is registered in, or that it is not listed
+          // (lib/business-region.ts): one of the two, neither without regions.
+          ...regionSubmission(state.business),
           ...(contactEmail ? { contactEmail } : {}),
           ...(address ? { address } : {}),
           ...(email ? { email } : {}),
@@ -229,6 +237,8 @@ async function submitApplicantVerification(
 
   await withRetry(() =>
     config.api.verify({
+      // The applicant's own leg ends as the tester picked too (lib/test-result.ts).
+      ...testOutcomeField(config.serverConfig, state.testOutcome),
       // The applicant's own KYC leg belongs to the same application session.
       ...(state.sessionId ? { sessionId: state.sessionId } : {}),
       country: legCountry,

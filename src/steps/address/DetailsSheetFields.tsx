@@ -3,7 +3,7 @@
 import React from 'react';
 import { CountryFlag } from '../../components/CountryFlag';
 import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
+import { FieldLabel } from '../../components/ui/field';
 import { useText } from '../../i18n';
 import { useFlowLanguage } from '../../i18n/useFlowLanguage';
 import { regionCountryName } from '../../lib/regions';
@@ -49,23 +49,25 @@ export function Field({
   placeholder?: string;
   maxLength: number;
   disabled?: boolean;
-  /** Workflow-required (addressCollection.fields) — marked, and the pin
-   *  step's Continue holds until it is filled. */
+  /** Workflow-required (addressCollection.fields): aria-required, and the
+   *  pin step's Continue holds until it is filled. */
   required?: boolean;
   helper?: string;
   onChange: (value: string) => void;
 }) {
-  // No per-field "(optional)": optional is the default, the subtitle says so
-  // once, and nine suffixes were wrapping the two-column labels out of
-  // alignment. Required fields alone carry a mark.
+  const t = useText();
+  // One label convention on every field (user decision 2026-12-11): a
+  // required field has a plain label and aria-required, an optional one the
+  // "Optional" tag, never an asterisk. The label row wraps, so a long label
+  // and its tag stay inside a half-width column.
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-sm font-medium leading-tight">
+    <div className="space-y-2.5">
+      <FieldLabel htmlFor={id} optional={required ? null : t('business.optional')} className="leading-tight">
         {label}
-        {required && <span className="ms-0.5 text-destructive">*</span>}
-      </Label>
+      </FieldLabel>
       <Input
         id={id}
+        aria-required={required || undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -111,7 +113,8 @@ export function CountryRow({ country }: { country: string | null }) {
 }
 
 /** The "Area and region" section (split from DetailsSheet, 200-line rule).
- *  Each field honours its workflow mode: 'off' hides it, 'required' marks it. */
+ *  Each field honours its workflow mode: 'off' hides it, 'required' makes it
+ *  required, 'optional' tags it. */
 export function AreaFields({
   modes,
   values,

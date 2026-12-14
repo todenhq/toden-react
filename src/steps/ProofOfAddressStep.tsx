@@ -10,6 +10,11 @@ import { usePoaUpload } from './use-poa-upload';
 import { StepHeader } from '../components/StepHeader';
 import { AddressCountryControl } from './address/AddressCountryControl';
 import { Button } from '../components/ui/button';
+import { SampleDocumentAction } from '../components/SampleDocumentAction';
+import { StepFooter } from '../components/step-footer-slot';
+import { PhoneCaptureOffer } from '../components/PhoneCaptureOffer';
+import { PendingPhotoCard, SavingLabel } from '../components/PendingPhotoCard';
+import { photoSaving } from '../lib/photo-save';
 import { useVerificationContext } from '../context/VerificationContext';
 import { useVerificationConfig } from '../context/VerificationConfigContext';
 import { poaNamePolicy, poaOfferedKinds, stepAfterProofOfAddress } from '../lib/post-capture';
@@ -64,8 +69,11 @@ export function ProofOfAddressStep() {
   const uploaded = Boolean(state.mediaIds.proofOfAddress);
   const business = isScopedBusiness(config);
   const kindDays = poaKindDays(config.proofOfAddress, selectedType);
-  const { inputs, cameraView, cameraOpen, uploading, error, pickedFile, pickFile, takePhoto, upload, clear } =
-    usePoaUpload(selectedType);
+  const {
+    inputs, cameraView, uploadErrorSheet, cameraOpen, uploading, error, pickedFile, pendingPhoto, retryPhoto, retakePhoto,
+    pickFile, takePhoto, upload, takeSample, clear,
+  } = usePoaUpload(selectedType);
+  const savingPhoto = photoSaving(pendingPhoto);
 
   const handleBack = () => {
     // Supporting documents now sit ahead of this step, so Back lands there
@@ -92,6 +100,7 @@ export function ProofOfAddressStep() {
     <>
     {/* "Take a photo": the SDK's own camera. The step stays mounted, hidden. */}
     {cameraView}
+    {uploadErrorSheet}
     <div className={cn('space-y-5 animate-slide-up', cameraOpen && 'hidden')}>
       <StepHeader
         title={t('proofOfAddress.title')}
@@ -135,9 +144,13 @@ export function ProofOfAddressStep() {
       />
 
       {inputs}
-      {uploaded && !uploading ? (
+      {pendingPhoto ? (
+        // A camera photo, shown the moment the camera closes while it saves.
+        <PendingPhotoCard pending={pendingPhoto} label={labelFor(selectedType)} onRetry={retryPhoto} onRetake={retakePhoto} />
+      ) : uploaded && !uploading ? (
         <PoaUploadedCard
           pickedFile={pickedFile}
+          mediaId={state.mediaIds.proofOfAddress}
           fileName={state.poaFileName}
           typeLabel={labelFor(selectedType)}
           country={poaCountry}
@@ -145,19 +158,31 @@ export function ProofOfAddressStep() {
           onRemove={clear}
         />
       ) : (
-        <PoaUploadActions capture={config.proofOfAddress?.capture} uploading={uploading} onCamera={takePhoto} onFile={pickFile} onDropFile={upload} />
+        <>
+          <PoaUploadActions capture={config.proofOfAddress?.capture} uploading={uploading} onCamera={takePhoto} onFile={pickFile} onDropFile={upload} />
+          {/* Sandbox only: renders nothing anywhere else. Follows the chosen kind.
+              Pinned above "Protected by" (step-footer-slot.tsx), so it is seen
+              without scrolling (user, 2026-12-12). */}
+          <StepFooter>
+            <SampleDocumentAction input={{ type: 'proof_of_address', document: selectedType }} onPick={([picked]) => picked && takeSample(picked)} disabled={uploading} className='pt-2' />
+          </StepFooter>
+          {/* Desktop only: take the photo on a phone instead (lib/phone-capture.ts),
+              under the step's own action, as on the ID step. */}
+          {!uploading && <PhoneCaptureOffer step='proof-of-address' />}
+        </>
       )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {/* Continue arrives with the document: before it, the tiles are the action. */}
-      {uploaded && (
+      {(uploaded || savingPhoto) && (
         <Button
           onClick={handleContinue}
-          disabled={!uploaded || uploading || !poaCountry}
+          disabled={!uploaded || uploading || !poaCountry || pendingPhoto !== null}
+          aria-busy={savingPhoto || undefined}
           className="w-full h-12 rounded-xl text-base font-medium"
         >
-          {t('common.continue')}
+          {savingPhoto ? <SavingLabel /> : t('common.continue')}
         </Button>
       )}
     </div>

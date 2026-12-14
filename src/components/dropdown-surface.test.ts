@@ -31,12 +31,12 @@ describe('focus-scope version pin', () => {
   });
 });
 
-// The language menu's popover portals out of the flow's dialog too. Without the
-// surface its list moved only by dragging the scrollbar thumb on the hosted
-// link (2026-12-08), as every other menu's did before.
-describe('menus portalled out of the dialog', () => {
-  it('wraps the language menu in the surface', () => {
+// The language menu is a bottom sheet everywhere (2026-12-12), in the flow's
+// window on a computer, so it no longer portals a popover out of the dialog.
+describe('language menu', () => {
+  it('opens as a bottom sheet, never a popover', () => {
     const source = readFileSync(new URL('./LanguageMenu.tsx', import.meta.url).pathname, 'utf8');
-    expect(source).toMatch(/<PopoverContent[\s\S]*<DropdownSurface menuRef=\{menuRef\}>[\s\S]*<\/DropdownSurface>\s*<\/PopoverContent>/);
+    expect(source).toContain('<DrawerContent direction="bottom"');
+    expect(source).not.toContain('PopoverContent');
   });
 });

@@ -8,6 +8,7 @@ import { useText } from '../i18n';
 import { useDropdownAnchor } from '../lib/use-dropdown-anchor';
 import { eventPathIncludes } from '../lib/event-path';
 import { PickerSurface, pickerListProps, usePickerSheet } from './PickerSurface';
+import { useFieldBox } from './ui/field';
 
 // A plain single-choice select — the web counterpart of the RN and Flutter
 // SDKs' UiSelect, so a field rendered as a dropdown on a phone is a dropdown
@@ -25,6 +26,9 @@ export interface UiSelectOption<T extends string> {
   icon?: React.ReactNode;
   /** What the closed field shows instead of `icon`, when the list's is too big for the field (a bank's logo). */
   selectedIcon?: React.ReactNode;
+  /** A last choice set apart after a hairline, offered whatever the filter
+   *  ("My state or region isn't listed"). */
+  footer?: boolean;
 }
 
 export interface UiSelectProps<T extends string> {
@@ -44,6 +48,10 @@ export interface UiSelectProps<T extends string> {
    */
   searchable?: boolean;
   'aria-label'?: string;
+  /** The line under the field (its hint or error), by id. */
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
+  'aria-required'?: boolean;
   /** The sheet's heading on a phone, what is being picked; else the label or placeholder. */
   title?: string;
 }
@@ -57,6 +65,9 @@ export function UiSelect<T extends string>({
   enabled = true,
   searchable = false,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
+  'aria-required': required,
   title,
 }: UiSelectProps<T>) {
   const t = useText();
@@ -67,13 +78,15 @@ export function UiSelect<T extends string>({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const anchor = useDropdownAnchor(open, triggerRef, { width: 'trigger', menuRef });
+  // Inside a field's box the menu spans the box, not just this button.
+  const box = useFieldBox();
+  const anchor = useDropdownAnchor(open, box ?? triggerRef, { width: 'trigger', menuRef });
   // A bottom sheet on a phone, as the mobile SDKs open it; a menu otherwise.
   const sheet = usePickerSheet();
 
   const selected = options.find((o) => o.value === value);
   const shown = query.trim()
-    ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    ? options.filter((o) => o.footer || o.label.toLowerCase().includes(query.trim().toLowerCase()))
     : options;
 
   // Cleared on close, and focused on open: reopening should not land you in
@@ -119,10 +132,14 @@ export function UiSelect<T extends string>({
         role="combobox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        aria-required={required || undefined}
         disabled={!enabled}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-sm transition-colors',
+          'verification-field flex h-12 w-full items-center gap-2.5 rounded-xl border border-input bg-background px-3 text-start text-sm transition-colors',
           'hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-50',
           !selected && 'text-muted-foreground',
@@ -158,12 +175,13 @@ export function UiSelect<T extends string>({
             </div>
           )}
           <div {...pickerListProps(sheet, anchor.maxHeight, 'p-1.5')}>
-            {shown.length === 0 && (
+            {shown.every((o) => o.footer) && (
               <p className="px-3 py-8 text-center text-sm text-muted-foreground">{t('general.select.noMatches')}</p>
             )}
-            {shown.map((o) => (
+            {shown.map((o, i) => (
+              <React.Fragment key={`${o.value}:${o.label}`}>
+              {o.footer && i > 0 && <div aria-hidden className="my-1.5 h-px bg-border" />}
               <button
-                key={`${o.value}:${o.label}`}
                 type="button"
                 role="option"
                 aria-selected={o.value === value}
@@ -183,6 +201,7 @@ export function UiSelect<T extends string>({
                 {o.icon}
                 <span className="flex-1 truncate">{o.label}</span>
               </button>
+              </React.Fragment>
             ))}
           </div>
       </PickerSurface>

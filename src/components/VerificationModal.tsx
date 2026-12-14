@@ -1,6 +1,8 @@
 'use client';
 
 import { fullscreenColumnClass } from '../lib/fullscreen-column';
+import { WindowChromeContext } from '../lib/window-chrome';
+import { useSmoothHeight } from '../lib/smooth-height';
 import { configScope, unsupportedScopeConfig } from '../lib/scope';
 import { hasSupportingDocumentsStep, verifiedIdsFor } from '../lib/supporting-documents';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,7 +21,10 @@ import {
 } from './ui/dialog';
 import { VerificationHeader } from './VerificationHeader';
 import { SandboxBanner } from './SandboxBanner';
+import { TestResultGate } from './TestResultGate';
+import { TestResultSheetHost } from './TestResultSheetHost';
 import { StepHeaderSlotContext } from './step-header-slot';
+import { StepFooterSlotContext } from './step-footer-slot';
 import { CaptureLightContext } from './capture-light';
 import { ImmersiveCaptureContext, ImmersiveCloseContext } from './immersive-capture';
 import { LivenessCameraContext, LivenessLightReleaseContext } from './liveness-camera';
@@ -76,6 +81,7 @@ import { IdTypeStep } from '../steps/IdTypeStep';
 import { IdInputStep } from '../steps/IdInputStep';
 import { DocumentCaptureStep } from '../steps/DocumentCaptureStep';
 import { LivenessStep } from '../steps/LivenessStep';
+import { BiometricConsentGate } from '../steps/BiometricConsentGate';
 import { NfcStep } from '../steps/NfcStep';
 import { QuestionnaireStep } from '../steps/QuestionnaireStep';
 import { BankAccountStep } from '../steps/BankAccountStep';
@@ -88,6 +94,8 @@ import { countryOnIdStep } from '../lib/id-selection-layout';
 import { startClickLog } from '../lib/click-log';
 import { startJourneyLifecycle, webJourneyClient } from '../lib/journey';
 import { recordJourneyEvent, setJourneyClient } from '../lib/step-log';
+import { usePhoneCaptureRun } from '../lib/phone-capture-context';
+import { phoneStepLockFor } from '../lib/phone-capture';
 
 interface VerificationModalProps {
   open: boolean;
@@ -194,7 +202,15 @@ function CurrentStep({
     case 'applicant-role':
       return <ApplicantRoleStep />;
     case 'liveness':
-      return config.previewMode ? <PreviewCapturePlaceholder kind="liveness" /> : <LivenessStep />;
+      // The flow's face capture (a selfie when the liveness check is off):
+      // biometric consent first, when the server says this session must ask.
+      return config.previewMode ? (
+        <PreviewCapturePlaceholder kind="liveness" />
+      ) : (
+        <BiometricConsentGate>
+          <LivenessStep />
+        </BiometricConsentGate>
+      );
     case 'proof-of-address':
       return <ProofOfAddressStep />;
     case 'supporting-documents':
@@ -472,6 +488,14 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   const stepOrder = buildStepOrder(stepOptions);
   const skipping = shownStep !== state.currentStep;
   const { backAvailable } = useOpeningStep(stepOptions, shownStep, dispatch);
+  // A returning capture phone is held on the step it was scanned for: the
+  // reducer refuses every move but on to a later step (lib/phone-capture.ts).
+  const phoneLock = phoneStepLockFor(usePhoneCaptureRun(), stepOrder);
+  const phoneLockKey = phoneLock ? `${phoneLock.step}>${phoneLock.after.join(',')}` : null;
+  useEffect(() => {
+    dispatch({ type: 'SET_PHONE_STEP_LOCK', payload: phoneLock });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phoneLockKey, dispatch]);
   // Bright screen during the selfie: while the liveness camera is on the flow
   // is held on its light palette so the display lights the face, then the
   // previous theme comes back (lib/liveness-bright-screen.ts). Declared after
@@ -501,6 +525,9 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   // The header's title row. Steps portal their StepHeader into it, so the
   // title sits in the header block exactly as it does on RN and Flutter.
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
+  // What a step pins above PoweredBy, outside the scrolling body
+  // (step-footer-slot.tsx): "Use a sample document", the ready primer's button.
+  const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null);
   // 'none' omits progress from the header entirely: it turns showProgress off,
   // so both the step row and the bar drop out and the header keeps its bottom
   // border (the bar is what normally replaces it). VerificationHeader needs no change.
@@ -510,6 +537,8 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   const [immersive, setImmersive] = useState(false);
   // The window's own element, so a step's dialog can sit inside it (lib/modal-surface).
   const [surface, setSurface] = useState<HTMLElement | null>(null);
+  // On a computer the window glides to each step's height (lib/smooth-height.ts).
+  useSmoothHeight(surface, !fullscreen && !config.previewMode);
   useEffect(() => {
     setImmersive(false);
   }, [state.currentStep]);
@@ -519,11 +548,16 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
   const showProgress =
     !blocked && stepIndex >= 0 && stepCount > 0 && progressStyle !== 'none';
 
+  // What this window's header shows, for a view drawn over it (lib/window-chrome.ts).
+  const showsThemeToggle = !forceLight && showThemeToggle !== false;
+  const windowChrome = React.useMemo(() => ({ showThemeToggle: showsThemeToggle }), [showsThemeToggle]);
+
   return (
     // Portal-rendered surfaces (Select/Popover/Drawer) escape the modal root's
     // inline style, so they re-read the brand vars from this context.
     <ThemeVarsContext.Provider value={themeVars}>
     <StepHeaderSlotContext.Provider value={titleSlot}>
+    <StepFooterSlotContext.Provider value={footerSlot}>
     <BackAvailableContext.Provider value={backAvailable}>
     <CaptureLightContext.Provider value={setLightOverride}>
     <ImmersiveCaptureContext.Provider value={setImmersive}>
@@ -557,6 +591,11 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
         style={themeVars}
         onPointerDownOutside={(e) => { if (dismissBlocked) e.preventDefault(); }}
         onEscapeKeyDown={(e) => { if (dismissBlocked) e.preventDefault(); }}
+        // The window itself never scrolls (its regions do): a focus or a
+        // scrollIntoView reaching for something inside a sheet still rising
+        // from below its foot moved the whole window up (2026-12-12). Scroll
+        // events do not bubble, so this sees only the window's own.
+        onScroll={(e) => { if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0; }}
       >
         <VisuallyHidden>
           <DialogTitle>{t('general.dialog.title')}</DialogTitle>
@@ -566,6 +605,10 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
         {/* min-h-0 so the scrolling child can actually shrink: a flex item
             defaults to min-height:auto and would refuse to be smaller than its
             content, which silently disables the child's overflow. */}
+        <WindowChromeContext.Provider value={windowChrome}>
+        {/* The flow's one Test result sheet, opened by the opening step's
+            Continue and by the header's tester control. */}
+        <TestResultSheetHost>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
           {!immersive && <SandboxBanner />}
           {!immersive && <VerificationHeader
@@ -627,17 +670,42 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
                       even for the frame before the skip lands — the applicant
                       would see it flash past and reasonably wonder what they
                       missed. */}
-                  {!skipping && <CurrentStep plan={plan} step={shownStep} stepOrder={stepOrder} />}
+                  {/* The tester's result pick: Continue on the flow's opening
+                      step opens the Test result sheet first (Sandbox and
+                      Development; lib/test-result-gate.ts). */}
+                  {!skipping && (
+                    <TestResultGate active={shownStep === state.openingStep}>
+                      <CurrentStep plan={plan} step={shownStep} stepOrder={stepOrder} />
+                    </TestResultGate>
+                  )}
                 </>
               )}
             </div>
           </VerificationErrorBoundary>
+
+          {/* The step's pinned footer (step-footer-slot.tsx): a shrink-0
+              sibling of the scrolling body, so what a step puts here never
+              scrolls away and never lies over the body's content, which
+              scrolls clear of it. Empty, it takes no room. Kept mounted in
+              immersive capture (hidden) so a step's portal is not re-parented
+              mid-step; nothing is pinned there anyway. */}
+          <div
+            ref={setFooterSlot}
+            data-step-footer-slot
+            className={cn(
+              'shrink-0',
+              immersive && 'hidden',
+              !immersive && fullscreen && fullscreenColumnClass(state.currentStep),
+            )}
+          />
 
           {/* Vendor attribution. Sits OUTSIDE the scrolling body as a shrink-0
               sibling, so it stays pinned while a long step scrolls under it.
               Dropped in immersive capture, where the camera owns the surface. */}
           {!immersive && <PoweredBy />}
         </div>
+        </TestResultSheetHost>
+        </WindowChromeContext.Provider>
         {asksLeave && (
           <LeaveConfirm
             open={askingLeave}
@@ -656,6 +724,7 @@ export function VerificationModal({ open, onClose, showThemeToggle, disableClose
     </ImmersiveCaptureContext.Provider>
     </CaptureLightContext.Provider>
     </BackAvailableContext.Provider>
+    </StepFooterSlotContext.Provider>
     </StepHeaderSlotContext.Provider>
     </ThemeVarsContext.Provider>
   );

@@ -14,11 +14,13 @@ import { documentName } from './document-names';
 import {
   INK, barcode, chip, chipMark, fieldRows, fitSize, label, mrz, portrait, printLine, signature, stackedBarcode,
 } from './document-specimen-parts';
+import { ghanaCardBack, ghanaCardFront } from './ghana-card-specimen';
 
 // 'pvc' is Nigeria's voter card: a voter card on the front, and a back of its own.
 // 'drivers_license_ng' is Nigeria's driver's licence: a licence on the front, and a back of its own.
+// 'ghana_card' is Ghana's ECOWAS identity card, both sides its own (lib/ghana-card-specimen.ts).
 export type SpecimenKind =
-  | 'passport' | 'national_id' | 'nin_slip' | 'drivers_license' | 'drivers_license_ng' | 'voter_card' | 'pvc' | 'residence_permit' | 'generic';
+  | 'passport' | 'national_id' | 'nin_slip' | 'drivers_license' | 'drivers_license_ng' | 'voter_card' | 'pvc' | 'residence_permit' | 'ghana_card' | 'generic';
 
 const KINDS: Record<string, SpecimenKind> = {
   passport: 'passport',
@@ -27,7 +29,8 @@ const KINDS: Record<string, SpecimenKind> = {
   nin: 'national_id',
   vnin: 'national_id',
   'nin-slip': 'nin_slip',
-  'ghana-card': 'national_id',
+  'ghana-card': 'ghana_card',
+  ghana_card: 'ghana_card',
   cni: 'national_id',
   pvc: 'pvc',
   voters: 'voter_card',
@@ -38,11 +41,15 @@ const KINDS: Record<string, SpecimenKind> = {
 /**
  * The drawing for an ID. A few are drawn as one country's own card, measured
  * off real ones: `country` is the document's ISO-2 code, and without it (or for
- * any other country) the ID's general drawing is used.
+ * any other country) the ID's general drawing is used. Ghana's national ID is
+ * the Ghana Card, so a server-defined national ID for GH is drawn as one too.
  */
 export function specimenKind(idType: string | null | undefined, country?: string | null): SpecimenKind {
   const kind = (idType && KINDS[idType]) || 'generic';
-  return kind === 'drivers_license' && country?.toUpperCase() === 'NG' ? 'drivers_license_ng' : kind;
+  const code = country?.toUpperCase();
+  if (kind === 'drivers_license' && code === 'NG') return 'drivers_license_ng';
+  if (idType === 'national-id' && code === 'GH') return 'ghana_card';
+  return kind;
 }
 
 export interface SpecimenInput {
@@ -314,7 +321,8 @@ export function documentSpecimen(input: SpecimenInput): string {
   const body =
     input.kind === 'passport' ? passport(input, height)
       : input.kind === 'nin_slip' ? ninSlip(input, height)
-        : input.side === 'back' ? cardBack(input, height) : cardFront(input);
+        : input.kind === 'ghana_card' ? (input.side === 'back' ? ghanaCardBack : ghanaCardFront)(input, height)
+          : input.side === 'back' ? cardBack(input, height) : cardFront(input);
   return shell(height, body);
 }
 

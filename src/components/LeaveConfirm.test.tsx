@@ -113,7 +113,7 @@ describe('the question', () => {
     const source = read('components/LeaveConfirm.tsx');
     expect(source.match(/role="alertdialog"/g)?.length).toBe(2);
     expect(source.match(/onOpenAutoFocus=\{focusStay\}/g)?.length).toBe(2);
-    expect(source).toContain('stayRef.current?.focus()');
+    expect(source).toContain('stayRef.current?.focus({ preventScroll: true })');
     // A swipe, the backdrop and Escape are all "keep going".
     expect(source.match(/!next && onStay\(\)/g)?.length).toBe(2);
     // The same desktop test as the address book's questions.

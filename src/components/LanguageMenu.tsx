@@ -1,10 +1,8 @@
 'use client';
 
-import { memo, useMemo, useRef, useState } from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
-import { Drawer, DrawerContent, SheetHeader } from './ui/drawer';
-import { usePickerSheet } from './PickerSurface';
-import { DropdownSurface } from './DropdownSurface';
+import { memo, useMemo, useState } from 'react';
+import { Drawer, DrawerContent, DrawerTitle, SheetCloseButton } from './ui/drawer';
+import { SheetHero } from './SheetParts';
 import { Check, Globe, Search } from './icons';
 import { cn } from '../lib/utils';
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '../i18n/languages.g';
@@ -17,19 +15,17 @@ import { filterLanguages, languageBadge } from '../lib/language-filter';
  * The language picker in the flow's header, on every screen but the camera,
  * shown when the workflow (or the app) sets `languageSelector`: a globe and
  * the current language's code ("EN"), opening a searchable list of every
- * language, as a bottom sheet on a phone-width screen and a menu otherwise. A pick switches the whole flow, once its pack has loaded, so the
- * screen never flashes English in between.
+ * language, always in a bottom sheet: inside the flow's window on a computer
+ * (DrawerContent), from the screen's foot on a phone. A pick switches the
+ * whole flow, once its pack has loaded, so the screen never flashes English
+ * in between.
  */
 export function LanguageMenu() {
   const t = useText();
   const { code } = useFlowLanguage();
   const choice = useLanguageChoice();
-  // A bottom sheet on a phone-width screen, as every picker in the SDK opens
-  // there (PickerSurface); a menu under the button otherwise.
-  const sheet = usePickerSheet();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const menuRef = useRef<HTMLDivElement>(null);
   const current = SUPPORTED_LANGUAGES.find((l) => l.code === code) ?? SUPPORTED_LANGUAGES[0]!;
   const rows = useMemo(() => filterLanguages(SUPPORTED_LANGUAGES, query), [query]);
   if (!choice) return null;
@@ -47,7 +43,7 @@ export function LanguageMenu() {
   const trigger = (
     <button
       type="button"
-      onClick={sheet ? () => setOpen(true) : undefined}
+      onClick={() => setOpen(true)}
       className="relative flex h-8 items-center gap-1.5 rounded-full px-2.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none"
       aria-label={t('welcome.language.change', { language: current.native })}
     >
@@ -57,7 +53,7 @@ export function LanguageMenu() {
   );
 
   const search = (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-6">
       <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
       <input
         value={query}
@@ -75,7 +71,7 @@ export function LanguageMenu() {
     <div
       role="radiogroup"
       aria-label={t('welcome.language.title')}
-      className={cn('overflow-y-auto p-1.5', sheet ? 'min-h-0 flex-1 overscroll-contain pb-6' : 'max-h-80')}
+      className="p-1.5 pb-6"
     >
       {rows.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('welcome.language.noMatch')}</p>
@@ -87,38 +83,32 @@ export function LanguageMenu() {
     </div>
   );
 
-  if (sheet) {
-    return (
-      <>
-        {trigger}
-        <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && close()}>
-          <DrawerContent direction="bottom" className="max-h-[85%]">
-            <SheetHeader title={t('welcome.language.title')} onClose={close} classic />
-            <div className="flex min-h-0 flex-1 flex-col">
-              {search}
-              {list}
-            </div>
-          </DrawerContent>
-        </Drawer>
-      </>
-    );
-  }
-
   return (
-    <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-0" aria-label={t('welcome.language.title')}>
-        {/* The menu portals out of the flow's dialog, whose scroll lock let
-            the list move only by its thumb on the hosted link (2026-12-08):
-            DropdownSurface makes the dialog's guards stand down while open. */}
-        <DropdownSurface menuRef={menuRef}>
-          <div>
-            {search}
+    <>
+      {trigger}
+      <Drawer open={open} direction="bottom" shouldScaleBackground={false} onOpenChange={(next) => !next && close()}>
+        <DrawerContent direction="bottom" className="max-h-[85%] sm:mx-auto sm:max-w-md">
+          {/* The house hero header (user, 2026-12-12), as the Test IDs and
+              camera sheets: the close in the pinned bar, the globe in its
+              rings and the large title scrolling away, then the search, which
+              pins under the bar once it reaches the top so it is always in
+              reach while the list scrolls. */}
+          <SheetCloseButton onClick={close} label={t('welcome.language.close')} />
+          <div data-sheet-body="" data-language-sheet="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="px-6 pb-4 pt-1">
+              <SheetHero icon={Globe} />
+              <DrawerTitle className="mt-4 font-heading text-2xl font-semibold text-foreground">
+                {t('welcome.language.title')}
+              </DrawerTitle>
+            </div>
+            <div data-language-search="" className="sticky z-10 bg-background" style={{ top: 0 }}>
+              {search}
+            </div>
             {list}
           </div>
-        </DropdownSurface>
-      </PopoverContent>
-    </Popover>
+        </DrawerContent>
+      </Drawer>
+    </>
   );
 }
 

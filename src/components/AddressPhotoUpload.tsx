@@ -5,6 +5,7 @@ import { Camera, CircleCheck, Loader2, RefreshCcw, X } from './icons';
 import { DocumentTile } from './DocumentTile';
 import { DocumentViewer } from './DocumentViewer';
 import { useText } from '../i18n';
+import { OptionalTag } from './ui/field';
 import type { UploadCapture } from '../services/api';
 
 // The entrance-photo capture as the HERO of its screen (redesign 2026-08-29):
@@ -155,13 +156,14 @@ export function AddressPhotoUpload({
             {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Camera className="h-6 w-6" />}
           </span>
           <span className="space-y-1">
-            <span className="block text-base font-semibold">
+            {/* An optional photo carries the "Optional" tag, as every optional
+                field does (user decision 2026-12-11), not a trailing word. */}
+            <span className="flex flex-wrap items-center justify-center text-base font-semibold">
               {uploading ? t('address.photo.uploading') : t('address.photo.cta')}
+              {!uploading && !required ? <OptionalTag>{t('business.optional')}</OptionalTag> : null}
             </span>
             {!uploading && (
-              <span className="block text-sm text-muted-foreground">
-                {t(required ? 'address.photo.hint' : 'address.photo.hint.optional')}
-              </span>
+              <span className="block text-sm text-muted-foreground">{t('address.photo.hint')}</span>
             )}
           </span>
           {!uploading && (

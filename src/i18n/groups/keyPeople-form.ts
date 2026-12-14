@@ -82,6 +82,11 @@ export const KEY_PEOPLE_FORM_TEXTS: TextEntry[] = [
     label: 'Email hint: person',
     default: '(optional, used to send their verification link)',
   },
+  {
+    key: 'keyPeople.form.email.hintPerson',
+    label: 'Email hint: person, under the field',
+    default: 'Used to send their verification link.',
+  },
   { key: 'keyPeople.form.email.placeholder', label: 'Email placeholder', default: 'name@company.com' },
   { key: 'keyPeople.form.email.invalid', label: 'Error: invalid email', default: 'Enter a valid email address.' },
   {

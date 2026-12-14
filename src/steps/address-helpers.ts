@@ -194,6 +194,18 @@ export function pickedAddressState(
   };
 }
 
+/**
+ * The entrance photo was valid but did not reach us: the step's line is the
+ * message, and [sent] is the send's own error, which the upload error sheet
+ * classifies (lib/upload-error.ts).
+ */
+export class AddressPhotoSendError extends Error {
+  constructor(message: string, readonly sent: unknown) {
+    super(message);
+    this.name = 'AddressPhotoSendError';
+  }
+}
+
 /** Validate + upload the entrance photo; the human-readable refusal is the
  *  thrown message (the step surfaces it verbatim). */
 export async function uploadAddressPhoto(
@@ -210,7 +222,7 @@ export async function uploadAddressPhoto(
   if (file.size > IMAGE_MAX_BYTES) throw new Error(t('address.photo.error.size'));
   try {
     return await journeyUpload('address_photo', () => api.upload(file, 'address_photo', { capture }));
-  } catch {
-    throw new Error(t('address.photo.error.upload'));
+  } catch (err) {
+    throw new AddressPhotoSendError(t('address.photo.error.upload'), err);
   }
 }

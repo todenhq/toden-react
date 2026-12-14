@@ -4,7 +4,9 @@
 // just stream state. Two decisions live here, both learned from real devices.
 
 import {
+  belowRequestedSize,
   buildVideoConstraints,
+  sizeFirstConstraints,
   type VideoCaptureConstraints,
 } from '../lib/capture-settings';
 import { colourlessCameras, pickOtherCamera } from '../lib/camera-switch';
@@ -90,6 +92,31 @@ async function openFacing(
  * (lib/camera-colour-switch.ts): then no camera is passed over for it.
  */
 export async function acquireCamera(
+  mode: FacingMode,
+  resolution: VideoCaptureConstraints,
+  options: { avoidColourless?: boolean } = {},
+): Promise<MediaStream> {
+  return keepRequestedSize(await openCamera(mode, resolution, options), resolution);
+}
+
+/**
+ * A camera that met the frame-rate ceiling with a smaller picture is asked
+ * again for the size, the ceiling dropped (belowRequestedSize): a sharp face
+ * matters more than five frames a second, and the recording's size is held by
+ * its bitrate, not its frame rate. Never fatal: a refusal keeps the stream.
+ */
+async function keepRequestedSize(stream: MediaStream, resolution: VideoCaptureConstraints): Promise<MediaStream> {
+  const track = stream.getVideoTracks()[0];
+  if (!track?.getSettings || !belowRequestedSize(track.getSettings(), resolution)) return stream;
+  try {
+    await track.applyConstraints(sizeFirstConstraints(resolution));
+  } catch {
+    // The camera has nothing larger: the picture it gave stands.
+  }
+  return stream;
+}
+
+async function openCamera(
   mode: FacingMode,
   resolution: VideoCaptureConstraints,
   { avoidColourless = true }: { avoidColourless?: boolean } = {},

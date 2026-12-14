@@ -6,7 +6,6 @@
 // parts and following the card's corners. Kept pure so the corner, the outline
 // and the dashes are unit-tested.
 
-import { SEGMENT_GAP } from './window-segments';
 
 /** A real ID card's corner, as a share of its width (ISO/IEC 7810: 3.18 mm on 85.6 mm). */
 export const CARD_CORNER = 0.037;
@@ -15,14 +14,49 @@ export const CARD_CORNER = 0.037;
 export const SOFT_CORNER = 16;
 
 /**
- * The ring round a tile: the liveness window's gap (WindowRing's RING_GAP)
- * and parts gap (SEGMENT_GAP), with a finer line than the camera's 6, which
- * reads heavy at rest on a page (the console's large selfie draws it at 3).
+ * The ring round a tile: the liveness window's gap (WindowRing's RING_GAP),
+ * a finer line than the camera's 6, which reads heavy at rest on a page (the
+ * console's large selfie draws it at 3), and 10 between its parts, as the
+ * React Native SDK draws it (user, 2026-12-13); the camera keeps SEGMENT_GAP.
  */
-export const TILE_RING = { line: 3, gap: 7, partGap: SEGMENT_GAP, parts: 4 } as const;
+export const TILE_RING = { line: 3, gap: 7, partGap: 10, parts: 4 } as const;
 
 /** How far the ring reaches past the card, its line included. */
 export const TILE_RING_REACH = TILE_RING.gap + TILE_RING.line;
+
+/** The ring's numbers: its line, the clear gap inside it, the gap between its parts. */
+export interface TileRingSpec {
+  line: number;
+  gap: number;
+  partGap: number;
+  parts: number;
+}
+
+/**
+ * The same ring at a small card's size (the uploaded document's page beside
+ * its name), as React Native draws it (lib/documentTile SMALL_RING; user,
+ * 2026-12-12: "RN has this document cut borders on it, add it to react").
+ */
+export const SMALL_RING: TileRingSpec = { line: 2, gap: 3, partGap: 6, parts: 4 };
+
+/** The same ring at thumbnail size (a 48 pixel picture), as React Native's THUMB_RING. */
+export const THUMB_RING: TileRingSpec = { line: 1.5, gap: 2, partGap: 4.5, parts: 4 };
+
+/**
+ * The ring for a tile `width` wide, its ring included, as React Native's
+ * ringFor: heavier in proportion as the picture gets smaller, so it still
+ * reads, never heavier than the full size's.
+ */
+export function ringFor(width: number): TileRingSpec {
+  if (width < 72) return THUMB_RING;
+  if (width < 160) return SMALL_RING;
+  return TILE_RING;
+}
+
+/** How far a ring reaches past its card on every side, its line included. */
+export function ringReach(ring: TileRingSpec): number {
+  return ring.gap + ring.line;
+}
 
 /** The workflow's own corner when nothing narrower is set (globals.css --radius). */
 export const DEFAULT_CORNER_CAP = 12;
@@ -80,9 +114,11 @@ export function tileRing(
   width: number,
   height: number,
   cardRadius: number,
+  ring: TileRingSpec = TILE_RING,
 ): { d: string; dasharray: string; dashoffset: number } | null {
-  const { line, gap, partGap, parts } = TILE_RING;
-  if (width <= TILE_RING_REACH * 2 || height <= TILE_RING_REACH * 2) return null;
+  const { line, gap, partGap, parts } = ring;
+  const reach = ringReach(ring);
+  if (width <= reach * 2 || height <= reach * 2) return null;
   // The line's centre runs half a line in from the box's edge, the card's
   // corner grown by the gap and that half line.
   const outline = cardOutline(width, height, line / 2, cardRadius + gap + line / 2);
@@ -106,4 +142,26 @@ export function parseCornerCap(value: string | null | undefined, rootFontSize = 
   if (v.endsWith('rem')) return n * rootFontSize;
   if (v.endsWith('px') || /^[\d.]+$/.test(v)) return n;
   return DEFAULT_CORNER_CAP;
+}
+
+/**
+ * The uploaded document's photo, as React Native draws it (UploadedDocumentPage
+ * → DocumentTile, user 2026-12-12): a box [boxWidth] wide (the page's 88), the
+ * ring for that width round a card of the page's shape inside it, the card's
+ * corner the workflow's own ([cap]; a photo has no card corners), the box as
+ * tall as the card and the ring's reach. A PDF or a lost file is the tilted
+ * page, with no ring.
+ */
+export function uploadedPageRing(
+  boxWidth: number,
+  pageAspect: number,
+  cap = DEFAULT_CORNER_CAP,
+): { ring: TileRingSpec; reach: number; card: { width: number; height: number }; box: { width: number; height: number }; radius: number; path: { d: string; dasharray: string; dashoffset: number } | null } {
+  const ring = ringFor(boxWidth);
+  const reach = ringReach(ring);
+  const cardWidth = Math.max(0, boxWidth - reach * 2);
+  const cardHeight = pageAspect > 0 ? cardWidth / pageAspect : 0;
+  const radius = Math.max(0, cap);
+  const box = { width: boxWidth, height: cardHeight + reach * 2 };
+  return { ring, reach, card: { width: cardWidth, height: cardHeight }, box, radius, path: tileRing(box.width, box.height, radius, ring) };
 }

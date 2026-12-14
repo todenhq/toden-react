@@ -172,15 +172,16 @@ describe('the capture ring in the liveness step', () => {
     // fills to somewhere other than where the test moves on.
     expect(hook).toContain('positionStableRef.current / POSITION_STABLE_FRAMES');
     expect(hook).toContain('positionStableRef.current > POSITION_STABLE_FRAMES');
-    expect(hook).toContain('positionStableRef.current / CAPTURE_STABLE_FRAMES');
-    expect(hook).toContain('positionStableRef.current > CAPTURE_STABLE_FRAMES');
+    // The capture's steady frames are the shutter's (lib/selfie-shutter.ts).
+    expect(hook).toContain('shutterRef.current.stable / CAPTURE_STABLE_FRAMES');
+    expect(read('lib/selfie-shutter.ts')).toContain('this.stable > CAPTURE_STABLE_FRAMES');
     // A challenge's only continuous measure is its clock, and the clock never
     // fills the segment on its own: time running out is not progress.
     expect(hook).toContain('Math.min(CHALLENGE_SEGMENT_CAP, onClock)');
     // The capture segment is capped the same way: only `complete` closes the
     // ring, so a finished circle always means the still is in hand.
     expect(hook).toContain(
-      'Math.min(CHALLENGE_SEGMENT_CAP, positionStableRef.current / CAPTURE_STABLE_FRAMES)',
+      'Math.min(CHALLENGE_SEGMENT_CAP, shutterRef.current.stable / CAPTURE_STABLE_FRAMES)',
     );
     expect(hook).not.toMatch(/livenessProgressRef\.current = positionStableRef/);
   });

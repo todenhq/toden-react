@@ -23,6 +23,7 @@ export const BUSINESS_COMPANY_TEXTS: TextEntry[] = [
   { key: 'business.companyInfo.vatNumber.placeholder', label: 'VAT number placeholder', default: 'e.g. NG123456789' },
   { key: 'business.companyInfo.companyType.label', label: 'Company type label', default: 'Company type' },
   { key: 'business.companyInfo.companyType.placeholder', label: 'Company type placeholder', default: 'e.g. Private Limited Company' },
+  { key: 'business.companyInfo.companyType.other', label: 'Company type: other option', default: 'Other type' },
   { key: 'business.companyInfo.natureOfBusiness.label', label: 'Nature of business label', default: 'Nature of business' },
   { key: 'business.companyInfo.natureOfBusiness.placeholder', label: 'Nature of business placeholder', default: 'What the company does' },
   { key: 'business.error.invalidEmail', label: 'Error: invalid email', default: 'Enter a valid email address.' },
@@ -41,6 +42,17 @@ export const BUSINESS_COMPANY_TEXTS: TextEntry[] = [
   },
   { key: 'business.check.notFoundTitle', label: 'Not on the register: title', default: 'We could not find this business on the register' },
   { key: 'business.check.notFoundBody', label: 'Not on the register: message', default: 'Check the registration number and try again.' },
+  {
+    key: 'business.check.registerGapTitle',
+    label: 'Not on the register, continuing: title',
+    default: 'We could not find this business on the register',
+  },
+  {
+    key: 'business.check.registerGapBody',
+    label: 'Not on the register, continuing: message',
+    default: "You can still continue. Enter your company's details as they appear on its incorporation documents.",
+    multiline: true,
+  },
   { key: 'business.check.limitTitle', label: 'Lookup limit: title', default: 'We have stopped looking this up for now' },
   {
     key: 'business.check.limitBody',

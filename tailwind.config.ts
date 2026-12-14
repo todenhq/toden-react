@@ -71,6 +71,17 @@ const config: Config = {
           "0%,70%,100%": { opacity: "1" },
           "20%,50%": { opacity: "0" },
         },
+        // The computer's "phone in use" view (components/PhoneInUse.tsx): a
+        // ring leaves the phone and fades as it grows. Transform and opacity only.
+        "phone-ripple": {
+          "0%": { transform: "scale(0.62)", opacity: "0.55" },
+          "100%": { transform: "scale(1.5)", opacity: "0" },
+        },
+        // Its reduced-motion form: nothing moves, a ring only fades in and out.
+        "phone-glow": {
+          "0%,100%": { opacity: "0.35" },
+          "50%": { opacity: "0.7" },
+        },
       },
       animation: {
         "slide-up": "slide-up 300ms ease-out",
@@ -79,6 +90,8 @@ const config: Config = {
         "pulse-ring": "pulse-ring 2s ease-in-out infinite",
         "card-flip": "card-flip 600ms ease-in-out",
         "caret-blink": "caret-blink 1.25s ease-out infinite",
+        "phone-ripple": "phone-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite",
+        "phone-glow": "phone-glow 2.4s ease-in-out infinite",
       },
     },
   },

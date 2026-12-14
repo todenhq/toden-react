@@ -30,25 +30,57 @@ InputOTPGroup.displayName = 'InputOTPGroup';
 
 const InputOTPSlot = React.forwardRef<
   React.ElementRef<'div'>,
-  React.ComponentPropsWithoutRef<'div'> & { index: number }
->(({ index, className, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<'div'> & {
+    index: number;
+    /** How long a character arriving in this slot waits before it pops in (a pasted code's cascade). */
+    popDelayMs?: number;
+    /** The cell's tint after a check: the error colour for a wrong code, the success colour for a right one. */
+    tone?: 'error' | 'success' | null;
+  }
+>(({ index, className, popDelayMs = 0, tone = null, ...props }, ref) => {
   const inputOTPContext = React.useContext(OTPInputContext);
   const slot = inputOTPContext.slots[index];
   const char = slot?.char;
   const hasFakeCaret = slot?.hasFakeCaret;
   const isActive = slot?.isActive;
+  // A deleted character fades out instead of vanishing: the last one is kept until its fade ends.
+  const [leaving, setLeaving] = React.useState<string | null>(null);
+  const shown = React.useRef<string | null | undefined>(char);
+  React.useEffect(() => {
+    if (shown.current && !char) setLeaving(shown.current);
+    else if (char) setLeaving(null);
+    shown.current = char;
+  }, [char]);
 
   return (
     <div
       ref={ref}
+      data-otp-tone={tone ?? undefined}
+      data-active={isActive ? 'true' : undefined}
       className={cn(
-        'relative flex h-12 w-11 items-center justify-center rounded-xl border border-input bg-background text-lg font-semibold shadow-sm transition-all',
-        isActive && 'z-10 ring-2 ring-ring ring-offset-1 ring-offset-background',
+        // otp-cell (globals.css): the focused cell lifts a touch, smoothly.
+        'otp-cell',
+        // Colours, borders and the ring move smoothly from cell to cell; the
+        // characters animate only transform and opacity (globals.css .otp-char-*).
+        'relative flex h-12 w-11 items-center justify-center rounded-xl border border-input bg-background text-lg font-semibold shadow-sm',
+        // Filled: a firmer edge. Focused: the primary edge and the field's ring, the box unchanged.
+        char && !tone && 'border-foreground/30',
+        isActive && 'z-10 border-primary ring-2 ring-ring/30',
+        tone === 'error' && 'border-destructive text-destructive',
+        tone === 'success' && 'border-[var(--verification-success,#0DA211)] text-[var(--verification-success,#0DA211)]',
         className,
       )}
       {...props}
     >
-      {char}
+      {char ? (
+        <span key={`in-${char}`} className="otp-char-in" style={popDelayMs ? { animationDelay: `${popDelayMs}ms` } : undefined}>
+          {char}
+        </span>
+      ) : leaving ? (
+        <span aria-hidden key="out" className="otp-char-out" onAnimationEnd={() => setLeaving(null)}>
+          {leaving}
+        </span>
+      ) : null}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="h-5 w-px animate-caret-blink bg-foreground duration-1000" />

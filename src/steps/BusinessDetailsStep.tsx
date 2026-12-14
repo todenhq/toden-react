@@ -5,6 +5,7 @@ import { Building2, Info, Loader2, Pencil } from '../components/icons';
 import { StepHeader } from '../components/StepHeader';
 import { Button } from '../components/ui/button';
 import { Label } from '../components/ui/label';
+import { FieldGroup } from '../components/ui/field';
 import { CountrySummarySelect } from '../components/CountrySummarySelect';
 import { BusinessSearch } from '../components/BusinessSearch';
 import { BusinessRegionField, useBusinessRegions } from '../components/BusinessRegionField';
@@ -25,8 +26,14 @@ import {
   getBusinessProductDef,
   isValidContactEmail,
   keyPeopleNeedsContactEmail,
+  requiredCompanyInfoFilled,
 } from '../lib/business';
 import { nextBusinessStep } from '../lib/business-application';
+import { detailsRequirementsForCheck, isManualEntry, registerRecordNoteShown } from '../lib/business-register-gap';
+import { isFutureIsoDate } from '../components/DateField';
+import { BusinessSearchInsteadLink } from '../components/BusinessNotListed';
+import { useBusinessManualEntry } from '../hooks/useBusinessManualEntry';
+import { REGION_NOT_LISTED, regionAnswered, regionChange } from '../lib/business-region';
 import { registrationNumberHint } from '../lib/registration-hint';
 import { BusinessCheckPanel } from '../components/BusinessCheckPanel';
 import { useBusinessCheck } from '../hooks/useBusinessCheck';
@@ -83,9 +90,14 @@ export function BusinessDetailsStep() {
   // the registration number instead, and Continue still checks the register and
   // fills the second screen. Never "no matches", which reads as "not registered".
   const [searchRefused, setSearchRefused] = React.useState<string | null>(null);
-  const [manualEntry, setManualEntry] = React.useState(false);
   const searchOn = nameSearchOffered(business) && searchRefused === null;
-  const [phase, setPhase] = React.useState<'pick' | 'details'>('pick');
+  // "Not in the registry?" opens the full form at once, typed in, and its
+  // Continue asks no register (lib/business-register-gap.ts). Always the full
+  // form, coming back to the step too.
+  const manual = isManualEntry(state.businessCheck.status);
+  const setManualEntry = useBusinessManualEntry();
+  const [stepPhase, setPhase] = React.useState<'pick' | 'details'>('pick');
+  const phase = manual ? 'details' : stepPhase;
   // Seed once, and only into empty fields: a resumed session already carries
   // what the applicant typed, and overwriting that with the org's older guess
   // would silently undo their correction.
@@ -133,33 +145,46 @@ export function BusinessDetailsStep() {
    * momentary state rather than a broken one.
    */
   const picked = registrationNumber.trim() !== '';
-  const nameRequired = business?.requireRegistrationName === true;
+  // The workflow's requirements, and on the details screen, once a register
+  // could not find the company, every field the server asked for as well
+  // (lib/business-register-gap.ts): shown and required whatever the workflow
+  // set for it.
+  const workflowRequirements = {
+    modes: companyInfoFieldModes(business),
+    nameRequired: business?.requireRegistrationName === true,
+  };
+  const { modes: infoModes, nameRequired } =
+    phase === 'details'
+      ? detailsRequirementsForCheck(workflowRequirements, state.businessCheck)
+      : workflowRequirements;
   // Read on every render, so a preview whose switch changes while this step
   // is on screen moves between the search and the number box at once.
   const view = businessPickView({
     searchOffered: nameSearchOffered(business),
     refused: searchRefused !== null,
-    manualEntry,
     picked,
   });
-  // The search carries the region picker; number entry has to ask itself.
-  const regions = useBusinessRegions(view.numberEntry ? country : '');
+  // The search carries the region picker; number entry (or the typed-in form)
+  // has to ask itself.
+  const regions = useBusinessRegions(view.numberEntry || manual ? country : '');
 
   // Key-people email invites: optional, but format-validated when typed.
   const showContactEmail = keyPeopleNeedsContactEmail(business);
   const contactEmail = state.business.contactEmail;
   const emailValid = contactEmail.trim() === '' || isValidContactEmail(contactEmail.trim());
 
-  // Company profile (address / email / phone / website): per-field modes from
-  // the workflow config; the address is registry-cross-checked server-side
-  // (business.addressMatch). Required fields block Continue.
-  const infoModes = companyInfoFieldModes(business);
+  // Company profile: per-field modes from the workflow config (above); the
+  // address is registry-cross-checked server-side (business.addressMatch).
+  // Every required field blocks Continue, the registry facts included, as the
+  // server's 422 `missing_company_info` would at submission.
   const showCompanyInfo = Object.values(infoModes).some((m) => m !== 'off');
   const businessEmailValid =
     state.business.email.trim() === '' || isValidContactEmail(state.business.email.trim());
-  const companyInfoComplete = (['address', 'email', 'phone', 'website'] as const).every(
-    (f) => infoModes[f] !== 'required' || state.business[f].trim() !== '',
-  );
+  const companyInfoComplete = requiredCompanyInfoFilled(infoModes, state.business);
+  // No company is incorporated after today (Core refuses it with 422
+  // `invalid_company_info`).
+  const incorporationDateValid =
+    infoModes.dateOfIncorporation === 'off' || !isFutureIsoDate(state.business.dateOfIncorporation);
 
   // Country-aware registration-number guidance (NG: CAC prefix rules +
   // format validation; elsewhere: a generic registry tip).
@@ -177,8 +202,9 @@ export function BusinessDetailsStep() {
   // colouring the box red.
   const websiteValid = isValidWebsite(state.business.website);
   // A register asked one region at a time needs the region before a number
-  // means anything (only asked here when the search is not carrying it).
-  const regionOk = regions.length === 0 || !!state.business.subdivisionCode;
+  // means anything (only asked here when the search is not carrying it), or
+  // the answer that it is not listed (lib/business-region.ts).
+  const regionOk = regionAnswered(regions, state.business);
   const pickValid =
     !!product && numberValid && regionOk && (!nameRequired || registrationName.trim() !== '');
   const isFormValid =
@@ -186,7 +212,7 @@ export function BusinessDetailsStep() {
       ? pickValid
       : pickValid &&
         (!showContactEmail || emailValid) &&
-        (!showCompanyInfo || (businessEmailValid && websiteValid && companyInfoComplete));
+        (!showCompanyInfo || (businessEmailValid && websiteValid && companyInfoComplete && incorporationDateValid));
 
   const { run: runCheck, reset: resetCheck } = useBusinessCheck();
   const checking = state.businessCheck.status === 'checking';
@@ -218,6 +244,12 @@ export function BusinessDetailsStep() {
       resetCheck();
     }
     dispatch({ type: 'SET_BUSINESS_DETAILS', payload });
+  };
+  // A region, or "My state or region isn't listed": the typed-in form, as
+  // "Not in the registry?" is, with no region (lib/business-region.ts).
+  const chooseRegion = (value: string) => {
+    if (value === REGION_NOT_LISTED && !manual) setManualEntry(true);
+    setDetails(regionChange(value));
   };
 
   /**
@@ -352,7 +384,7 @@ export function BusinessDetailsStep() {
           // one, and the register they pick is what counts.
           geoCountry={config.serverConfig?.geoCountry ?? null}
           // A country switch can invalidate the picked product — reset it.
-          onPick={(value) => setDetails({ country: value, product: null })}
+          onPick={(value) => setDetails({ country: value, product: null, ...regionChange('') })}
           copy={{
             placeholder: t('business.country.placeholder'),
             change: t('business.country.change'),
@@ -397,7 +429,9 @@ export function BusinessDetailsStep() {
           }
           // No company to look up, so there is nothing to check first.
           region={state.business.subdivisionCode ?? ''}
-          onRegion={(subdivisionCode) => setDetails({ subdivisionCode })}
+          onRegion={chooseRegion}
+          // Outside production this also pins "not found", as production
+          // would answer a company the search did not have.
           onManualEntry={() => setManualEntry(true)}
         />
       </div>
@@ -447,25 +481,40 @@ export function BusinessDetailsStep() {
               {searchRefused}
             </p>
           )}
-          <BusinessRegionField
-            country={country}
-            regions={regions}
-            region={state.business.subdivisionCode ?? ''}
-            onRegion={(subdivisionCode) => setDetails({ subdivisionCode })}
-          />
-          {numberFields(nameRequired)}
+          <FieldGroup>
+            <BusinessRegionField
+              country={country}
+              regions={regions}
+              region={state.business.subdivisionCode ?? ''}
+              notListed={state.business.regionNotListed === true}
+              onRegion={chooseRegion}
+            />
+            {numberFields(nameRequired)}
+          </FieldGroup>
         </div>
       )}
 
       <div className={phase === 'details' ? 'space-y-4' : 'hidden'}>
-        <BusinessRegionField
-          country={country}
-          regions={regions}
-          region={state.business.subdivisionCode ?? ''}
-          onRegion={(subdivisionCode) => setDetails({ subdivisionCode })}
-        />
-
-        {numberFields(true)}
+        {manual && (
+          <BusinessSearchInsteadLink
+            onClick={() => {
+              setManualEntry(false);
+              setPhase('pick');
+            }}
+          />
+        )}
+        {/* The company's identity, kept together: where it is registered, its
+            number and its name (ui/field.tsx FieldGroup). */}
+        <FieldGroup>
+          <BusinessRegionField
+            country={country}
+            regions={regions}
+            region={state.business.subdivisionCode ?? ''}
+            notListed={state.business.regionNotListed === true}
+            onRegion={chooseRegion}
+          />
+          {numberFields(true)}
+        </FieldGroup>
 
         {showCompanyInfo && (
           <BusinessCompanyInfoFields
@@ -484,6 +533,7 @@ export function BusinessDetailsStep() {
             geoCountry={config.serverConfig?.geoCountry}
             modes={infoModes}
             emailValid={businessEmailValid}
+            showRegisterNote={registerRecordNoteShown(state.businessCheck.status)}
             onChange={(patch) => setDetails(patch)}
           />
         )}

@@ -133,7 +133,7 @@ export function WrongCountrySheet({
 				// The drawer slides on transitions of its own; with reduced motion
 				// it arrives and leaves at once.
 				className='max-h-[85%] motion-reduce:[transition-duration:1ms]! motion-reduce:[animation-duration:1ms]!'>
-				<div className='min-h-0 overflow-y-auto px-6 pb-6 pt-2'>{body("sheet")}</div>
+				<div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-1'>{body("sheet")}</div>
 			</DrawerContent>
 		</Drawer>
 	);

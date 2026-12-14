@@ -2,12 +2,22 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DocumentScanOverlay } from './DocumentScanOverlay';
 import { DocumentGhost, type DocumentSpecimenSubject } from './DocumentGhost';
 import { TopBar } from './ImmersiveControls';
+import { CameraChooser, type CameraChoice } from './CameraChooser';
 import { BottomBar, HintPill } from './ImmersiveBottomBar';
 import type { HintTone } from './immersive-glass';
 import type { DocumentFraming } from '../../lib/document-framing-gate';
 import { documentGuideRect, type GuideBand } from '../../lib/document-guide';
 import { immersiveGuideBand } from '../../lib/document-turn';
-import { hintTop, safeTop } from '../../lib/immersive-layout';
+import {
+  DESKTOP_NOTE_HEIGHT,
+  SIDE_BUTTON_SIZE,
+  SIDE_MARGIN,
+  desktopGuideBand,
+  desktopNoteBottom,
+  hintTop,
+  safeTop,
+} from '../../lib/immersive-layout';
+import { useText } from '../../i18n';
 import { TURNED_HINT_ROTATION, turnedHintBox } from '../../lib/turned-hint';
 
 // Everything drawn over the full-screen camera, laid out to match the React
@@ -17,6 +27,11 @@ import { TURNED_HINT_ROTATION, turnedHintBox } from '../../lib/turned-hint';
 //
 // The frame itself is DocumentScanOverlay (one calm frame, redesigned
 // 2026-12-02). This file is only the chrome around it.
+//
+// `desktop` lays the same camera out in the desktop window (2026-12-11, see
+// lib/immersive-layout.ts): close at the end of the top bar, the camera
+// chooser at the start of the bottom row, a note just above that row, and the
+// guide fitted between the instruction and the note.
 
 interface ViewGeometry {
   width: number;
@@ -82,6 +97,7 @@ export function ImmersiveOverlay({
   guideAspect,
   framing,
   progress,
+  steady,
   hint,
   hintTone,
   busy,
@@ -94,6 +110,10 @@ export function ImmersiveOverlay({
   onUpload,
   primaryColor,
   onGuideBand,
+  cameraChoice = null,
+  desktop = false,
+  onClose = null,
+  note = null,
 }: {
   side: 'front' | 'back';
   /** Only a document with a back has its side named in the top bar. */
@@ -110,6 +130,8 @@ export function ImmersiveOverlay({
   guideAspect: number;
   framing: DocumentFraming;
   progress: number;
+  /** The detector's steadiness that takes the photo (DocumentScanOverlay `steady`). */
+  steady?: { since: number | null; ms: number };
   hint: string;
   /** The colour of the instruction's icon (immersiveHintTone). */
   hintTone: HintTone;
@@ -125,15 +147,31 @@ export function ImmersiveOverlay({
   primaryColor: string;
   /** Told the free band an upright guide is fitted to, so the guide crop matches. */
   onGuideBand?: (band: GuideBand | null) => void;
+  /** The cameras to choose between (CameraChooser): at the end of the top
+   *  bar on a phone, at the start of the bottom row on a desktop. */
+  cameraChoice?: CameraChoice | null;
+  /** The desktop window's layout (see above). A phone's otherwise. */
+  desktop?: boolean;
+  /** Desktop: close the flow, at the end of the top bar. Null when the flow cannot be closed. */
+  onClose?: (() => void) | null;
+  /** Desktop: the line just above the bottom row (how the photo is taken, or what to do). */
+  note?: React.ReactNode;
 }) {
+  const t = useText();
   const probeRef = useRef<HTMLDivElement | null>(null);
   const geometry = useViewGeometry(probeRef);
   // The band an upright guide (a turned NIN slip) is fitted to, clear of the
-  // top bar and the bottom row (document-turn.ts immersiveBand).
+  // top bar and the bottom row (document-turn.ts immersiveBand). On a desktop
+  // every guide is fitted into the band between the instruction and the note.
   // `geometry` is a new object only when a number changes, so the band is too.
   const band = useMemo(
-    () => (geometry ? immersiveGuideBand(geometry.height, geometry.topInset, geometry.bottomInset) : null),
-    [geometry],
+    () =>
+      !geometry
+        ? null
+        : desktop
+          ? desktopGuideBand(geometry.height)
+          : immersiveGuideBand(geometry.height, geometry.topInset, geometry.bottomInset),
+    [geometry, desktop],
   );
   const reportBand = useRef(onGuideBand);
   reportBand.current = onGuideBand;
@@ -173,9 +211,16 @@ export function ImmersiveOverlay({
         />
       )}
 
-      <DocumentScanOverlay framing={framing} progress={progress} aspect={guideAspect} band={band} captured={captured} />
+      <DocumentScanOverlay framing={framing} progress={progress} aspect={guideAspect} band={band} captured={captured} steady={steady} />
 
-      <TopBar onBack={onBack} country={country} documentLabel={documentLabel} side={twoSided === false ? undefined : side} />
+      <TopBar
+        onBack={onBack}
+        country={country}
+        documentLabel={documentLabel}
+        side={twoSided === false ? undefined : side}
+        cameraChoice={desktop ? null : cameraChoice}
+        onClose={desktop ? onClose : null}
+      />
 
       {/* The instruction, under the top bar; beside a turned guide instead. */}
       {turnedHint ? (
@@ -200,7 +245,27 @@ export function ImmersiveOverlay({
         </div>
       )}
 
+      {desktop && note && (
+        <div
+          className="pointer-events-none absolute z-20 flex items-end justify-center"
+          style={{
+            left: SIDE_MARGIN,
+            right: SIDE_MARGIN,
+            bottom: desktopNoteBottom(),
+            height: DESKTOP_NOTE_HEIGHT,
+          }}
+        >
+          {note}
+        </div>
+      )}
+
       <BottomBar
+        start={
+          desktop ? (
+            // Captioned with its name, already in every language.
+            <CameraChooser choice={cameraChoice} size={SIDE_BUTTON_SIZE} caption={t('general.camera.switch')} />
+          ) : undefined
+        }
         onUpload={onUpload}
         onCapture={onCapture}
         busy={busy}

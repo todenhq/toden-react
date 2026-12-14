@@ -3,9 +3,14 @@
 // The registration number and the registered name. Shared by the first screen
 // of the business step (when the number IS the question: search off, refused or
 // "enter the number") and by the second, where the register's answer is
-// confirmed. Split from BusinessDetailsStep (200-line rule).
+// confirmed. Split from BusinessDetailsStep (200-line rule). The step's one
+// label convention (user decision 2026-12-10): a required field has a plain
+// label and `aria-required`, an optional one the "Optional" tag. The
+// number is always required; the name when the workflow asks for it or the
+// details are typed in. Mirrors the RN SDK's components/UiField.tsx and the
+// Flutter SDK's widgets/ui_field.dart.
 import { Input } from './ui/input';
-import { Label } from './ui/label';
+import { Field, useErrorAfterBlur } from './ui/field';
 import { useText } from '../i18n';
 
 export function BusinessNumberFields({
@@ -35,42 +40,53 @@ export function BusinessNumberFields({
   onName: (value: string) => void;
 }) {
   const t = useText();
+  // The format error waits until the person leaves the box: "RC2" is not
+  // wrong, it is unfinished.
+  const numberCheck = useErrorAfterBlur(number !== '');
+  const numberError =
+    numberCheck.shown && number !== '' && !numberValid
+      ? (formatError ?? t(isTin ? 'business.details.invalidTin' : 'business.details.invalidRegistrationNumber'))
+      : null;
   return (
     <>
-      <div className="space-y-2">
-        <Label htmlFor="registrationNumber">
-          {t(isTin ? 'business.details.tinLabel' : 'business.details.registrationNumberLabel')}
-        </Label>
-        <Input
-          id="registrationNumber"
-          placeholder={placeholder}
-          value={number}
-          onChange={(e) => onNumber(e.target.value)}
-          className={number && !numberValid ? 'border-destructive' : ''}
-        />
-        {number !== '' && !numberValid ? (
-          <p className="text-sm text-destructive">
-            {formatError ??
-              t(isTin ? 'business.details.invalidTin' : 'business.details.invalidRegistrationNumber')}
-          </p>
-        ) : (
-          tip && <p className="text-xs text-muted-foreground">{tip}</p>
+      <Field
+        id="registrationNumber"
+        label={t(isTin ? 'business.details.tinLabel' : 'business.details.registrationNumberLabel')}
+        required
+        hint={tip}
+        error={numberError}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder={placeholder}
+            value={number}
+            onChange={(e) => onNumber(e.target.value)}
+            onBlur={numberCheck.onBlur}
+          />
         )}
-      </div>
+      </Field>
 
       {showName && (
-        <div className="space-y-2">
-          <Label htmlFor="registrationName">
-            {t('business.details.nameLabel')}
-            {!nameRequired && <span className="text-muted-foreground"> {t('business.optional')}</span>}
-          </Label>
-          <Input
-            id="registrationName"
-            placeholder={t('business.details.namePlaceholder')}
-            value={name}
-            onChange={(e) => onName(e.target.value)}
-          />
-        </div>
+        <Field
+          id="registrationName"
+          label={t('business.details.nameLabel')}
+          optional={nameRequired ? null : t('business.optional')}
+          required={nameRequired}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              autoComplete="organization"
+              placeholder={t('business.details.namePlaceholder')}
+              value={name}
+              onChange={(e) => onName(e.target.value)}
+            />
+          )}
+        </Field>
       )}
     </>
   );
