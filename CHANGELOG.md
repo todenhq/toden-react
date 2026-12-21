@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.10.0 (2026-12-21)
+
+No breaking changes and no public API changes: upgrade with `npm install @toden/react@4.10.0`. No new runtime dependencies. Deploy Toden Core before this release: it reads the device fingerprint the session start now carries.
+
+- **Added: the device fingerprint goes with the session start.** With Device Intelligence on, `/session/start` now carries the quick fingerprint (the install id, the clock's time zone, the screen, the languages), so a session declined before it submits (the liveness limit, a used-up code) still gets a device report. The attestation and the integrity checks still go only with the submission. Nothing is sent when Device Intelligence is off.
+- **Fixed: refusing the camera no longer opens upload on a scan-only workflow.** The document step offered "Upload" on its camera-denied screen whatever the workflow said, so refusing the camera was a way round a workflow that turned document upload off. Upload now shows there only when the workflow allows it; otherwise the person can allow the camera and try again, or carry on on a phone.
+- **Fixed: the flash no longer waits for the camera without limit.** Before the first colour the SDK asks the browser to hold the camera's exposure and white balance, and it waited for the answer with no limit. It now waits at most 0.6 seconds, then flashes with the camera on automatic, and a lock that lands later is handed back. The React Native and Flutter SDKs had the same wait, and an iPhone that never answered kept the flash from starting.
+
 ## 4.9.0 (2026-12-14)
 
 No breaking changes and no public API changes: upgrade with `npm install @toden/react@4.9.0`. No new runtime dependencies. This release brings the phone code engine, WhatsApp as the default channel for phone codes, redesigned phone and email screens, a biometric consent screen, "Use your phone instead" on capture steps, testing aids for Sandbox and Development, clearer capture and upload screens, and a business check that carries on when the register cannot find the company. Two things to check:

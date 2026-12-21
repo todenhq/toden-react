@@ -1425,10 +1425,13 @@ function DocumentCapture() {
 	const showHandover =
 		handingOver && phase === "review" && !uploadError && !captureProblems?.length;
 
-	// The gallery fallback is normally gated by `allowDocumentUpload`, but it's
-	// always offered on the camera-permission-denied screen as an escape hatch so
-	// the user is never hard-stuck without a way to provide their document.
-	const showUploadFallback = allowUpload || camera.permissionDenied;
+	// The gallery is offered only where the workflow allows upload, the
+	// camera-denied screen included. It used to be offered there whatever the
+	// workflow said, as an escape hatch, so refusing the camera was a way round a
+	// scan-only workflow: the generated-face attack of 2026-12-17 submitted its
+	// passport as a picture file. A person who refused the camera can allow it
+	// and Try Again, or carry on on a phone.
+	const showUploadFallback = allowUpload;
 
 	// Centered spinner overlay shown over the document preview frame while uploading.
 	const uploadOverlay = (

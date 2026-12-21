@@ -1,7 +1,6 @@
 'use client';
 
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { collectWebDeviceMetadata } from './utils/device-metadata';
 import { Loader2 } from './components/icons';
 import { VerificationProvider, useVerificationContext } from './context/VerificationContext';
 
@@ -33,6 +32,7 @@ import { listIdTypeDefinitions } from './utils/id-definitions';
 import { previewSelectionForSupportingDocuments } from './lib/supporting-documents-preview';
 import { resetIntegritySignals } from './lib/integrity-signals';
 import { persistentDeviceId } from './lib/fingerprint';
+import { sessionStartDevice } from './lib/session-start-device';
 import { startSessionOnce } from './lib/start-session-once';
 import { setUploadSessionId } from './lib/upload-session';
 import {
@@ -466,8 +466,10 @@ function VerificationInner({
       // relaunch minted a fresh session.
       deviceRef: persistentDeviceId(),
       // What this browser is, sent up front: the dashboard's in-progress
-      // row shows Device and Source from the moment the SDK loads.
-      device: collectWebDeviceMetadata() as unknown as Record<string, unknown>,
+      // row shows Device and Source from the moment the SDK loads, and its
+      // fingerprint, so a session declined before it submits still has a
+      // device report (lib/session-start-device.ts).
+      device: sessionStartDevice(deviceIntelligence),
     };
     // A prop-configured mount records its flow on the attempt, so a phone
     // session bound to it walks the same flow. A workflow mount sends
@@ -495,7 +497,7 @@ function VerificationInner({
         throw err;
       }
     });
-  }, [metadata, sessionScope, userId, workflowId]);
+  }, [deviceIntelligence, metadata, sessionScope, userId, workflowId]);
 
   const beginSession = useCallback((retry = false): Promise<StartSessionResponse | null> => {
     if (previewMode || apiKey.startsWith(HANDOFF_TOKEN_PREFIX)) return Promise.resolve(null);

@@ -63,20 +63,49 @@ async function apply(track: MediaStreamTrack, locked: boolean): Promise<boolean>
 }
 
 /**
+ * How long the flash waits for the camera to answer. The React Native and
+ * Flutter SDKs waited with no limit, and an iPhone that never answered kept
+ * the flash from starting (2026-12-21); a browser is held to the same limit.
+ */
+export const HOLD_WAIT_MS = 600;
+
+/** Hands exposure and white balance back to a camera that is still live. */
+function release(track: MediaStreamTrack): void {
+  if (track.readyState !== 'live') return;
+  void apply(track, false).catch(() => {});
+}
+
+/**
  * Hold exposure and white balance where they are now. Returns a function that
  * hands them back to the camera; call it however the flash ends. Never throws:
  * a camera that refuses simply stays automatic.
+ *
+ * Never waits longer than `waitMs` either. A camera that has not answered by
+ * then is left automatic for this flash, and a lock that lands later is handed
+ * back as soon as it lands or the flash ends, whichever comes last.
  */
-export async function holdCameraSteady(video: HTMLVideoElement | null): Promise<() => void> {
+export async function holdCameraSteady(video: HTMLVideoElement | null, waitMs: number = HOLD_WAIT_MS): Promise<() => void> {
   const track = videoTrack(video);
   if (!track) return () => {};
-  try {
-    if (!(await apply(track, true))) return () => {};
-  } catch {
-    return () => {};
-  }
+  const answered = apply(track, true).catch(() => false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), waitMs);
+  });
+  const held = await Promise.race([answered, late]);
+  if (timer !== undefined) clearTimeout(timer);
+  if (held === true) return () => release(track);
+  if (held === false) return () => {};
+
+  // Too late: the flash goes ahead with the camera automatic.
+  let ended = false;
+  let landed = false;
+  void answered.then((ok) => {
+    landed = ok;
+    if (ok && ended) release(track);
+  });
   return () => {
-    if (track.readyState !== 'live') return;
-    void apply(track, false).catch(() => {});
+    ended = true;
+    if (landed) release(track);
   };
 }
